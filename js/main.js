@@ -38,27 +38,33 @@
   }
   const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
-  const NAV = () => (Store.isIntern() ? [['intern', 'school', 'ฝึกประสบการณ์ของฉัน', true]] : [
-    ['', 'house', 'หน้าแรก', true],
-    ['me', 'id-card', 'ข้อมูลของฉัน', true],
-    ['people', 'users', Store.readsAll() ? 'ทะเบียนบุคลากร' : 'รายชื่อบุคลากร', true],
-    ['intern', 'school', Store.readsAll() ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล', Store.readsAll() || !!(Store.interns && Store.interns.length)],
-    ['admin', 'shield-check', 'ตั้งสิทธิ์ TK HR', Store.isAdmin()],
-  ]).filter((x) => x[3]);
-
-  function drawNav(path) {
+  // menu = the 5 modules of js/modules.js; built jobs open their page, the others the "กำลังพัฒนา" page
+  const itemHref = (it) => (it.route ? '#/' + it.route : '#/soon?k=' + it.k);
+  function navLink(href, ic, l, on, soon) {
+    return `<a href="${esc(href)}" class="${on ? 'active' : ''}${soon ? ' soon' : ''}"${on ? ' aria-current="page"' : ''}>${icon(ic, 'i16')}<span>${esc(l)}</span>${soon ? '<span class="sr-only"> (เร็ว ๆ นี้)</span>' : ''}</a>`;
+  }
+  function drawNav(path, q) {
     const cur = path.split('/')[1] || '';
-    document.getElementById('nav').innerHTML = `<div class="nav-label">งานบุคคล</div>` +
-      NAV().map(([k, ic, l]) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}"${k === cur ? ' aria-current="page"' : ''}>${icon(ic, 'i16')}<span>${esc(l)}</span></a>`).join('') +
-      (Store.isIntern() ? '' : `<div class="nav-label">เร็ว ๆ นี้</div>`) + `${(Store.isIntern() ? [] : [['calendar-x', 'ระบบการลา'], ['plane', 'ไปราชการ / คำสั่ง'], ['graduation-cap', 'อบรม / พัฒนาตนเอง']])
-        .map(([ic, l]) => `<a class="soon" aria-disabled="true" tabindex="-1">${icon(ic, 'i16')}<span>${esc(l)}</span><span class="badge b-neutral soon-b">เร็ว ๆ นี้</span></a>`).join('')}`;
+    const key = cur === 'soon' ? q.k : cur;
+    const nav = document.getElementById('nav');
+    if (Store.isIntern()) {
+      nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'school', 'ฝึกประสบการณ์ของฉัน', true);
+    } else {
+      nav.innerHTML = navLink('#/', 'house', 'หน้าแรก', cur === '') +
+        HRMods.MODULES.map((m) => {
+          const items = m.items.filter(HRMods.visible);
+          return items.length ? `<div class="nav-label">${esc(m.title)}</div>` + items.map((it) => navLink(itemHref(it), it.icon, HRMods.label(it), key === it.k, !it.route)).join('') : '';
+        }).join('') +
+        '<div class="nav-hint">เมนูสีจาง = กำลังพัฒนา</div>' +
+        (Store.isAdmin() ? `<div class="nav-label">ตั้งค่า</div>` + navLink('#/admin', 'shield-check', 'ตั้งสิทธิ์ TK HR', cur === 'admin') : '');
+    }
     document.querySelectorAll('.tabbar a[data-tb]').forEach((a) => { const on = a.dataset.tb === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
 
   async function render() {
     const { path, q } = parse();
     shell.classList.remove('nav-open');
-    drawNav(path);
+    drawNav(path, q);
     const seg = Store.isIntern() ? 'intern' : path.split('/')[1] || '';
     const page = PAGES[seg] || PAGES[''];
     content.innerHTML = `<div class="card"><div class="empty">${icon('loader', 'i28')}<div>กำลังโหลด…</div></div></div>`;
@@ -105,8 +111,9 @@
             <div class="list-row">${UI.staffAvatar(p.id, fullName(me), 'lg')}<div class="grow"><b>${esc(fullName(me))}</b>
             <div class="muted small">${esc([me.position, me.academic_rank, me.dept].filter(Boolean).join(' · ') || 'ยังไม่มีตำแหน่ง / กลุ่มสาระ (เจ้าหน้าที่บุคคลเป็นผู้กรอก)')}</div></div></div></div>`
         : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`;
-      const soon = `<div class="card"><div class="card-head"><h3>${icon('calendar-clock', 'i16')} งานที่กำลังพัฒนา</h3></div>
-        <div class="list-row"><span class="muted">ระบบการลา · ไปราชการ / คำสั่ง · อบรม / พัฒนาตนเอง จะเปิดให้ใช้ทีละระบบ</span></div></div>`;
+      const soon = `<div class="card"><div class="card-head"><h3>${icon('layout-grid', 'i16')} งานของกลุ่มบริหารงานบุคคล</h3><span class="muted small">เปิดใช้ทีละงาน</span></div>
+        <div class="hr-mods">${HRMods.MODULES.map((m) => `<div class="hr-mod"><b>${icon(m.icon, 'i16')} ${esc(m.title)}</b><div class="chips">${m.items.filter(HRMods.visible).map((it) =>
+          `<a class="chip${it.route ? ' on' : ''}" href="${esc(itemHref(it))}">${esc(HRMods.label(it))}${it.route ? '' : ' · เร็ว ๆ นี้'}</a>`).join('')}</div></div>`).join('')}</div></div>`;
       return {
         title: 'หน้าแรก',
         html: `<div class="hr-greet"><h2>${esc(hi)} ${esc(me ? me.first_name : p.name || '')}</h2>
@@ -229,6 +236,21 @@
           }).join('') : `<tr><td colspan="${off ? 8 : 7}">${UI.empty(all.length ? 'ไม่พบตามเงื่อนไข' : 'ยังไม่มีข้อมูลในทะเบียน · กด "สร้างจากบัญชีผู้ใช้" เพื่อเริ่มจากบัญชีครูที่มีอยู่', 'users')}</td></tr>`}
           </tbody></table></div></div>`,
         after: () => bindFilter('#/people'),
+      };
+    },
+
+    // ---- a job not built yet: what it will contain (from the user's brief, 14 Dec 2026)
+    async soon(q) {
+      const f = HRMods.find(q.k);
+      if (!f || f.it.route) { go('#/'); return { title: 'หน้าแรก', html: '' }; }
+      const { m, it } = f;
+      return {
+        title: HRMods.label(it),
+        html: `<div class="card"><div class="empty">${icon(it.icon, 'i28')}<div><b>${esc(HRMods.label(it))}</b></div>
+            <div class="muted">${esc(m.title)} · กำลังพัฒนา เปิดใช้ทีละงาน</div></div>
+          <div class="card-head"><h3>${icon('list-checks', 'i16')} สิ่งที่จะมีในงานนี้</h3></div>
+          <ul class="hr-plan">${(it.plan || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+          <p class="muted small">ข้อมูลบุคลากรทุกงานดึงจากทะเบียนประวัติกลางชุดเดียว ไม่ต้องกรอกซ้ำ</p>`,
       };
     },
 

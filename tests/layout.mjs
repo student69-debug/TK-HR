@@ -61,8 +61,8 @@ function measure(win, where, out) {
   await ready(win); await sleep(300);
   const out = [], seen = [];
   if (shot) { await sleep(1200); return fetch('/result', { method: 'POST', body: JSON.stringify({ key, out, seen }) }); }
-  const routes = as === 'admin' || as === 'officer' ? ['#/', '#/me', '#/people', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all', '#/intern', '#/intern?wait=1', '#/intern?id=i4']
-    : as === 'teacher' ? ['#/', '#/me', '#/people', '#/intern', '#/intern?id=i0'] : as === 'intern' ? ['#/intern'] : [''];
+  const routes = as === 'admin' || as === 'officer' ? ['#/', '#/me', '#/people', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all', '#/intern', '#/intern?wait=1', '#/intern?id=i4', '#/soon?k=leave', '#/soon?k=discipline']
+    : as === 'teacher' ? ['#/', '#/me', '#/people', '#/intern', '#/intern?id=i0', '#/soon?k=welfare'] : as === 'intern' ? ['#/intern'] : [''];
   const off = as === 'admin' || as === 'officer';
   const dialogs = { '#/people': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'], '#/intern': off ? ['intern-new', 'intern-edit'] : [], '#/intern?id=i0': ['intern-review'] };
   if (as === 'intern') dialogs['#/intern'] = ['intern-log'];

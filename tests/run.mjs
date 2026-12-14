@@ -106,5 +106,20 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   });
 }
 
+// ---- the 5 modules menu (js/modules.js)
+{
+  const mctx = { console, window: {}, Store: { readsAll: () => true, interns: [] } };
+  vm.createContext(mctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8'), mctx);
+  const { MODULES } = mctx.window.HRMods;
+  test('modules: 5 groups, unique keys, every unbuilt job lists what it will contain', () => {
+    assert.equal(MODULES.length, 5);
+    const keys = MODULES.flatMap((m) => m.items.map((i) => i.k));
+    assert.equal(new Set(keys).size, keys.length);
+    MODULES.forEach((m) => m.items.forEach((i) => { if (!i.route) assert.ok(i.plan && i.plan.length, i.k); }));
+    assert.ok(html.indexOf('js/modules.js') > 0 && html.indexOf('js/modules.js') < html.indexOf('js/main.js'));
+    assert.ok(main.includes('async soon(q)') && main.includes('HRMods.MODULES'));
+  });
+}
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

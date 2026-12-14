@@ -70,3 +70,14 @@ body.intern-mode .tabbar a[data-tb="people"],body.intern-mode .tabbar a[data-tb=
   .hr-check-row{grid-template-columns:minmax(0,1fr)}
   .hr-week-act .btn{height:44px;width:100%}
 }
+
+/* home: the 5 modules (js/modules.js) */
+.hr-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:4px 20px 18px}
+.hr-mod{display:grid;gap:8px;align-content:start}
+.hr-mod>b{display:flex;align-items:center;gap:6px;color:var(--navy-800);font:600 15px var(--font-display)}
+.hr-mod .chips{display:flex;flex-wrap:wrap;gap:6px}
+.hr-mod .chip{white-space:normal;text-align:left}
+.hr-plan{margin:0;padding:6px 20px 18px 40px;display:grid;gap:8px}
+.nav a.soon{opacity:.5;pointer-events:auto;cursor:pointer}
+.nav-hint{font-size:11px;color:var(--navy-300);padding:2px 12px 0}
+.nav a span:not(.badge){min-width:0;overflow-wrap:anywhere}
