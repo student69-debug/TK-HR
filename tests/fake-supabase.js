@@ -53,16 +53,19 @@
     files: i === 0 ? ['r' + j + '-0/f-1.pdf'] : [], decide_name: i === 2 ? 'ผอ.ทดสอบ' : null, decide_at: i === 2 ? '2026-12-12T02:00:00Z' : null, decide_note: i === 2 ? 'ตามระเบียบ' : null,
     by_name: 'เจ้าหน้าที่ทดสอบ', created_at: '2026-12-1' + i + 'T02:00:00Z', updated_at: '2026-12-1' + i + 'T02:00:00Z' })));
   // แนะนำบุคลากรกลุ่มงาน: leaders + a few jobs (made-up people p0–p6)
-  [['lead', 'head', 'หัวหน้ากลุ่มบริหารงานบุคคล', 'p1'], ['lead', 'director', 'รองผู้อำนวยการกลุ่มบริหารงานบุคคล', 'p2'], ['people', 'head', 'หัวหน้างาน', 'p0'], ['people', 'staff', 'เจ้าหน้าที่', 'p3'],
+  [['lead', 'principal', 'ผู้อำนวยการโรงเรียน', 'p7'], ['lead', 'head', 'หัวหน้ากลุ่มบริหารงานบุคคล', 'p1'], ['lead', 'director', 'รองผู้อำนวยการกลุ่มบริหารงานบุคคล', 'p2'], ['people', 'head', 'หัวหน้างาน', 'p0'], ['people', 'staff', 'เจ้าหน้าที่', 'p3'],
     ['leave', 'head', 'หัวหน้างาน', 'p4'], ['leave', 'assist', 'ผู้ช่วย', 'p5'], ['news', 'staff', 'เจ้าหน้าที่', 'p6'], ['docs', 'staff', 'เจ้าหน้าที่', 'p6']].forEach(([job, role, title, pid], i) => records.push({
     id: 'tm' + i, kind: 'team', user_id: null, person_id: pid, title, d1: null, d2: null, num: null, status: 'open', data: { job, role }, files: [], by_name: 'เจ้าหน้าที่ทดสอบ', created_at: '2026-12-1' + (i % 9) + 'T02:00:00Z', updated_at: '2026-12-15T02:00:00Z' }));
+  // made-up portrait pictures (inline SVG, nothing fetched): a few people have one, the rest show their initial
+  const portrait = (c) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="' + c + '"/><circle cx="50" cy="40" r="17" fill="#f3d5c0"/><path d="M18 100c2-24 16-34 32-34s30 10 32 34z" fill="#1f2a37"/><path d="M47 66h6l2 22-5 5-5-5z" fill="#b3262c"/></svg>');
+  const teamPhotos = [['p7', '#4b5563'], ['p1', '#5b6474'], ['p0', '#3f4a5a'], ['p4', '#56606e']].map(([id, c]) => ({ person_id: id, url: portrait(c) }));
   const recRead = (r) => { const all = ['news', 'honor', 'meeting', 'guest', 'docs', 'ethics', 'team'], rd = ['employee', 'recruit', 'project', 'supplies', 'frame'];
     if (all.includes(r.kind)) return true; if (r.kind === 'discipline') return roles.includes('hr_approver'); if (rd.includes(r.kind)) return roles.length > 0; return roles.length > 0 || r.user_id === ME; };
 
   const reply = (data) => Promise.resolve({ data, error: null });
   function query(table) {
     let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history, hr_interns: as === 'parent' || as === 'out' ? [] : mine(interns), hr_intern_days: as === 'parent' ? [] : mine(internDays), hr_intern_logs: as === 'parent' ? [] : mine(internLogs),
-      hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays, hr_records: as === 'parent' || as === 'out' || as === 'intern' ? [] : records.filter(recRead) }[table] || [];
+      hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays, hr_team_photos: as === 'parent' || as === 'out' || as === 'intern' ? [] : teamPhotos, hr_records: as === 'parent' || as === 'out' || as === 'intern' ? [] : records.filter(recRead) }[table] || [];
     const q = {
       select() { return q; }, order() { return q; }, limit() { return q; },
       in(col, vs) { rows = rows.filter((r) => vs.includes(r[col])); return q; },
@@ -75,7 +78,7 @@
     hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }),
     hr_intern_me: () => (as === 'intern' ? { ...interns[0], mentor_name: 'นายสมชาย ใจดี' } : null), hr_intern_save: () => 'i0', hr_intern_delete: () => 'bad_password',
     hr_intern_check: () => ({}), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null,
-    hr_record_save: () => 'r0-0', hr_record_file: () => null, hr_record_action: () => null, hr_record_delete: () => 'bad_password' };
+    hr_record_save: () => 'r0-0', hr_team_photo: () => null, hr_record_file: () => null, hr_record_action: () => null, hr_record_delete: () => 'bad_password' };
   window.supabase = { createClient() {
     return {
       auth: {

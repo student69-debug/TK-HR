@@ -1,62 +1,78 @@
-/* TK HR — แนะนำบุคลากรกลุ่มงาน (user, 15 Dec 2026: "เพิ่มการแนะนำบุคลากรของแต่ละฝ่าย … เอาไว้ตรงเมนู ยึดตามงานที่ผมส่งให้ตอนแรก").
-   Who is responsible for each job of the 5 modules (HRMods.MODULES), plus the group's leaders on top.
-   Data = hr_records kind 'team' (data.job = menu key or 'lead', data.role = role key, title = role label, person_id = hr_people).
-   Every staff member reads it (work details only: name, position, photo); officers add / remove (remove = hr_record_action cancel).
+/* TK HR — แนะนำบุคลากรกลุ่มงาน (user, 15 Dec 2026: "เพิ่มการแนะนำบุคลากรของแต่ละฝ่าย … เอาไว้ตรงเมนู ยึดตามงานที่ผมส่งให้ตอนแรก";
+   then a picture of portrait cards per job: "การแนะนำบุคลากรของแต่ละงานเอาตามภาพแนบ … ใครเอาลิงก์ภาพมาวางได้ แอดมินของ TK-HR เท่านั้น").
+   Who is responsible for each job of the 5 modules (HRMods.MODULES), the group's leaders on top, one portrait card per person.
+   Data = hr_records kind 'team' (data.job = menu key or 'lead', data.role = role key, title = role label, person_id = hr_people)
+   + hr_team_photos (one https picture link per person; only hr_admin writes, through hr_team_photo).
+   Every staff member reads it (name, role, picture); officers add / remove people; the TK HR admin sets pictures.
    Every value goes through esc(). Route: #/team. */
 (function () {
   const { esc, icon, toast } = UI;
-  const LEAD_ROLES = { director: 'รองผู้อำนวยการกลุ่มบริหารงานบุคคล', head: 'หัวหน้ากลุ่มบริหารงานบุคคล', deputy: 'รองหัวหน้ากลุ่มบริหารงานบุคคล', secretary: 'เลขานุการกลุ่มบริหารงานบุคคล' };
+  const LEAD_ROLES = { principal: 'ผู้อำนวยการโรงเรียน', director: 'รองผู้อำนวยการกลุ่มบริหารงานบุคคล', head: 'หัวหน้ากลุ่มบริหารงานบุคคล', deputy: 'รองหัวหน้ากลุ่มบริหารงานบุคคล', secretary: 'เลขานุการกลุ่มบริหารงานบุคคล' };
   const JOB_ROLES = { head: 'หัวหน้างาน', deputy: 'รองหัวหน้างาน', staff: 'เจ้าหน้าที่', assist: 'ผู้ช่วย' };
-  const ORDER = ['director', 'head', 'deputy', 'secretary', 'staff', 'assist'];
+  const ORDER = ['principal', 'director', 'head', 'deputy', 'secretary', 'staff', 'assist'];
   const SKIP = ['me', 'team', 'license'];  // not jobs of the original brief (own page, this page, added later inside ทะเบียนประวัติ)
   const LABEL = { people: 'ทะเบียนประวัติบุคลากร', intern: 'ฝึกประสบการณ์วิชาชีพ' };  // fixed names (the menu labels change with the reader's rights)
 
   const pname = (p) => (p ? `${p.prefix || ''}${p.first_name || ''} ${p.last_name || ''}`.trim() : '');
   const jobs = () => HRMods.MODULES.map((m) => ({ ...m, items: m.items.filter((it) => !SKIP.includes(it.k)) })).filter((m) => m.items.length);
   const jobLabel = (k) => { if (k === 'lead') return 'ผู้บริหารกลุ่มบริหารงานบุคคล'; const f = HRMods.find(k); return LABEL[k] || (f ? HRMods.label(f.it) : k); };
+  const secTitle = (k) => { const l = jobLabel(k); return k === 'lead' ? l : 'บุคลากร' + (l.startsWith('งาน') ? '' : 'งาน') + l; };
   const rolesOf = (job) => (job === 'lead' ? LEAD_ROLES : JOB_ROLES);
   const sortRows = (a, b) => (ORDER.indexOf(a.data.role) - ORDER.indexOf(b.data.role)) || (a.created_at || '').localeCompare(b.created_at || '');
 
-  let dir = new Map(), rows = [];
+  // a Google Drive share link → a direct picture link (the file must be shared "anyone with the link")
+  function photoUrl(u) {
+    u = String(u || '').trim();
+    const m = u.match(/^https:\/\/drive\.google\.com\/(?:file\/d\/([\w-]{10,})|(?:open|uc|thumbnail)\?(?:.*&)?id=([\w-]{10,}))/);
+    return m ? `https://lh3.googleusercontent.com/d/${m[1] || m[2]}=w800` : u;
+  }
+  const okUrl = (u) => /^https:\/\/[^\s"'<>\\]+$/.test(u) && u.length >= 12 && u.length <= 600;
+
+  let dir = new Map(), rows = [], photos = new Map();
   async function load() {
-    const [d, r] = await Promise.all([Store.loadDirectory().catch(() => []), Store.loadRecords(['team'])]);
+    const [d, r, ph] = await Promise.all([Store.loadDirectory().catch(() => []), Store.loadRecords(['team']), Store.loadTeamPhotos().catch(() => new Map())]);
     dir = new Map(d.map((p) => [p.id, p]));
     rows = r.filter((x) => x.status !== 'cancelled' && x.data && x.data.job && dir.has(x.person_id));
+    photos = ph;
   }
   const of = (job) => rows.filter((x) => x.data.job === job).sort(sortRows);
 
-  function person(x, big) {
-    const p = dir.get(x.person_id);
-    const sub = [p.position, p.dept].filter(Boolean).join(' · ');
-    return `<li class="tm-person${big ? ' big' : ''}">${UI.staffAvatar(p.user_id, pname(p), big ? 'lg' : '')}
-      <div class="grow"><b>${esc(pname(p))}</b><span class="tm-role">${esc(x.title)}</span>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}</div>
-      ${Store.isOfficer() ? `<button type="button" class="icon-btn" data-action="team-del" data-id="${esc(x.id)}" title="นำออก" aria-label="นำ ${esc(pname(p))} ออกจาก${esc(jobLabel(x.data.job))}">${icon('x')}</button>` : ''}</li>`;
+  function card(x) {
+    const p = dir.get(x.person_id), name = pname(p), url = photos.get(x.person_id);
+    const acts = (Store.isAdmin() ? `<button type="button" class="tm-act" data-action="team-photo" data-person="${esc(x.person_id)}" title="ใส่ลิงก์รูป" aria-label="ใส่ลิงก์รูปของ ${esc(name)}">${icon('image-plus')}</button>` : '')
+      + (Store.isOfficer() ? `<button type="button" class="tm-act" data-action="team-del" data-id="${esc(x.id)}" title="นำออก" aria-label="นำ ${esc(name)} ออกจาก${esc(jobLabel(x.data.job))}">${icon('x')}</button>` : '');
+    return `<li class="tm-card"><div class="tm-photo"><span class="tm-ini" aria-hidden="true">${esc(UI.staffInitial(name))}</span>
+        ${url ? `<img src="${esc(url)}" alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer">` : ''}${acts ? `<div class="tm-acts">${acts}</div>` : ''}</div>
+      <div class="tm-info"><b>${esc(name)}</b><span>${esc(x.title)}</span></div></li>`;
   }
   const addBtn = (job) => (Store.isOfficer() ? `<button type="button" class="btn sm ghost" data-action="team-add" data-job="${esc(job)}">${icon('user-plus', 'i16')} จัดผู้รับผิดชอบ</button>` : '');
-  const none = '<p class="muted small tm-none">ยังไม่ได้ระบุผู้รับผิดชอบ</p>';
+  function section(k, it) {
+    const list = of(k);
+    if (!list.length && !Store.isOfficer()) return '';
+    const head = it && HRMods.visible(it) && it.route ? `<a href="#/${esc(it.route)}" class="tm-go">${esc(secTitle(k))}</a>` : esc(secTitle(k));
+    return `<section class="tm-sec${k === 'lead' ? ' lead' : ''}"><div class="tm-sec-head"><h3>${icon(k === 'lead' ? 'crown' : 'users', 'i20')}<span>${head}</span></h3>${addBtn(k)}</div>
+      ${list.length ? `<ul class="tm-cards">${list.map(card).join('')}</ul>` : '<p class="muted small tm-none">ยังไม่ได้ระบุผู้รับผิดชอบ</p>'}</section>`;
+  }
 
   async function page(q) {
     await load();
     const term = (q.q || '').trim().toLowerCase().replace(/\s+/g, '');
     const hit = (job) => !term || (jobLabel(job) + of(job).map((x) => pname(dir.get(x.person_id)) + x.title).join('')).toLowerCase().replace(/\s+/g, '').includes(term);
-    const leads = of('lead');
-    const lead = hit('lead') ? `<section class="card tm-lead"><div class="card-head"><h3>${icon('crown', 'i16')} ผู้บริหารกลุ่มบริหารงานบุคคล</h3>${addBtn('lead')}</div>
-      ${leads.length ? `<ul class="tm-leads">${leads.map((x) => person(x, true)).join('')}</ul>` : none}</section>` : '';
+    const lead = hit('lead') ? section('lead') : '';
     const mods = jobs().map((m) => {
-      const cards = m.items.filter((it) => hit(it.k)).map((it) => {
-        const list = of(it.k);
-        const link = HRMods.visible(it) && it.route ? `<a href="#/${esc(it.route)}" class="tm-go">${esc(jobLabel(it.k))}</a>` : `<span>${esc(jobLabel(it.k))}</span>`;
-        return `<article class="card tm-job"><div class="tm-job-head"><span class="ic">${icon(it.icon)}</span><h4>${link}</h4></div>
-          ${list.length ? `<ul class="tm-list">${list.map((x) => person(x)).join('')}</ul>` : none}${addBtn(it.k)}</article>`;
-      });
-      return cards.length ? `<section class="tm-mod"><h3 class="tm-mod-title">${icon(m.icon, 'i16')} ${esc(m.title)}</h3><div class="tm-grid">${cards.join('')}</div></section>` : '';
+      const secs = m.items.filter((it) => hit(it.k)).map((it) => section(it.k, it)).join('');
+      return secs ? `<div class="tm-mod"><h2 class="tm-mod-title">${icon(m.icon, 'i16')} ${esc(m.title)}</h2>${secs}</div>` : '';
     }).join('');
     const search = `<form class="card tm-search no-print" data-filter role="search"><div class="field"><label for="tm-q">ค้นหาชื่อบุคลากรหรือชื่องาน</label>
       <input class="input" id="tm-q" name="q" value="${esc(q.q || '')}" placeholder="เช่น งานการลา หรือชื่อครู" autocomplete="off"></div></form>`;
-    const empty = !lead && !mods ? `<div class="card">${UI.empty('ไม่พบชื่อหรืองานที่ค้นหา', 'search-x')}</div>` : '';
+    const empty = !lead && !mods ? `<div class="card">${UI.empty(term ? 'ไม่พบชื่อหรืองานที่ค้นหา' : 'ยังไม่ได้จัดผู้รับผิดชอบงาน', term ? 'search-x' : 'users')}</div>` : '';
     return {
       title: 'แนะนำบุคลากรกลุ่มงาน', html: search + lead + mods + empty,
-      after: () => App.bindFilter('#/team'),
+      after: () => {
+        App.bindFilter('#/team');
+        // a picture that does not load (wrong link, Drive file not shared) leaves the initial behind
+        document.querySelectorAll('.tm-photo img').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
+      },
     };
   }
 
@@ -78,8 +94,40 @@
     });
   }
 
+  function photoDialog(pid) {
+    const p = dir.get(pid), cur = photos.get(pid) || '';
+    if (!p) return;
+    const d = UI.dialog({
+      title: 'รูปบุคลากร · ' + pname(p), size: 'sm', submitLabel: 'บันทึก',
+      body: `<div class="tm-preview"><span class="tm-ini" aria-hidden="true">${esc(UI.staffInitial(pname(p)))}</span>${cur ? `<img src="${esc(cur)}" alt="" referrerpolicy="no-referrer">` : ''}</div>
+        <div class="field"><label for="tm-url">ลิงก์รูป (https://)</label><input class="input" id="tm-url" name="url" type="url" maxlength="600" value="${esc(cur)}" placeholder="https://drive.google.com/file/d/…" autocomplete="off">
+          <span class="help">วางลิงก์รูปภาพ หรือลิงก์แชร์ไฟล์ Google Drive (ไฟล์ต้องแชร์แบบ "ทุกคนที่มีลิงก์") · เว้นว่างแล้วบันทึก = ลบรูป · รูปจัตุรัสจะพอดีการ์ดที่สุด</span></div>`,
+      onSubmit: async (v) => {
+        const url = photoUrl(v.url);
+        if (url && !okUrl(url)) throw new Error('ลิงก์รูปต้องขึ้นต้นด้วย https:// และไม่เกิน 600 ตัวอักษร');
+        await Store.setTeamPhoto(pid, url);
+        toast(url ? 'บันทึกรูปแล้ว' : 'ลบรูปแล้ว');
+        App.render();
+      },
+    });
+    // live preview while typing / pasting
+    const box = d.form.querySelector('.tm-preview'), inp = d.form.elements.url;
+    const show = () => {
+      const u = photoUrl(inp.value);
+      box.querySelectorAll('img').forEach((i) => i.remove());
+      if (!okUrl(u)) return;
+      const img = document.createElement('img');
+      img.alt = ''; img.referrerPolicy = 'no-referrer'; img.src = u;
+      img.addEventListener('error', () => img.remove(), { once: true });
+      box.appendChild(img);
+    };
+    let t;
+    inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(show, 300); });
+  }
+
   const ACTIONS = {
     'team-add': async (b) => { await load(); addDialog(b.dataset.job); },
+    'team-photo': async (b) => { await load(); photoDialog(b.dataset.person); },
     'team-del': async (b) => {
       const x = rows.find((r) => r.id === b.dataset.id);
       if (!x) return;
@@ -91,5 +139,5 @@
     },
   };
 
-  window.Team = { page, ACTIONS, _test: { jobs, jobLabel, LEAD_ROLES, JOB_ROLES } };
+  window.Team = { page, ACTIONS, _test: { jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
 })();

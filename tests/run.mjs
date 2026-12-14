@@ -190,7 +190,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
 // ---- แนะนำบุคลากรกลุ่มงาน (js/team.js)
 {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let officer = false;
+  let officer = false, admin = false;
   const dirRows = [{ id: 'p1', user_id: 'u1', prefix: 'นาย', first_name: '<img src=x>', last_name: 'ใจดี', position: 'ครู' }, { id: 'p2', user_id: null, prefix: 'นาง', first_name: 'สมศรี', last_name: 'ทดสอบ', position: '' }];
   const teamRows = [
     { id: 't1', kind: 'team', person_id: 'p1', title: 'หัวหน้ากลุ่มบริหารงานบุคคล', status: 'open', data: { job: 'lead', role: 'head' } },
@@ -198,8 +198,9 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     { id: 't3', kind: 'team', person_id: 'p2', title: 'เจ้าหน้าที่', status: 'cancelled', data: { job: 'news', role: 'staff' } },
     { id: 't4', kind: 'team', person_id: 'gone', title: 'เจ้าหน้าที่', status: 'open', data: { job: 'docs', role: 'staff' } }];
   const tctx = { console, Intl, window: {}, App: { bindFilter() {} },
-    UI: { esc, icon: () => '', toast() {}, empty: (t) => t, staffAvatar: () => '<span class="avatar"></span>' },
-    Store: { readsAll: () => false, interns: [], isOfficer: () => officer, loadDirectory: async () => dirRows, loadRecords: async () => teamRows } };
+    UI: { esc, icon: () => '', toast() {}, empty: (t) => t, staffInitial: (n) => String(n || '').slice(0, 1) },
+    Store: { readsAll: () => false, interns: [], isOfficer: () => officer || admin, isAdmin: () => admin, loadDirectory: async () => dirRows, loadRecords: async () => teamRows,
+      loadTeamPhotos: async () => new Map([['p1', 'https://example.com/a.jpg?x="><b>']]) } };
   vm.createContext(tctx);
   vm.runInContext(fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8'), tctx);
   tctx.HRMods = tctx.window.HRMods; tctx.Records = { visible: () => true };
@@ -208,9 +209,13 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   test('team: every job of the original brief (20) has a card, the leaders come first', async () => {
     const keys = Tm._test.jobs().flatMap((m) => m.items.map((i) => i.k));
     assert.equal(keys.length, 20); assert.ok(!keys.includes('me') && !keys.includes('team') && !keys.includes('license'));
+    officer = true;
     const h = (await Tm.page({})).html;
-    assert.ok(h.indexOf('tm-lead') > 0 && h.indexOf('tm-lead') < h.indexOf('>งานการลา<'));
-    assert.ok(h.includes('ทะเบียนประวัติบุคลากร') && h.includes('ฝึกประสบการณ์วิชาชีพ'));
+    officer = false;
+    assert.ok(h.indexOf('tm-sec lead') > 0 && h.indexOf('tm-sec lead') < h.indexOf('บุคลากรงานการลา'));
+    assert.ok(h.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && h.includes('บุคลากรงานฝึกประสบการณ์วิชาชีพ'));
+    const t = (await Tm.page({})).html;  // a teacher sees only jobs that have people
+    assert.ok(!t.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && t.includes('บุคลากรงานการลา'));
   });
   test('team: names escaped, removed / unknown people hidden, buttons only for officers', async () => {
     officer = false;
@@ -221,7 +226,20 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     officer = true;
     h = (await Tm.page({})).html;
     assert.ok(h.includes('data-action="team-add" data-job="lead"') && h.includes('data-action="team-del" data-id="t2"'));
-    officer = false;
+    assert.ok(!h.includes('team-photo'));
+    officer = false; admin = true;
+    h = (await Tm.page({})).html;
+    assert.ok(h.includes('data-action="team-photo" data-person="p1"'));
+    assert.ok(!h.includes('x="><b>') && h.includes('&quot;&gt;&lt;b&gt;'));  // picture link escaped
+    admin = false;
+  });
+  test('team: Drive share links become picture links; only https links pass', () => {
+    const T = Tm._test;
+    assert.equal(T.photoUrl('https://drive.google.com/file/d/1AbCdEfGhIjKlMn/view?usp=sharing'), 'https://lh3.googleusercontent.com/d/1AbCdEfGhIjKlMn=w800');
+    assert.equal(T.photoUrl('https://drive.google.com/open?id=1AbCdEfGhIjKlMn'), 'https://lh3.googleusercontent.com/d/1AbCdEfGhIjKlMn=w800');
+    assert.equal(T.photoUrl(' https://example.com/a.jpg '), 'https://example.com/a.jpg');
+    assert.ok(T.okUrl('https://example.com/a.jpg'));
+    ['javascript:alert(1)', 'http://example.com/a.jpg', 'https://x.com/a"b', 'https://x.com/' + 'a'.repeat(600)].forEach((u) => assert.ok(!T.okUrl(u), u));
   });
   test('team: search keeps matching jobs and names only', async () => {
     const h = (await Tm.page({ q: 'สมศรี' })).html;

@@ -340,31 +340,40 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .hr-auth-card h2.hr-auth-title{text-align:center;font-size:32px;margin:6px 0 2px}
 @media (max-width:640px){.hr-auth-card h2.hr-auth-title{font-size:28px}}
 
-/* ---- แนะนำบุคลากรกลุ่มงาน (js/team.js, 15 Dec 2026) ---- */
-.tm-search .field{margin:0}
-.tm-lead .card-head,.tm-job-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.tm-lead .card-head h3{flex:1;min-width:0}
-.tm-leads{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-.tm-mod{margin:22px 0 0}
-.tm-mod-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:17px;color:var(--navy-900)}
-.tm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
-.tm-job{display:flex;flex-direction:column;gap:10px;margin:0;min-width:0}
-.tm-job-head h4{margin:0;font-size:16px;flex:1;min-width:0;overflow-wrap:anywhere}
-.tm-job-head .ic{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;flex:none;color:#fff;background:var(--grad-red,#A60000)}
-.tm-go{color:inherit;text-decoration:none}
-.tm-go:hover{color:var(--navy-700);text-decoration:underline}
-.tm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;flex:1}
-.tm-person{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.55);border:1px solid var(--glass-rim,#E3E7EF)}
-.tm-person .grow{min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
-.tm-person.big{padding:14px}
-.tm-person.big b{font-size:16px}
-.tm-role{font-size:13px;font-weight:600;color:var(--navy-700)}
-.tm-person .icon-btn{flex:none}
-.tm-none{margin:0;flex:1}
-.tm-job>.btn{align-self:flex-start}
-@media (max-width:640px){.tm-grid,.tm-leads{grid-template-columns:1fr}.tm-job>.btn{min-height:44px}}
-@media print{.tm-job>.btn,.tm-lead .btn,.tm-person .icon-btn{display:none}}
+/* ---- แนะนำบุคลากรกลุ่มงาน (js/team.js, 15 Dec 2026): portrait cards per job, like the user's picture ---- */
 .tm-search{padding:14px 20px}
-.tm-job{padding:16px}
-.tm-leads,.tm-lead>.tm-none{padding:0 20px 20px}
-@media (max-width:640px){.tm-search{padding:12px 14px}.tm-job{padding:14px}.tm-leads,.tm-lead>.tm-none{padding:0 14px 14px}}
+.tm-search .field{margin:0}
+.tm-mod{margin-top:28px}
+.tm-mod-title{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--ink-500,#64707E);text-transform:none}
+.tm-sec{margin:18px 0 26px}
+.tm-sec-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.tm-sec-head h3{flex:1;min-width:0;display:flex;align-items:center;gap:10px;margin:0;font-size:20px;color:var(--ink-900,#1d1d1f);overflow-wrap:anywhere}
+.tm-sec-head h3 svg{color:#A60000;flex:none}
+.tm-go{color:inherit;text-decoration:none}
+.tm-go:hover{color:#A60000;text-decoration:underline}
+.tm-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:20px}
+.tm-card{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 1px 2px rgba(40,0,0,.05),0 10px 24px -14px rgba(80,0,0,.28);display:flex;flex-direction:column;min-width:0;transition:transform .18s,box-shadow .18s}
+.tm-card:hover{transform:translateY(-3px);box-shadow:0 2px 4px rgba(40,0,0,.06),0 18px 32px -14px rgba(120,0,0,.35)}
+.tm-photo,.tm-preview{position:relative;aspect-ratio:1/1;background:linear-gradient(145deg,#5b0d14 0%,#A60000 55%,#d8484b 100%);display:grid;place-items:center;overflow:hidden}
+.tm-photo{border-bottom:3px solid #f6d3d3}
+.tm-ini{font:700 64px/1 Kanit,sans-serif;color:rgba(255,255,255,.88)}
+.tm-photo img,.tm-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tm-info{padding:16px 12px 18px;text-align:center;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tm-info b{font-size:16px;color:var(--ink-900,#1d1d1f);overflow-wrap:anywhere}
+.tm-info span{font-size:14px;color:var(--ink-500,#64707E);overflow-wrap:anywhere}
+.tm-acts{position:absolute;top:8px;right:8px;display:flex;gap:6px;z-index:1}
+.tm-act{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.7);display:grid;place-items:center;cursor:pointer;color:#7a0000;
+  background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.tm-act:hover{background:#fff;color:#A60000}
+.tm-act svg{width:18px;height:18px}
+.tm-none{margin:0}
+.tm-preview{max-width:240px;margin:0 auto 14px;border-radius:16px}
+@media (max-width:640px){
+  .tm-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .tm-sec-head h3{font-size:17px}
+  .tm-sec-head .btn{min-height:44px}
+  .tm-ini{font-size:44px}
+  .tm-info{padding:10px 8px 12px}.tm-info b{font-size:14px}.tm-info span{font-size:12.5px}
+  .tm-act{width:44px;height:44px}
+  .tm-search{padding:12px 14px}}
+@media print{.tm-sec-head .btn,.tm-acts{display:none}.tm-card{break-inside:avoid;box-shadow:none;border:1px solid #ddd}}

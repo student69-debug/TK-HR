@@ -146,6 +146,14 @@
       this.people = check(await sb.from('hr_people').select(PEOPLE_COLS).order('first_name').limit(2000));
       return this.people;
     },
+    // รูปบุคลากรในหน้าแนะนำบุคลากรกลุ่มงาน (hr_team_photos): every staff member reads, only hr_admin writes (hr_team_photo)
+    teamPhotos: null,
+    async loadTeamPhotos(fresh) {
+      if (this.teamPhotos && !fresh) return this.teamPhotos;
+      this.teamPhotos = new Map(check(await sb.from('hr_team_photos').select('person_id,url')).map((r) => [r.person_id, r.url]));
+      return this.teamPhotos;
+    },
+    async setTeamPhoto(person, url) { check(await sb.rpc('hr_team_photo', { p_person: person, p_url: url || null })); this.teamPhotos = null; },
     async loadDirectory(fresh) {
       if (this.directory && !fresh) return this.directory;
       this.directory = check(await sb.rpc('hr_directory'));
