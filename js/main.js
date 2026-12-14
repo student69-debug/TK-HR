@@ -116,11 +116,11 @@
     return { year: (mo >= 5 ? y : y - 1) + 543, term: mo >= 5 && mo <= 10 ? 1 : 2 };
   }
   // own registry data + education (home and ข้อมูลของฉัน)
-  function meDetail(me) {
+  function meDetail(me, edit) {
     const tenure = yearsSince(me.start_date), age = yearsSince(me.birth_date), fy = retireFY(me.birth_date);
     const row = (l, v) => `<div class="kv"><span class="muted">${esc(l)}</span><b>${v || '<span class="muted">—</span>'}</b></div>`;
     const edu = (me.education || []).map((e) => `<li>${esc([e.level, e.degree, e.major].filter(Boolean).join(' · '))}${e.school ? ' — ' + esc(e.school) : ''}${e.year ? ' (' + esc(e.year) + ')' : ''}</li>`).join('');
-    return `<div class="card"><div class="card-head"><h3>${icon('id-card', 'i16')} ข้อมูลของฉัน</h3><button type="button" class="btn sm blue" data-action="me-edit">${icon('pencil', 'i16')} แก้ไข</button></div>
+    return `<div class="card"><div class="card-head"><h3>${icon('id-card', 'i16')} ข้อมูลของฉัน</h3>${edit ? `<button type="button" class="btn sm ghost" data-action="me-edit">${icon('pencil', 'i16')} แก้ไข</button>` : ''}</div>
         <div class="kv-grid">
           ${row('ชื่อ - สกุล', esc(fullName(me)) + (me.nick ? ` <span class="muted">(${esc(me.nick)})</span>` : ''))}${row('ประเภทบุคลากร', esc(STAFF_TYPES[me.staff_type] || ''))}
           ${row('ตำแหน่ง', esc(me.position))}${row('วิทยฐานะ', esc(me.academic_rank))}${row('กลุ่มสาระ / ฝ่าย', esc(me.dept))}${row('งานที่รับผิดชอบ', esc(me.duty))}
@@ -176,8 +176,7 @@
       }
       return {
         title: 'ข้อมูลของฉัน',
-        actions: `<button class="btn blue" data-action="me-edit">${icon('pencil', 'i16')} แก้ไขข้อมูลติดต่อ / วุฒิ</button>`,
-        html: meDetail(me),
+        html: meDetail(me, true),
       };
     },
 
@@ -547,7 +546,7 @@
     gate(`<div class="hr-auth">
       <div class="hr-auth-card card">
         <div class="hr-auth-logo"><img src="img/logo-full.png?v=20261214c" alt="TK HR"><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
-        <h2>เข้าสู่ระบบ</h2>
+        <h2 class="hr-auth-title">เข้าสู่ระบบ</h2>
         <p class="muted small">ใช้บัญชีเดียวกับ Student Life · ครูที่ยังไม่มีบัญชี สมัครที่ <a href="${STUDENT_LIFE}" target="_blank" rel="noopener">Student Life</a> แล้วรอผู้ดูแลอนุมัติ</p>
         ${note ? `<div class="notice ${note.tone || 'danger'}">${icon('circle-alert', 'i16')}<span>${esc(note.text)}</span></div>` : ''}
         <form class="hr-login" id="hr-login" novalidate>

@@ -337,3 +337,5 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 /* top bar: no profile chip (user, 15 Dec 2026); sign-out button at the far right */
 .topbar .hr-logout{margin-left:auto;width:42px;height:42px;border-radius:50%;background:var(--glass);border:1px solid var(--glass-rim);color:var(--navy-800);box-shadow:var(--shadow-1)}
 .topbar .hr-logout:hover{background:#fff;color:var(--navy-900)}
+.hr-auth-card h2.hr-auth-title{text-align:center;font-size:32px;margin:6px 0 2px}
+@media (max-width:640px){.hr-auth-card h2.hr-auth-title{font-size:28px}}
