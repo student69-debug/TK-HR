@@ -145,5 +145,44 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(main.includes('Leave.page(q)') && html.indexOf('js/leave.js') < html.indexOf('js/main.js'));
   });
 }
+// ---- งานบุคคลอื่น ๆ (js/records.js)
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rctx = { console, Intl, UI: { esc, icon: () => '', fmtDate: (d) => d, toast() {}, empty: (t) => t }, window: {},
+    Store: { profile: { id: 'me' }, has: () => false, isOfficer: () => false, readsAll: () => false, records: {} } };
+  vm.createContext(rctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/records.js', import.meta.url), 'utf8'), rctx);
+  const R = rctx.window.Records, T = R._test;
+  const sql = fs.readFileSync(new URL('../db/migrations/20261214170000_hr_records.sql', import.meta.url), 'utf8') + fs.readFileSync(new URL('../db/migrations/20261214180000_hr_records_frame.sql', import.meta.url), 'utf8');
+  test('records: the page knows every kind the database allows, and nothing else', () => {
+    const m = sql.match(/kind in \(([^)]*'frame'[^)]*)\)\);/);
+    const dbKinds = m[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1)).sort();
+    assert.deepEqual(Object.keys(R.KINDS).sort(), dbKinds);
+    Object.values(R.JOBS).flat().forEach(([k]) => assert.ok(k[0] === '@' || R.KINDS[k], k));
+  });
+  test('records: read / write rules mirror private.hr_rec_read / hr_rec_write', () => {
+    assert.equal(T.readRule('news'), 'all'); assert.equal(T.readRule('discipline'), 'secret'); assert.equal(T.readRule('frame'), 'readers'); assert.equal(T.readRule('trip'), 'own');
+    assert.equal(T.writeRule('trip'), 'self'); assert.equal(T.writeRule('discipline'), 'secret'); assert.equal(T.writeRule('news'), 'officer');
+    assert.equal(T.jobOf('trip'), 'develop'); assert.equal(T.jobOf('frame'), 'manpower');
+  });
+  test('records: a teacher sees no discipline register and no reader-only job', () => {
+    assert.equal(R.visible('discipline'), true); // ethics part is public
+    assert.equal(R.visible('employees'), false); assert.equal(R.visible('project'), false); assert.equal(R.visible('office'), false);
+    assert.equal(R.visible('welfare'), true);
+  });
+  test('records: expiry picks the nearest date; the table escapes database text', () => {
+    const x = { kind: 'employee', d2: '2030-01-01', data: { visa_exp: '2027-01-01', passport_exp: '2028-01-01' }, title: '<b>x</b>', status: 'open', files: [] };
+    assert.deepEqual([...T.nearest(x)], ['Visa', '2027-01-01']);
+    assert.equal(T.daysTo('2026-12-24', '2026-12-14'), 10);
+    const h = T.table('employee', [{ ...x, id: 'a"b', data: { ...x.data, group: '<i>', position: '<script>' } }]);
+    assert.ok(!h.includes('<script>') && !h.includes('<b>x</b>') && !h.includes('a"b'));
+  });
+  test('records: wired into the menu, the router and index.html', () => {
+    const mods = fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8');
+    Object.keys(R.JOBS).forEach((j) => assert.ok(mods.includes("route: 'r?k=" + j + "'"), j));
+    assert.ok(main.includes('Records.page(q)') && main.includes('Records.ACTIONS'));
+    assert.ok(html.indexOf('js/records.js') > html.indexOf('js/modules.js') && html.indexOf('js/records.js') < html.indexOf('js/main.js'));
+  });
+}
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

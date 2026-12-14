@@ -61,10 +61,10 @@ function measure(win, where, out) {
   await ready(win); await sleep(300);
   const out = [], seen = [];
   if (shot) { await sleep(1200); return fetch('/result', { method: 'POST', body: JSON.stringify({ key, out, seen }) }); }
-  const routes = as === 'admin' || as === 'officer' ? ['#/', '#/me', '#/people', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all', '#/intern', '#/intern?wait=1', '#/intern?id=i4', '#/soon?k=discipline', '#/leave', '#/leave?tab=wait', '#/leave?tab=calendar', '#/leave?tab=all', '#/leave?tab=holidays']
-    : as === 'teacher' ? ['#/', '#/me', '#/people', '#/intern', '#/intern?id=i0', '#/soon?k=welfare', '#/leave'] : as === 'intern' ? ['#/intern'] : [''];
+  const routes = as === 'admin' || as === 'officer' ? ['#/', '#/me', '#/people', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all', '#/intern', '#/intern?wait=1', '#/intern?id=i4', '#/leave', '#/leave?tab=wait', '#/leave?tab=calendar', '#/leave?tab=all', '#/leave?tab=holidays', '#/r?k=employees', '#/r?k=license', '#/r?k=manpower', '#/r?k=recruit', '#/r?k=develop', '#/r?k=evaluate', '#/r?k=rank', '#/r?k=decoration', '#/r?k=honor', '#/r?k=discipline', '#/r?k=office', '#/r?k=docs', '#/r?k=project', '#/r?k=supplies', '#/r?k=news', '#/r?k=welfare', '#/r?k=meeting', '#/r?k=guest', '#/r?k=manpower&tab=frame', '#/r?k=manpower&tab=transfer', '#/r?k=recruit&tab=coaching', '#/r?k=develop&tab=trip', '#/r?k=evaluate&tab=@leavestat', '#/r?k=decoration&tab=@screen', '#/r?k=discipline&tab=discipline', '#/r?k=supplies&tab=supplies', '#/r?k=trip&tab=wait']
+    : as === 'teacher' ? ['#/', '#/me', '#/people', '#/intern', '#/intern?id=i0', '#/leave', '#/r?k=welfare', '#/r?k=develop', '#/r?k=news', '#/r?k=honor', '#/r?k=evaluate', '#/r?k=discipline', '#/r?k=manpower'] : as === 'intern' ? ['#/intern'] : [''];
   const off = as === 'admin' || as === 'officer';
-  const dialogs = { '#/people': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'], '#/intern': off ? ['intern-new', 'intern-edit'] : [], '#/intern?id=i0': ['intern-review'], '#/leave': ['leave-new', 'leave-view'], '#/leave?tab=wait': off ? ['leave-act'] : [] };
+  const dialogs = { '#/people': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'], '#/intern': off ? ['intern-new', 'intern-edit'] : [], '#/intern?id=i0': ['intern-review'], '#/leave': ['leave-new', 'leave-view'], '#/leave?tab=wait': off ? ['leave-act'] : [], '#/r?k=employees': off ? ['rec-new', 'rec-edit', 'rec-view'] : [], '#/r?k=develop&tab=trip': off ? ['rec-act', 'rec-view'] : [], '#/r?k=welfare': ['rec-new'], '#/r?k=news': off ? ['rec-view'] : [] };
   if (as === 'intern') dialogs['#/intern'] = ['intern-log'];
   for (const r of routes) {
     if (r) { win.location.hash = r; await sleep(150); await ready(win); await sleep(250); }
@@ -89,7 +89,7 @@ function measure(win, where, out) {
 
 const runs = [];
 for (const w of [375, 768, 1280]) for (const as of ['admin', 'teacher', 'intern', 'parent', 'out']) runs.push({ w, as });
-const shotList = shots ? [['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['#/intern', 'admin'], ['#/intern?id=i0', 'teacher'], ['#/intern', 'intern'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
+const shotList = shots ? [['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['#/intern', 'admin'], ['#/intern?id=i0', 'teacher'], ['#/intern', 'intern'], ['#/r?k=news', 'admin'], ['#/r?k=manpower', 'admin'], ['#/r?k=honor', 'admin'], ['#/r?k=develop&tab=trip', 'admin'], ['#/r?k=employees', 'admin'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
 
 // one headless browser per check; stop() kills it with its child processes (Windows keeps them otherwise)
 function chrome(url, w, png) {

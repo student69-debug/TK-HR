@@ -50,6 +50,8 @@
 
   const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,updated_at,updated_by_name';
 
+  const REC_COLS = 'id,kind,user_id,person_id,title,d1,d2,num,status,data,files,decide_name,decide_at,decide_note,by_name,created_at,updated_at';
+
   const Store = {
     sb,
     profile: null,
@@ -167,7 +169,7 @@
       return r;
     },
     async loadTrash(fresh) { if (this.trash && !fresh) return this.trash; this.trash = check(await sb.rpc('hr_trash_list')); return this.trash; },
-    async restore(id) { check(await sb.rpc('hr_restore', { p_id: id })); this.trash = null; this.people = null; this.directory = null; },
+    async restore(id) { check(await sb.rpc('hr_restore', { p_id: id })); this.trash = null; this.people = null; this.directory = null; this.records = {}; this.interns = null; },
     async loadHistory() { return check(await sb.from('hr_history').select('id,at,menu,by_name,action,detail').order('at', { ascending: false }).limit(300)); },
 
     /* ---- ฝึกประสบการณ์วิชาชีพ (round 5) ----
@@ -219,6 +221,32 @@
     },
     async leaveAction(id, action, note) { check(await sb.rpc('hr_leave_action', { p_id: id, p_action: action, p_note: note || null })); this.leaves = null; },
     async holidaySet(day, name) { check(await sb.rpc('hr_holiday_set', { p_day: day, p_name: name })); this.holidays = null; },
+
+    /* ---- งานบุคคลอื่น ๆ (hr_records): one table, rights per kind in the database ---- */
+    records: {},
+    async loadRecords(kinds, fresh) {
+      const need = kinds.filter((k) => fresh || !this.records[k]);
+      if (need.length) {
+        const rows = check(await sb.from('hr_records').select(REC_COLS).in('kind', need).order('d1', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(5000));
+        need.forEach((k) => { this.records[k] = []; });
+        rows.forEach((r) => { (this.records[r.kind] = this.records[r.kind] || []).push({ ...r, data: r.data || {}, files: r.files || [] }); });
+      }
+      return kinds.flatMap((k) => this.records[k] || []);
+    },
+    async recordSave(p, files = []) {
+      const id = check(await sb.rpc('hr_record_save', { p }));
+      for (const f of files) {
+        const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+        const path = `${id}/f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+        check(await sb.storage.from('hr-files').upload(path, f, { contentType: f.type }));
+        check(await sb.rpc('hr_record_file', { p_id: id, p_path: path, p_remove: false }));
+      }
+      this.records = {};
+      return id;
+    },
+    async recordFile(id, path, remove) { check(await sb.rpc('hr_record_file', { p_id: id, p_path: path, p_remove: !!remove })); this.records = {}; },
+    async recordAction(id, action, note) { check(await sb.rpc('hr_record_action', { p_id: id, p_action: action, p_note: note || null })); this.records = {}; },
+    async recordDelete(id, password) { const r = check(await sb.rpc('hr_record_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.records = {}; this.trash = null; } return r; },
 
     /* ---- admin ---- */
     async loadAccounts() { return check(await sb.rpc('hr_accounts')); },

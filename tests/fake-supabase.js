@@ -14,7 +14,7 @@
       phone: '0812345678', email: 'teacher' + i + '@example.invalid', address: '99/9 ถนนตัวอย่าง ตำบลคลองหนึ่ง อำเภอคลองหลวง ปทุมธานี 12120', emergency_name: 'ผู้ติดต่อ (คู่สมรส)', emergency_phone: '0898765432',
       note: null, active: i !== 47, updated_at: '2026-12-14T03:00:00Z', updated_by_name: 'เจ้าหน้าที่ทดสอบ' });
   }
-  const roles = as === 'admin' ? ['hr_admin'] : as === 'officer' ? ['hr_officer'] : [];
+  const roles = as === 'admin' ? ['hr_admin', 'hr_approver'] : as === 'officer' ? ['hr_officer'] : [];
   const profile = { id: ME, name: 'นายทดสอบ ระบบงานบุคคล', email: 'me@example.invalid', role: as === 'parent' ? 'parent' : as === 'intern' ? 'pending' : 'teacher' };
   const accounts = people.filter((p) => p.user_id).map((p) => ({ id: p.user_id, name: p.prefix + p.first_name + ' ' + p.last_name, email: p.email, role: 'teacher', roles: p.user_id === ME ? roles : [] }));
   const history = Array.from({ length: 12 }, (_, i) => ({ id: i, at: '2026-12-14T0' + (i % 9) + ':00:00Z', menu: 'ทะเบียนบุคลากร', by_name: 'เจ้าหน้าที่ทดสอบ', action: 'แก้ไขข้อมูลบุคลากร', detail: 'นายสมชาย ใจดี' }));
@@ -41,12 +41,27 @@
     log: [{ at: '2026-12-10T02:00:00Z', action: 'file', by: 'ครูทดสอบ' }], by_name: i % 4 === 0 ? 'นายทดสอบ ระบบงานบุคคล' : 'นางสาวครู' + i + ' ทดสอบ', created_at: '2026-12-10T02:00:00Z' }));
   const holidays = [{ day: iso(-5), name: 'วันพ่อแห่งชาติ (ทดสอบ)' }];
 
+  // made-up hr_records: a few rows of every kind
+  const RK = ['news', 'honor', 'meeting', 'guest', 'docs', 'ethics', 'develop', 'trip', 'welfare', 'rank', 'license', 'transfer', 'evaluate', 'decoration', 'coaching', 'requisition', 'employee', 'recruit', 'project', 'supplies', 'discipline', 'frame'];
+  const RST = { trip: ['pending', 'pending', 'rejected'], welfare: ['pending', 'approved', 'approved'], transfer: ['pending', 'rejected', 'approved'], requisition: ['pending', 'approved', 'approved'] };
+  const records = RK.flatMap((k, j) => [0, 1, 2].map((i) => ({ id: 'r' + j + '-' + i, kind: k, user_id: i === 0 ? ME : 'u' + (i + 3), person_id: i === 0 ? 'p0' : 'p' + (i + 3),
+    title: k === 'frame' ? (i ? 'กลุ่มสาระการเรียนรู้ภาษาไทย' : 'กลุ่มสาระการเรียนรู้วิทยาศาสตร์และเทคโนโลยี') : k === 'evaluate' ? 'รอบ 1 (1 เมษายน) 2569' : k === 'decoration' ? 'ท.ช.' : k === 'rank' ? 'ครูชำนาญการพิเศษ'
+      : 'รายการทดสอบ ' + k + ' ' + (i === 2 ? 'ชื่อยาวมากเป็นพิเศษเพื่อทดสอบการตัดบรรทัดในตารางและการ์ดบนมือถือ' : i),
+    d1: iso(30 - i * 20), d2: k === 'license' || k === 'employee' ? iso(-20 - i * 200) : iso(28 - i * 20), num: k === 'frame' ? 20 + i : k === 'project' ? 50000 : 6 + i,
+    status: (RST[k] || ['open', 'open', 'done'])[i], data: { group: ['foreign', 'office', 'company'][i], type: ['training', 'plc', 'online'][i], level: i ? 'normal' : 'urgent', stage: ['prepare', 'review', 'pass'][i], spent: 41000,
+      body: 'รายละเอียดทดสอบ\nบรรทัดที่สอง', position: 'ครูผู้ช่วย', place: 'เขตพื้นที่การศึกษาตัวอย่าง', no: 'ที่ ' + (100 + i) + '/2569', q1: 'pass', q2: i ? 'pass' : '', score: 85, c_pa: true, passport_exp: iso(-10), time: '13:30', room: 'ห้องประชุม 1' },
+    files: i === 0 ? ['r' + j + '-0/f-1.pdf'] : [], decide_name: i === 2 ? 'ผอ.ทดสอบ' : null, decide_at: i === 2 ? '2026-12-12T02:00:00Z' : null, decide_note: i === 2 ? 'ตามระเบียบ' : null,
+    by_name: 'เจ้าหน้าที่ทดสอบ', created_at: '2026-12-1' + i + 'T02:00:00Z', updated_at: '2026-12-1' + i + 'T02:00:00Z' })));
+  const recRead = (r) => { const all = ['news', 'honor', 'meeting', 'guest', 'docs', 'ethics'], rd = ['employee', 'recruit', 'project', 'supplies', 'frame'];
+    if (all.includes(r.kind)) return true; if (r.kind === 'discipline') return roles.includes('hr_approver'); if (rd.includes(r.kind)) return roles.length > 0; return roles.length > 0 || r.user_id === ME; };
+
   const reply = (data) => Promise.resolve({ data, error: null });
   function query(table) {
     let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history, hr_interns: as === 'parent' || as === 'out' ? [] : mine(interns), hr_intern_days: as === 'parent' ? [] : mine(internDays), hr_intern_logs: as === 'parent' ? [] : mine(internLogs),
-      hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays }[table] || [];
+      hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays, hr_records: as === 'parent' || as === 'out' || as === 'intern' ? [] : records.filter(recRead) }[table] || [];
     const q = {
       select() { return q; }, order() { return q; }, limit() { return q; },
+      in(col, vs) { rows = rows.filter((r) => vs.includes(r[col])); return q; },
       eq(col, v) { rows = rows.filter((r) => r[col] === undefined || r[col] === v || (table === 'hr_roles')); return q; },
       then(res, rej) { return reply(rows).then(res, rej); },
     };
@@ -55,7 +70,8 @@
   const RPC = { hr_directory: () => people.filter((p) => p.active), hr_accounts: () => accounts, hr_trash_list: () => trash,
     hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }),
     hr_intern_me: () => (as === 'intern' ? { ...interns[0], mentor_name: 'นายสมชาย ใจดี' } : null), hr_intern_save: () => 'i0', hr_intern_delete: () => 'bad_password',
-    hr_intern_check: () => ({}), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null };
+    hr_intern_check: () => ({}), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null,
+    hr_record_save: () => 'r0-0', hr_record_file: () => null, hr_record_action: () => null, hr_record_delete: () => 'bad_password' };
   window.supabase = { createClient() {
     return {
       auth: {

@@ -40,12 +40,13 @@
 
   // menu = the 5 modules of js/modules.js; built jobs open their page, the others the "กำลังพัฒนา" page
   const itemHref = (it) => (it.route ? '#/' + it.route : '#/soon?k=' + it.k);
+  const curKey = (cur, q) => (cur === 'soon' ? q.k : cur === 'r' ? (Records.JOBS[q.k] ? q.k : Object.keys(Records.JOBS).find((j) => Records.JOBS[j].some(([k]) => k === q.k))) : cur);
   function navLink(href, ic, l, on, soon) {
     return `<a href="${esc(href)}" class="${on ? 'active' : ''}${soon ? ' soon' : ''}"${on ? ' aria-current="page"' : ''}>${icon(ic, 'i16')}<span>${esc(l)}</span>${soon ? '<span class="sr-only"> (เร็ว ๆ นี้)</span>' : ''}</a>`;
   }
   function drawNav(path, q) {
     const cur = path.split('/')[1] || '';
-    const key = cur === 'soon' ? q.k : cur;
+    const key = curKey(cur, q);
     const nav = document.getElementById('nav');
     if (Store.isIntern()) {
       nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'school', 'ฝึกประสบการณ์ของฉัน', true);
@@ -55,7 +56,6 @@
           const items = m.items.filter(HRMods.visible);
           return items.length ? `<div class="nav-label">${esc(m.title)}</div>` + items.map((it) => navLink(itemHref(it), it.icon, HRMods.label(it), key === it.k, !it.route)).join('') : '';
         }).join('') +
-        '<div class="nav-hint">เมนูสีจาง = กำลังพัฒนา</div>' +
         (Store.isAdmin() ? `<div class="nav-label">ตั้งค่า</div>` + navLink('#/admin', 'shield-check', 'ตั้งสิทธิ์ TK HR', cur === 'admin') : '');
     }
     document.querySelectorAll('.tabbar a[data-tb]').forEach((a) => { const on = a.dataset.tb === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -111,7 +111,7 @@
             <div class="list-row">${UI.staffAvatar(p.id, fullName(me), 'lg')}<div class="grow"><b>${esc(fullName(me))}</b>
             <div class="muted small">${esc([me.position, me.academic_rank, me.dept].filter(Boolean).join(' · ') || 'ยังไม่มีตำแหน่ง / กลุ่มสาระ (เจ้าหน้าที่บุคคลเป็นผู้กรอก)')}</div></div></div></div>`
         : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`;
-      const soon = `<div class="card"><div class="card-head"><h3>${icon('layout-grid', 'i16')} งานของกลุ่มบริหารงานบุคคล</h3><span class="muted small">เปิดใช้ทีละงาน</span></div>
+      const soon = `<div class="card"><div class="card-head"><h3>${icon('layout-grid', 'i16')} งานของกลุ่มบริหารงานบุคคล</h3><span class="muted small">5 โมดูล · ข้อมูลบุคลากรชุดเดียว</span></div>
         <div class="hr-mods">${HRMods.MODULES.map((m) => `<div class="hr-mod"><b>${icon(m.icon, 'i16')} ${esc(m.title)}</b><div class="chips">${m.items.filter(HRMods.visible).map((it) =>
           `<a class="chip${it.route ? ' on' : ''}" href="${esc(itemHref(it))}">${esc(HRMods.label(it))}${it.route ? '' : ' · เร็ว ๆ นี้'}</a>`).join('')}</div></div>`).join('')}</div></div>`;
       return {
@@ -191,7 +191,7 @@
       if (tab === 'trash' && off) {
         const t = await Store.loadTrash(true);
         return { title: 'ทะเบียนบุคลากร', actions, html: tabs + `<div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>ลบเมื่อ</th><th>ลบโดย</th><th>ลบถาวรวันที่</th><th></th></tr></thead><tbody>
-          ${t.length ? t.map((x) => `<tr><td>${esc(x.name)}${x.kind === 'intern' ? ' <span class="badge b-info">นักศึกษาฝึกประสบการณ์</span>' : ''}</td><td>${esc(fmtDate(x.deleted_at, true))}</td><td>${esc(x.deleted_by_name || '')}</td><td>${esc(fmtDate(new Date(new Date(x.deleted_at).getTime() + 30 * 864e5).toISOString()))}</td>
+          ${t.length ? t.map((x) => `<tr><td>${esc(x.name)}${x.kind === 'intern' ? ' <span class="badge b-info">นักศึกษาฝึกประสบการณ์</span>' : x.kind === 'record' ? ' <span class="badge b-neutral">งานบุคคล</span>' : ''}</td><td>${esc(fmtDate(x.deleted_at, true))}</td><td>${esc(x.deleted_by_name || '')}</td><td>${esc(fmtDate(new Date(new Date(x.deleted_at).getTime() + 30 * 864e5).toISOString()))}</td>
             <td><button class="btn sm green" data-action="person-restore" data-id="${esc(x.id)}">${icon('undo-2', 'i16')} กู้คืน</button></td></tr>`).join('') : `<tr><td colspan="5">${UI.empty('ถังขยะว่าง', 'trash-2')}</td></tr>`}</tbody></table></div></div>` };
       }
 
@@ -257,6 +257,7 @@
     // ---- ฝึกประสบการณ์วิชาชีพ (js/intern.js)
     intern: (q) => Intern.page(q),
     leave: (q) => Leave.page(q),
+    r: (q) => Records.page(q),
 
     // ---- TK HR rights (hr_admin)
     async admin(q) {
@@ -492,7 +493,7 @@
       });
     },
   };
-  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS);
+  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS);
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-href]');
     if (t && !e.target.closest('[data-action]')) { e.preventDefault(); go(t.dataset.href); return; }
