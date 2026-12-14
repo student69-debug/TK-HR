@@ -94,7 +94,7 @@ body.intern-mode .tabbar a[data-tb="people"],body.intern-mode .tabbar a[data-tb=
 
 /* งานบุคคลอื่น ๆ (js/records.js) */
 .hr-bar{height:6px;border-radius:99px;background:var(--line,#E3E7EF);margin-top:4px;overflow:hidden;max-width:220px}
-.hr-bar>i{display:block;height:100%;background:var(--navy,#111770);border-radius:inherit}
+.hr-bar>i{display:block;height:100%;background:var(--navy-800);border-radius:inherit}
 .hr-bar.warn>i{background:var(--red,#C70E14)}
 .hr-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .hr-post{border:1px solid var(--line,#E3E7EF);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -108,3 +108,28 @@ body.intern-mode .tabbar a[data-tb="people"],body.intern-mode .tabbar a[data-tb=
 b.pre{white-space:pre-line;overflow-wrap:anywhere}
 @media (max-width:640px){.hr-board,.hr-hall{grid-template-columns:1fr}}
 .hr-post .row-acts{flex-direction:row;flex-wrap:wrap}
+
+/* ---- ธีมแดงเบอร์กันดี + ปุ่มกรอบใส (user, 14 Dec 2026: "ขอธีมแดงเบอร์กันดี้ ปุ่มต่าง ๆ กรอบใส ๆ").
+   TK HR only: styles.css (copied from Student Life) keeps its navy; here the navy tokens become burgundy,
+   and every coloured button becomes an outline button (see-through fill, coloured border and text). Remove this block to roll back. */
+:root{
+  --navy-900:#3D0A1A;--navy-800:#6D1A36;--navy-700:#82213F;--navy-600:#962B4C;--navy-500:#B0446A;--navy-300:#DCA3B6;--navy-100:#F5E1E8;--navy-50:#FBF1F4;
+  --focus-ring:0 0 0 3px rgba(109,26,54,.28);
+  --shadow-1:0 1px 2px rgba(109,26,54,.05),0 1px 3px rgba(8,33,51,.04);
+  --shadow-2:0 8px 20px rgba(109,26,54,.08),0 2px 4px rgba(8,33,51,.05);
+}
+*{scrollbar-color:rgba(109,26,54,.25) transparent}
+::-webkit-scrollbar-thumb{background:rgba(109,26,54,.25);background-clip:padding-box}
+.sidebar{background:linear-gradient(180deg,#6D1A36 0%,#4E0F25 100%)}
+:focus-visible{outline-color:var(--navy-800)}
+
+/* outline buttons: --c = the button's colour */
+.btn.primary{--c:var(--navy-800)}.btn.accent{--c:var(--red-700)}.btn.blue{--c:var(--blue-600)}.btn.green{--c:var(--green-600)}.btn.amber{--c:var(--amber-700)}
+.btn.secondary{--c:var(--navy-700)}.btn.danger{--c:var(--red-700)}
+.btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amber,.btn.secondary,.btn.danger{
+  background:color-mix(in srgb,var(--c) 6%,transparent);color:var(--c);border:1.5px solid color-mix(in srgb,var(--c) 70%,transparent);box-shadow:none;backdrop-filter:blur(2px)}
+.btn.primary:hover,.btn.accent:hover,.btn.blue:hover,.btn.green:hover,.btn.amber:hover,.btn.secondary:hover,.btn.danger:hover{
+  background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);border-color:var(--c);box-shadow:none}
+.btn.ghost{border:1.5px solid var(--ink-200);color:var(--ink-700)}
+.btn.ghost:hover{background:var(--navy-50);border-color:var(--navy-300)}
+.hr-login .btn.primary,.auth-form .btn.primary{background:color-mix(in srgb,var(--navy-800) 8%,transparent);box-shadow:none}
