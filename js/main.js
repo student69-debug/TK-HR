@@ -44,6 +44,19 @@
   function navLink(href, ic, l, on, soon) {
     return `<a href="${esc(href)}" class="${on ? 'active' : ''}${soon ? ' soon' : ''}"${on ? ' aria-current="page"' : ''}>${icon(ic, 'i16')}<span>${esc(l)}</span>${soon ? '<span class="sr-only"> (เร็ว ๆ นี้)</span>' : ''}</a>`;
   }
+  // menu search (user, 15 Dec 2026): filters the menu as you type; Thai text, spaces ignored
+  let navQ = '';
+  function filterNav(nav) {
+    const t = navQ.replace(/\s+/g, '').toLowerCase();
+    let any = false;
+    nav.querySelectorAll('.nav-grp').forEach((g) => {
+      const head = g.querySelector('.nav-label').textContent.replace(/\s+/g, '').toLowerCase();
+      let n = 0;
+      g.querySelectorAll('a').forEach((a) => { const ok = !t || head.includes(t) || a.textContent.replace(/\s+/g, '').toLowerCase().includes(t); a.hidden = !ok; if (ok) n++; });
+      g.hidden = !n; if (n) any = true;
+    });
+    const none = nav.querySelector('.nav-none'); if (none) none.hidden = any || !t;
+  }
   function drawNav(path, q) {
     const cur = path.split('/')[1] || '';
     const key = curKey(cur, q);
@@ -52,11 +65,21 @@
       nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'school', 'ฝึกประสบการณ์ของฉัน', true);
     } else {
       nav.innerHTML = navLink('#/', 'house', 'หน้าแรก', cur === '') +
+        `<div class="nav-search" role="search"><span aria-hidden="true">${icon('search', 'i16')}</span><input type="search" id="nav-q" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" autocomplete="off" value="${esc(navQ)}"></div>` +
         HRMods.MODULES.map((m) => {
           const items = m.items.filter(HRMods.visible);
-          return items.length ? `<div class="nav-label">${esc(m.title)}</div>` + items.map((it) => navLink(itemHref(it), it.icon, HRMods.label(it), key === it.k, !it.route)).join('') : '';
-        }).join('') +
+          return items.length ? `<div class="nav-grp"><div class="nav-label">${esc(m.title)}</div>` + items.map((it) => navLink(itemHref(it), it.icon, HRMods.label(it), key === it.k, !it.route)).join('') + '</div>' : '';
+        }).join('') + '<div class="nav-none" hidden>ไม่พบเมนูที่ค้นหา</div>' +
         (Store.isAdmin() ? `<div class="nav-label">ตั้งค่า</div>` + navLink('#/admin', 'shield-check', 'ตั้งสิทธิ์ TK HR', cur === 'admin') : '');
+    }
+    const nq = nav.querySelector('#nav-q');
+    if (nq) {
+      nq.addEventListener('input', () => { navQ = nq.value; filterNav(nav); });
+      nq.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { nq.value = ''; navQ = ''; filterNav(nav); }
+        if (e.key === 'Enter') { e.preventDefault(); const a = nav.querySelector('.nav-grp a:not([hidden])'); if (a) { navQ = ''; go(a.getAttribute('href')); } }
+      });
+      filterNav(nav);
     }
     document.querySelectorAll('.tabbar a[data-tb]').forEach((a) => { const on = a.dataset.tb === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
@@ -85,43 +108,60 @@
     }
   }
 
+  // greeting by Bangkok hour (user, 15 Dec 2026: icon in front, emoji at the end)
+  const greeting = (h) => (h >= 5 && h < 12 ? ['สวัสดีตอนเช้า', 'sunrise', '🌤️'] : h >= 12 && h < 16 ? ['สวัสดีตอนบ่าย', 'sun', '☀️'] : h >= 16 && h < 19 ? ['สวัสดีตอนเย็น', 'sunset', '🌇'] : ['สวัสดีตอนดึก', 'moon', '🌙']);
+  // Thai school year: term 1 = mid May – October, term 2 = November – April (approximate; the school's real term dates live in Student Life)
+  function schoolTerm(d) {
+    const [y, mo] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).format(d).split('-').map(Number);
+    return { year: (mo >= 5 ? y : y - 1) + 543, term: mo >= 5 && mo <= 10 ? 1 : 2 };
+  }
+  // own registry data + education (home and ข้อมูลของฉัน)
+  function meDetail(me) {
+    const tenure = yearsSince(me.start_date), age = yearsSince(me.birth_date), fy = retireFY(me.birth_date);
+    const row = (l, v) => `<div class="kv"><span class="muted">${esc(l)}</span><b>${v || '<span class="muted">—</span>'}</b></div>`;
+    const edu = (me.education || []).map((e) => `<li>${esc([e.level, e.degree, e.major].filter(Boolean).join(' · '))}${e.school ? ' — ' + esc(e.school) : ''}${e.year ? ' (' + esc(e.year) + ')' : ''}</li>`).join('');
+    return `<div class="card"><div class="card-head"><h3>${icon('id-card', 'i16')} ข้อมูลของฉัน</h3><button type="button" class="btn sm blue" data-action="me-edit">${icon('pencil', 'i16')} แก้ไข</button></div>
+        <div class="kv-grid">
+          ${row('ชื่อ - สกุล', esc(fullName(me)) + (me.nick ? ` <span class="muted">(${esc(me.nick)})</span>` : ''))}${row('ประเภทบุคลากร', esc(STAFF_TYPES[me.staff_type] || ''))}
+          ${row('ตำแหน่ง', esc(me.position))}${row('วิทยฐานะ', esc(me.academic_rank))}${row('กลุ่มสาระ / ฝ่าย', esc(me.dept))}${row('งานที่รับผิดชอบ', esc(me.duty))}
+          ${row('วันบรรจุ / เริ่มงาน', me.start_date ? esc(dateTh(me.start_date)) + (tenure != null ? ` <span class="muted">(${tenure} ปี)</span>` : '') : '')}
+          ${row('วันเกิด', me.birth_date ? esc(dateTh(me.birth_date)) + (age != null ? ` <span class="muted">(อายุ ${age} ปี)</span>` : '') : '')}
+          ${row('เกษียณอายุราชการ', fy ? 'ปีงบประมาณ ' + be(fy) : '')}
+          ${row('เบอร์โทร', esc(phoneFmt(me.phone)))}${row('อีเมล', esc(me.email))}${row('ที่อยู่', esc(me.address))}
+          ${row('ผู้ติดต่อฉุกเฉิน', esc([me.emergency_name, phoneFmt(me.emergency_phone)].filter(Boolean).join(' · ')))}
+        </div></div>
+      <div class="card"><div class="card-head"><h3>${icon('graduation-cap', 'i16')} วุฒิการศึกษา</h3></div>${edu ? `<ul class="hr-edu">${edu}</ul>` : UI.empty('ยังไม่ได้กรอกวุฒิการศึกษา', 'graduation-cap')}</div>
+      <p class="muted small">ตำแหน่ง วิทยฐานะ กลุ่มสาระ วันบรรจุ และวันเกิด แก้ได้โดยเจ้าหน้าที่บุคคล · แก้ล่าสุด ${esc(fmtDate(me.updated_at, true))}${me.updated_by_name ? ' โดย ' + esc(me.updated_by_name) : ''}</p>`;
+  }
+  // people page before a search: no names, just what the page is for
+  const SEARCH_FIRST = `<div class="hr-gate-note">${icon('shield-check', 'i28')}<div><b>ค้นหาข้อมูลบุคลากร</b>
+      <p>ใช้สำหรับค้นหาข้อมูลบุคลากรของโรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม เพื่อการปฏิบัติงานภายในโรงเรียนเท่านั้น
+      พิมพ์ชื่อ นามสกุล หรือชื่อเล่น หรือเลือกกลุ่มสาระ / ฝ่าย เพื่อแสดงรายชื่อ</p>
+      <p class="muted small">ข้อมูลส่วนบุคคลได้รับความคุ้มครองตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 ห้ามคัดลอก เผยแพร่ หรือนำไปใช้นอกเหนือวัตถุประสงค์ของทางราชการ</p></div></div>`;
+
   /* ---------------------------------------------------------------- pages */
   const PAGES = {
     // ---- home
     async ''() {
-      const me = Store.me;
+      const me = Store.me || await Store.loadMe().catch(() => null);
       const p = Store.profile;
-      const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hourCycle: 'h23' }).format(today()));
-      const hi = hour < 12 ? 'สวัสดีตอนเช้า' : hour < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น';
-      let cards = '';
-      if (Store.readsAll()) {
-        const ppl = (await Store.loadPeople()).filter((x) => x.active);
-        const fy = fyOf(today());
-        const retiring = ppl.filter((x) => retireFY(x.birth_date) === fy).length;
-        const noAcc = ppl.filter((x) => !x.user_id).length;
-        cards = `<div class="grid g4">
-          ${stat('users', 'บุคลากรทั้งหมด', ppl.length.toLocaleString(), 'คน', '', 'ที่ยังปฏิบัติงานอยู่', '#/people')}
-          ${stat('badge-check', 'ข้าราชการครู', ppl.filter((x) => x.staff_type === 'teacher_gov').length.toLocaleString(), 'คน', 'green', 'ประเภทบุคลากร', '#/people?type=teacher_gov')}
-          ${stat('hourglass', 'เกษียณปีงบประมาณนี้', retiring.toLocaleString(), 'คน', 'amber', 'ปีงบ ' + be(fy), '#/people?retire=' + fy)}
-          ${stat('user-x', 'ยังไม่ผูกบัญชีผู้ใช้', noAcc.toLocaleString(), 'คน', 'red', 'เข้า TK HR ด้วยตัวเองไม่ได้', '#/people?acc=none')}
-        </div>`;
-      }
-      const meCard = me
-        ? `<div class="card"><div class="card-head"><h3>${icon('id-card', 'i16')} ข้อมูลของฉัน</h3><a class="small" href="#/me">ดู / แก้ไข</a></div>
-            <div class="list-row">${UI.staffAvatar(p.id, fullName(me), 'lg')}<div class="grow"><b>${esc(fullName(me))}</b>
-            <div class="muted small">${esc([me.position, me.academic_rank, me.dept].filter(Boolean).join(' · ') || 'ยังไม่มีตำแหน่ง / กลุ่มสาระ (เจ้าหน้าที่บุคคลเป็นผู้กรอก)')}</div></div></div></div>`
-        : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`;
-      // home launcher: one group per module, one app tile per job (user, 14 Dec 2026: the chip cloud looked unprofessional)
-      const soon = `<div class="card hr-launch" id="hr-launch"><div class="card-head"><h3>${icon('layout-grid', 'i16')} งานของกลุ่มบริหารงานบุคคล</h3></div>
-        <div class="hr-groups">${HRMods.MODULES.map((m) => { const items = m.items.filter(HRMods.visible); return items.length ? `<section class="hr-group m-${esc(m.id)}"><h4><span class="hr-group-ic">${icon(m.icon, 'i16')}</span>${esc(m.title)}</h4>
-          <div class="hr-tiles">${items.map((it) => `<a class="hr-tile" href="${esc(itemHref(it))}"><span class="hr-tile-ic">${icon(it.icon)}</span><span class="hr-tile-l">${esc(HRMods.label(it))}</span></a>`).join('')}</div></section>` : ''; }).join('')}</div></div>`;
-      return {
-        title: 'หน้าแรก',
-        html: `<div class="hr-greet"><h2>${esc(hi)} ${esc(me ? me.first_name : p.name || '')}</h2>
-          <div class="muted">${esc(fmtDate(today().toISOString()))} · กลุ่มบริหารงานบุคคล โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</div>
-          ${Store.roles.length ? `<div class="chips">${Store.roles.map((r) => `<span class="badge b-info">${esc(ROLE_TH[r] || r)}</span>`).join('')}</div>` : ''}</div>
-          ${cards}${meCard}${soon}`,
-      };
+      const now = today();
+      const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hourCycle: 'h23' }).format(now));
+      const [hi, hiIcon, emoji] = greeting(hour);
+      const day = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+      const t = schoolTerm(now);
+      const role = (me && (me.position || STAFF_TYPES[me.staff_type])) || (Store.roles.length ? ROLE_TH[Store.roles[0]] : 'บุคลากร');
+      const name = me ? fullName(me) : p.name || '';
+      const hero = `<section class="hr-hero" aria-label="ทักทาย">
+          <div class="hr-hero-txt">
+            <div class="hr-hero-hi">${icon(hiIcon, 'i16')}<span>${esc(hi)}</span><span class="hr-hero-emoji" aria-hidden="true">${emoji}</span></div>
+            <h2>${esc(name)}</h2>
+            <div class="hr-hero-line">${icon('calendar', 'i16')}<span>${esc(day)}</span><span class="hr-hero-sep" aria-hidden="true">|</span><span>${esc(role)}</span></div>
+            <div class="hr-hero-line">${icon('graduation-cap', 'i16')}<span>ภาคเรียนที่ ${t.term} ปีการศึกษา ${t.year}</span>${me ? `<button type="button" class="hr-hero-edit" data-action="me-edit">${icon('settings', 'i16')} แก้ไขข้อมูล</button>` : ''}</div>
+          </div>
+          <div class="hr-hero-av">${UI.staffAvatar(p.id, name, 'lg')}</div>
+        </section>`;
+      return { title: 'หน้าแรก', html: hero + (me ? meDetail(me) : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`) };
     },
 
     // ---- my own data
@@ -134,24 +174,10 @@
             <button class="btn primary" data-action="me-create">${icon('plus', 'i16')} เพิ่มข้อมูลของฉัน</button></div></div>`,
         };
       }
-      const tenure = yearsSince(me.start_date), age = yearsSince(me.birth_date), fy = retireFY(me.birth_date);
-      const row = (l, v) => `<div class="kv"><span class="muted">${esc(l)}</span><b>${v || '<span class="muted">—</span>'}</b></div>`;
-      const edu = (me.education || []).map((e) => `<li>${esc([e.level, e.degree, e.major].filter(Boolean).join(' · '))}${e.school ? ' — ' + esc(e.school) : ''}${e.year ? ' (' + esc(e.year) + ')' : ''}</li>`).join('');
       return {
         title: 'ข้อมูลของฉัน',
         actions: `<button class="btn blue" data-action="me-edit">${icon('pencil', 'i16')} แก้ไขข้อมูลติดต่อ / วุฒิ</button>`,
-        html: `<div class="card"><div class="list-row">${UI.staffAvatar(Store.profile.id, fullName(me), 'lg')}<div class="grow"><b class="hr-name">${esc(fullName(me))}</b>${me.nick ? ` <span class="muted">(${esc(me.nick)})</span>` : ''}
-            <div class="muted small">${esc(STAFF_TYPES[me.staff_type] || '')}</div></div></div>
-            <div class="kv-grid">
-              ${row('ตำแหน่ง', esc(me.position))}${row('วิทยฐานะ', esc(me.academic_rank))}${row('กลุ่มสาระ / ฝ่าย', esc(me.dept))}${row('งานที่รับผิดชอบ', esc(me.duty))}
-              ${row('วันบรรจุ / เริ่มงาน', me.start_date ? esc(dateTh(me.start_date)) + (tenure != null ? ` <span class="muted">(${tenure} ปี)</span>` : '') : '')}
-              ${row('วันเกิด', me.birth_date ? esc(dateTh(me.birth_date)) + (age != null ? ` <span class="muted">(อายุ ${age} ปี)</span>` : '') : '')}
-              ${row('เกษียณอายุราชการ', fy ? 'ปีงบประมาณ ' + be(fy) : '')}
-              ${row('เบอร์โทร', esc(phoneFmt(me.phone)))}${row('อีเมล', esc(me.email))}${row('ที่อยู่', esc(me.address))}
-              ${row('ผู้ติดต่อฉุกเฉิน', esc([me.emergency_name, phoneFmt(me.emergency_phone)].filter(Boolean).join(' · ')))}
-            </div></div>
-          <div class="card"><div class="card-head"><h3>${icon('graduation-cap', 'i16')} วุฒิการศึกษา</h3></div>${edu ? `<ul class="hr-edu">${edu}</ul>` : UI.empty('ยังไม่ได้กรอกวุฒิการศึกษา', 'graduation-cap')}</div>
-          <p class="muted small">ตำแหน่ง วิทยฐานะ กลุ่มสาระ วันบรรจุ และวันเกิด แก้ได้โดยเจ้าหน้าที่บุคคล · แก้ล่าสุด ${esc(fmtDate(me.updated_at, true))}${me.updated_by_name ? ' โดย ' + esc(me.updated_by_name) : ''}</p>`,
+        html: meDetail(me),
       };
     },
 
@@ -167,10 +193,10 @@
           html: `<div class="card"><form class="toolbar" data-filter>
               <input class="input" name="q" placeholder="ค้นหาชื่อ / ชื่อเล่น" value="${esc(term)}" aria-label="ค้นหาชื่อ">
               <select class="select" name="dept" aria-label="กลุ่มสาระ / ฝ่าย">${opts(depts.map((d) => [d, d]), q.dept, 'ทุกกลุ่มสาระ / ฝ่าย')}</select></form>
-            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ตำแหน่ง / วิทยฐานะ</th><th>กลุ่มสาระ / ฝ่าย</th></tr></thead><tbody>
+            ${!term && !q.dept ? SEARCH_FIRST : `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ตำแหน่ง / วิทยฐานะ</th><th>กลุ่มสาระ / ฝ่าย</th></tr></thead><tbody>
             ${shown.length ? shown.map((x) => `<tr><td><span class="hr-who">${UI.staffAvatar(x.user_id, fullName(x))}<span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></span></td>
               <td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(x.dept || '—')}</td></tr>`).join('')
-              : `<tr><td colspan="3">${UI.empty('ไม่พบรายชื่อ', 'users')}</td></tr>`}</tbody></table></div></div>
+              : `<tr><td colspan="3">${UI.empty('ไม่พบรายชื่อ', 'users')}</td></tr>`}</tbody></table></div>`}</div>
             <p class="muted small">แสดงเฉพาะข้อมูลการทำงาน · ข้อมูลส่วนตัว (วันเกิด ที่อยู่ เบอร์โทร) เห็นเฉพาะเจ้าตัวและเจ้าหน้าที่บุคคล</p>`,
           after: () => bindFilter('#/people'),
         };
@@ -207,11 +233,12 @@
       const depts = [...new Set(all.map((x) => x.dept).filter(Boolean))].sort();
       const href = (extra) => '#/people?' + new URLSearchParams(extra).toString();
       const cards = `<div class="grid g4">
-        ${stat('users', 'บุคลากรทั้งหมด', active.length.toLocaleString(), 'คน', '', 'ที่ยังปฏิบัติงานอยู่', '#/people?tab=list', !q.type && !q.retire && !q.acc && q.active !== 'no')}
+        ${stat('users', 'บุคลากรทั้งหมด', active.length.toLocaleString(), 'คน', '', 'ที่ยังปฏิบัติงานอยู่', '#/people?all=1', q.all === '1')}
         ${stat('badge-check', 'ข้าราชการครู', active.filter((x) => x.staff_type === 'teacher_gov').length.toLocaleString(), 'คน', 'green', 'ประเภทบุคลากร', href({ type: 'teacher_gov' }), q.type === 'teacher_gov')}
         ${stat('hourglass', 'เกษียณปีงบประมาณนี้', active.filter((x) => retireFY(x.birth_date) === fy).length.toLocaleString(), 'คน', 'amber', 'ปีงบ ' + be(fy) + ' (คำนวณจากวันเกิด)', href({ retire: fy }), q.retire === String(fy))}
         ${stat('user-x', 'ยังไม่ผูกบัญชีผู้ใช้', active.filter((x) => !x.user_id).length.toLocaleString(), 'คน', 'red', 'ผูกได้ที่ปุ่มแก้ไข', href({ acc: 'none' }), q.acc === 'none')}
       </div>`;
+      const searched = !!(term || q.type || q.dept || q.retire || q.acc || q.active || q.all);
       const byType = Object.keys(STAFF_TYPES).map((k) => [k, active.filter((x) => x.staff_type === k).length]).filter(([, n]) => n);
       const typeRow = `<div class="chips hr-types">${byType.map(([k, n]) => `<a class="chip${q.type === k ? ' on' : ''}" href="${esc(href({ type: k }))}">${esc(STAFF_TYPES[k])} ${n}</a>`).join('')}</div>`;
       return {
@@ -222,10 +249,10 @@
             <select class="select" name="type" aria-label="ประเภทบุคลากร">${opts(Object.entries(STAFF_TYPES), q.type, 'ทุกประเภท')}</select>
             <select class="select" name="dept" aria-label="กลุ่มสาระ / ฝ่าย">${opts(depts.map((d) => [d, d]), q.dept, 'ทุกกลุ่มสาระ / ฝ่าย')}</select>
             <select class="select" name="active" aria-label="สถานะ">${opts([['', 'ปฏิบัติงานอยู่'], ['no', 'พ้นสภาพ / ย้ายออก']], q.active || '')}</select>
-            ${q.retire ? `<input type="hidden" name="retire" value="${esc(q.retire)}">` : ''}${q.acc ? `<input type="hidden" name="acc" value="${esc(q.acc)}">` : ''}
-            <span class="muted small">พบ ${shown.length.toLocaleString()} คน</span></form>
+            ${q.retire ? `<input type="hidden" name="retire" value="${esc(q.retire)}">` : ''}${q.acc ? `<input type="hidden" name="acc" value="${esc(q.acc)}">` : ''}${q.all ? '<input type="hidden" name="all" value="1">' : ''}
+            ${searched ? `<span class="muted small">พบ ${shown.length.toLocaleString()} คน</span>` : ''}</form>
           ${typeRow}
-          <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ประเภท</th><th>ตำแหน่ง / วิทยฐานะ</th><th>กลุ่มสาระ / ฝ่าย</th><th>อายุราชการ</th><th>เกษียณ (ปีงบ)</th><th>บัญชีผู้ใช้</th>${off ? '<th><span class="sr-only">จัดการ</span></th>' : ''}</tr></thead><tbody>
+          ${!searched ? SEARCH_FIRST : `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ประเภท</th><th>ตำแหน่ง / วิทยฐานะ</th><th>กลุ่มสาระ / ฝ่าย</th><th>อายุราชการ</th><th>เกษียณ (ปีงบ)</th><th>บัญชีผู้ใช้</th>${off ? '<th><span class="sr-only">จัดการ</span></th>' : ''}</tr></thead><tbody>
           ${shown.length ? shown.map((x) => {
             const t = yearsSince(x.start_date), r = retireFY(x.birth_date);
             return `<tr><td><span class="hr-who">${UI.staffAvatar(x.user_id, fullName(x))}<span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></span></td>
@@ -235,7 +262,7 @@
               ${off ? `<td><div class="row-acts"><button class="icon-btn" data-action="person-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(fullName(x))}">${icon('pencil')}</button>
                 <button class="icon-btn" data-action="person-delete" data-id="${esc(x.id)}" title="ลบ" aria-label="ลบ ${esc(fullName(x))}">${icon('trash-2')}</button></div></td>` : ''}</tr>`;
           }).join('') : `<tr><td colspan="${off ? 8 : 7}">${UI.empty(all.length ? 'ไม่พบตามเงื่อนไข' : 'ยังไม่มีข้อมูลในทะเบียน · กด "สร้างจากบัญชีผู้ใช้" เพื่อเริ่มจากบัญชีครูที่มีอยู่', 'users')}</td></tr>`}
-          </tbody></table></div></div>`,
+          </tbody></table></div>`}</div>`,
         after: () => bindFilter('#/people'),
       };
     },

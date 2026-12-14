@@ -299,3 +299,38 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .hr-tile-l{font:500 13px/1.35 var(--font-display);overflow-wrap:anywhere}
 @media (max-width:640px){.hr-groups{padding:8px 12px 14px}.hr-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.hr-tile-ic{width:46px;height:46px}.hr-tile-l{font-size:12.5px}}
 @media (prefers-reduced-motion:reduce){.hr-tile{transition:none}.hr-tile:hover{transform:none}}
+/* home hero (user, 15 Dec 2026, reference picture: greeting banner with the avatar on the right) */
+.hr-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:18px;justify-content:space-between;padding:24px 28px;border-radius:22px;color:#fff;
+  background:linear-gradient(120deg,#7A0000 0%,#A60000 45%,#D42A2A 100%);box-shadow:0 14px 34px rgba(120,0,0,.28)}
+.hr-hero::before,.hr-hero::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.hr-hero::before{width:300px;height:300px;right:-70px;top:-150px;border:46px solid rgba(255,255,255,.08)}
+.hr-hero::after{width:150px;height:150px;right:190px;bottom:-95px;background:rgba(255,255,255,.07)}
+.hr-hero-txt{position:relative;z-index:1;min-width:0;display:grid;gap:6px}
+.hr-hero-hi{display:flex;align-items:center;gap:8px;font:500 15px var(--font-display);color:rgba(255,255,255,.92)}
+.hr-hero-hi svg{color:#FFD166}
+.hr-hero-emoji{font-size:18px;line-height:1}
+.hr-hero h2{margin:0;color:#fff;font:700 30px/1.2 var(--font-display);overflow-wrap:anywhere}
+.hr-hero-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:14.5px;color:rgba(255,255,255,.9)}
+.hr-hero-line svg{flex:none;opacity:.9}
+.hr-hero-sep{opacity:.5}
+.hr-hero-edit{display:inline-flex;align-items:center;gap:5px;border:0;background:rgba(255,255,255,.14);color:#fff;font:600 13px var(--font-display);padding:5px 12px;border-radius:999px;cursor:pointer;min-height:32px}
+.hr-hero-edit:hover{background:rgba(255,255,255,.24)}
+.hr-hero-av{position:relative;z-index:1;flex:none}
+.hr-hero-av .avatar{width:84px;height:84px;border:3px solid rgba(255,255,255,.9);box-shadow:0 8px 20px rgba(0,0,0,.2);background:rgba(255,255,255,.2);color:#fff}
+@media (max-width:640px){.hr-hero{padding:18px 16px;gap:12px;align-items:flex-start}.hr-hero h2{font-size:22px}.hr-hero-av .avatar{width:60px;height:60px;font-size:22px}.hr-hero-line{font-size:13.5px}.hr-hero-edit{min-height:40px}}
+/* avatars: always round, frame and photo the same shape (user, 15 Dec 2026) */
+.avatar.lg{border-radius:50%}
+.staff-av img.staff-pic{border-radius:50%}
+/* people page before a search */
+.hr-gate-note{display:flex;gap:14px;align-items:flex-start;margin:8px 20px 20px;padding:18px;border-radius:16px;background:rgba(255,255,255,.6);border:1px solid rgba(166,0,0,.14)}
+.hr-gate-note>svg{flex:none;color:var(--navy-800)}
+.hr-gate-note b{font:600 16px var(--font-display);color:var(--navy-900)}
+.hr-gate-note p{margin:6px 0 0;line-height:1.6}
+@media (max-width:640px){.hr-gate-note{margin:8px 12px 14px;padding:14px}}
+/* menu search under หน้าแรก */
+.nav-search{position:relative;margin:6px 0 4px}
+.nav-search>span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ink-400);display:flex;pointer-events:none}
+.nav-search input{width:100%;height:42px;padding:0 12px 0 36px;border-radius:999px;border:1px solid rgba(166,0,0,.14);background:rgba(255,255,255,.75);font:400 14.5px var(--font-body);color:var(--ink-900)}
+.nav-search input:focus{outline:none;border-color:var(--navy-600);box-shadow:var(--focus-ring);background:#fff}
+.nav-grp[hidden],.nav a[hidden]{display:none}
+.nav-none{padding:10px 12px;font-size:13.5px;color:var(--ink-500)}
