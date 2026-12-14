@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TK HR · กลุ่มบริหารงานบุคคล</title>
+<link rel="icon" type="image/svg+xml" href="img/favicon.svg?v=20261214a">
+<meta name="theme-color" content="#111770">
+<link rel="preconnect" href="https://rkgieumuwmsfjczradir.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://unpkg.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700&family=Sarabun:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
+<script src="js/version.js?v=20261214a"></script>
+<link rel="stylesheet" href="css/styles.css?v=20261214a">
+<link rel="stylesheet" href="css/hr.css?v=20261214a">
+</head>
+<body>
+<div class="splash" id="splash" role="status" aria-live="polite">
+  <div class="hr-mark" aria-hidden="true">HR</div>
+  <div class="splash-name">TK HR</div>
+  <div class="splash-text">กำลังเชื่อมต่อฐานข้อมูลระบบ<span class="splash-dots"><i>.</i><i>.</i><i>.</i></span></div>
+</div>
+<main id="gate" class="gate" hidden></main>
+<div class="shell" hidden>
+  <aside class="sidebar" aria-label="เมนูหลัก">
+    <a class="brand" href="#/">
+      <div class="hr-mark" aria-hidden="true">HR</div>
+      <div class="brand-text"><b>TK HR</b><span>กลุ่มบริหารงานบุคคล<br>ร.ร.ธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
+    </a>
+    <nav class="nav" id="nav"></nav>
+    <div class="sidebar-about">เว็บไซต์งานบุคคล ใช้งานภายในโรงเรียน<br>
+      <b>พัฒนาโดย :</b> กลุ่มบริหารงานบุคคล โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม<br>
+      ใช้บัญชีเดียวกับ Student Life</div>
+  </aside>
+  <div class="nav-scrim" data-action="toggle-nav"></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" data-action="toggle-nav" aria-label="เปิดเมนู"><i data-lucide="menu"></i></button>
+      <h1 id="page-title">หน้าแรก</h1>
+      <div class="user-chip"><span class="user-av" id="user-avatar"></span><div class="uname" id="user-name"></div><button class="icon-btn" data-action="logout" title="ออกจากระบบ" aria-label="ออกจากระบบ"><i data-lucide="log-out"></i></button></div>
+    </header>
+    <main class="content" id="content"></main>
+  </div>
+  <nav class="tabbar" aria-label="เมนูลัด">
+    <a href="#/" data-tb=""><i data-lucide="house"></i><span>หน้าแรก</span></a>
+    <a href="#/people" data-tb="people"><i data-lucide="users"></i><span>บุคลากร</span></a>
+    <button type="button" class="tb-main" data-action="toggle-nav" aria-label="เปิดเมนูทั้งหมด"><i data-lucide="layout-grid"></i><span>เมนู</span></button>
+    <a href="#/me" data-tb="me"><i data-lucide="id-card"></i><span>ของฉัน</span></a>
+    <button type="button" data-action="logout" aria-label="ออกจากระบบ"><i data-lucide="log-out"></i><span>ออก</span></button>
+  </nav>
+</div>
+<div id="dialog-root"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js?v=20261214a"></script>
+<script src="js/store.js?v=20261214a"></script>
+<script src="js/ui.js?v=20261214a"></script>
+<script src="js/hrlib.js?v=20261214a"></script>
+<script src="js/main.js?v=20261214a"></script>
+</body>
+</html>

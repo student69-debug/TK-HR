@@ -1,0 +1,138 @@
+// Layout check: node tests/layout.mjs  (needs Chrome; made-up data from tests/fake-supabase.js, no real database)
+// Opens the real index.html in a frame of 375 / 768 / 1280 px for each role, walks every page and some dialogs, and reports:
+// a page wider than the screen, a button / field past the right edge (outside a scrolling box), phone page buttons under 44 px.
+// shots=1 also saves screenshots to tests/shots/ (git-ignored).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
+const shots = process.argv.includes('shots=1');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+
+const results = new Map();
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (req.method === 'POST' && u.pathname === '/result') {
+    let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { const j = JSON.parse(b); results.set(j.key, j); res.end('ok'); });
+    return;
+  }
+  if (u.pathname === '/tests/app.html') {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+      .replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase[^"]*"><\/script>/, '<script src="/tests/fake-supabase.js"></script>')
+      .replace(/<script src="js\/version\.js[^"]*"><\/script>/, '')
+      .replace('<head>', '<head><script>window.__errs=[];addEventListener("error",(e)=>__errs.push("JS error: "+e.message));addEventListener("unhandledrejection",(e)=>__errs.push("JS error: "+(e.reason&&e.reason.message)));</script>');
+    res.setHeader('content-type', TYPES['.html']); res.end(html.replace(/(href|src)="(css|js|img)\//g, '$1="/$2/'));
+    return;
+  }
+  const f = path.join(root, decodeURIComponent(u.pathname));
+  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; res.end(); return; }
+  res.setHeader('content-type', TYPES[path.extname(f)] || 'application/octet-stream'); res.end(fs.readFileSync(f));
+});
+await new Promise((r) => server.listen(5191, '127.0.0.1', r));
+
+// the probe runs in the outer page; the app runs in a same-origin frame of the wanted width
+const FRAME = (w, as, key, shot) => `<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;width:${w}px;height:${shot ? 860 : 800}px;display:block}</style>
+<iframe id="f" src="/tests/app.html?as=${as}${shot ? '#' + shot : ''}"></iframe>
+<script>
+const W = ${w}, key = ${JSON.stringify(key)}, as = ${JSON.stringify(as)}, shot = ${JSON.stringify(shot || '')};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const f = document.getElementById('f');
+async function ready(win) { for (let i = 0; i < 80; i++) { const d = win.document; const c = d.getElementById('content'); const g = d.getElementById('gate');
+  if ((c && c.textContent && !/กำลังโหลด/.test(c.textContent) && !d.querySelector('.shell[hidden]')) || (g && !g.hidden && g.textContent.trim())) return; await sleep(100); } }
+function measure(win, where, out) {
+  const d = win.document;
+  if (d.documentElement.scrollWidth > W + 1) out.push(where + ': page ' + d.documentElement.scrollWidth + 'px wide');
+  const scrollBox = (el) => { for (let p = el.parentElement; p; p = p.parentElement) { const s = win.getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX) && p.scrollWidth > p.clientWidth) return true; } return false; };
+  d.querySelectorAll('button, a.btn, input, select, textarea').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (!r.width || win.getComputedStyle(el).visibility === 'hidden') return;
+    if (r.right > W + 1 && !scrollBox(el)) out.push(where + ': ' + el.tagName.toLowerCase() + ' "' + (el.textContent || el.getAttribute('aria-label') || el.name || '').trim().slice(0, 30) + '" past the edge (' + Math.round(r.right) + ')');
+  });
+  if (W <= 640) d.querySelectorAll('.page-head .actions .btn').forEach((b) => { const h = b.getBoundingClientRect().height; if (h && h < 43.5) out.push(where + ': phone button ' + Math.round(h) + 'px "' + b.textContent.trim().slice(0, 20) + '"'); });
+}
+(async () => {
+  await new Promise((r) => f.addEventListener('load', r, { once: true }));
+  const win = f.contentWindow;
+  await ready(win); await sleep(300);
+  const out = [], seen = [];
+  if (shot) { await sleep(1200); return fetch('/result', { method: 'POST', body: JSON.stringify({ key, out, seen }) }); }
+  const routes = as === 'admin' || as === 'officer' ? ['#/', '#/me', '#/people', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all']
+    : as === 'teacher' ? ['#/', '#/me', '#/people'] : [''];
+  const off = as === 'admin' || as === 'officer';
+  const dialogs = { '#/people': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'] };
+  for (const r of routes) {
+    if (r) { win.location.hash = r; await sleep(150); await ready(win); await sleep(250); }
+    seen.push(r || 'gate'); measure(win, r || 'gate', out);
+    if (!off) ['person-edit', 'person-new', 'people-import', 'people-seed', 'roles-edit'].forEach((a) => { if (win.document.querySelector('[data-action="' + a + '"]')) out.push((r || 'gate') + ': a teacher sees ' + a); });
+    for (const a of dialogs[r] || []) {
+      const b = win.document.querySelector('[data-action="' + a + '"]');
+      if (!b) { out.push(r + ': no button ' + a); continue; }
+      b.click(); await sleep(400);
+      const dlg = win.document.querySelector('#dialog-root .dialog');
+      if (!dlg) { out.push(r + ': dialog ' + a + ' did not open'); continue; }
+      seen.push(r + ' › ' + a); measure(win, r + ' › ' + a, out);
+      const x = dlg.querySelector('[data-close]'); const xr = x.getBoundingClientRect();
+      if (W <= 640 && (xr.top < 0 || xr.height < 43.5)) out.push(r + ' › ' + a + ': close button ' + Math.round(xr.height) + 'px at ' + Math.round(xr.top));
+      x.click(); await sleep(200);
+    }
+  }
+  const errs = win.__errs || [];
+  fetch('/result', { method: 'POST', body: JSON.stringify({ key, out: out.concat(errs), seen }) });
+})();
+</script>`;
+
+const runs = [];
+for (const w of [375, 768, 1280]) for (const as of ['admin', 'teacher', 'parent', 'out']) runs.push({ w, as });
+const shotList = shots ? [['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
+
+// one headless browser per check; stop() kills it with its child processes (Windows keeps them otherwise)
+function chrome(url, w, png) {
+  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'tkhr-layout-'));
+  const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${prof}`, `--window-size=${Math.max(w, 500)},${png ? 860 : 900}`];
+  if (png) args.push(`--screenshot=${png}`, '--virtual-time-budget=6000');
+  args.push(url);
+  const p = spawn(CHROME, args, { stdio: 'ignore' });
+  let ended = false;
+  const exited = new Promise((resolve) => p.on('exit', () => { ended = true; resolve(); }));
+  const stop = async () => {
+    if (!ended) { spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); await Promise.race([exited, new Promise((r) => setTimeout(r, 5000))]); }
+    await new Promise((r) => setTimeout(r, 500));
+    try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) { /* a file still locked: the temp folder stays, harmless */ }
+  };
+  return { exited, stop };
+}
+const pages = new Map();
+server.on('request', () => {});
+const origEmit = server.emit.bind(server);
+server.emit = (ev, req, res) => {
+  if (ev === 'request') { const u = new URL(req.url, 'http://x'); if (u.pathname === '/frame') { res.setHeader('content-type', TYPES['.html']); res.end(pages.get(u.searchParams.get('k'))); return true; } }
+  return origEmit(ev, req, res);
+};
+
+let bad = 0;
+for (const { w, as } of runs) {
+  const key = `${w}-${as}`;
+  pages.set(key, FRAME(w, as, key));
+  const run = chrome(`http://127.0.0.1:5191/frame?k=${key}`, w);
+  for (let i = 0; i < 600 && !results.has(key); i++) await new Promise((r) => setTimeout(r, 100));
+  const r = results.get(key);
+  if (!r) { console.log(key, 'NO RESULT'); bad++; } else { console.log(`${key}: ${r.seen.length} views, ${r.out.length ? r.out.length + ' problems' : 'OK'}`); r.out.forEach((o) => console.log('   ', o)); bad += r.out.length; }
+  await run.stop();
+}
+if (shots) {
+  fs.mkdirSync(path.join(root, 'tests/shots'), { recursive: true });
+  for (const s of shotList) {
+    const key = 'shot-' + s.name; pages.set(key, FRAME(s.w, s.as, key, s.shot));
+    const run = chrome(`http://127.0.0.1:5191/frame?k=${key}`, s.w, path.join(root, 'tests/shots', s.name + '.png'));
+    await Promise.race([run.exited, new Promise((r) => setTimeout(r, 30000))]);
+    await run.stop();
+  }
+  console.log('screenshots in tests/shots/');
+}
+server.close();
+process.exit(bad ? 1 : 0);

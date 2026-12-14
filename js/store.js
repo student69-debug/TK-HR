@@ -1,0 +1,176 @@
+/* TK HR data store — same Supabase project and accounts as Student Life.
+   Sign-in storage is the same as Student Life's (sa-remember), so one sign-in on student69-debug.github.io works for both sites.
+   Every write goes to a database function that checks the person's rights; the page only shows what RLS already lets through. */
+(function () {
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } },
+  };
+  const ss = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* */ } } };
+  const remembers = () => ls.get('sa-remember') !== '0';
+  const authStorage = {
+    getItem(k) { try { return (remembers() ? localStorage : sessionStorage).getItem(k); } catch (e) { return null; } },
+    setItem(k, v) { try { (remembers() ? localStorage : sessionStorage).setItem(k, v); } catch (e) { /* */ } },
+    removeItem(k) { try { localStorage.removeItem(k); } catch (e) { /* */ } try { sessionStorage.removeItem(k); } catch (e) { /* */ } },
+  };
+  const REMEMBER_DAYS = 30;
+  if (/type=recovery/.test(location.hash + location.search)) ss.set('sa-recovery', '1');
+  const sb = window.supabase.createClient(SA_CONFIG.supabaseUrl, SA_CONFIG.supabaseKey, { auth: { storage: authStorage } });
+  sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') ss.set('sa-recovery', '1'); if (ev === 'SIGNED_OUT' && Store.profile) location.reload(); });
+
+  const STAFF = ['teacher', 'inspector', 'grade_head', 'counselor', 'admin', 'executive'];
+  function check({ data, error }) {
+    if (error) {
+      const e = new Error(error.message || 'error');
+      e.code = error.code;
+      throw e;
+    }
+    return data;
+  }
+
+  // signed links of private buckets (staff-photos): reused 50 minutes, "no file" remembered 10 minutes (same as Student Life)
+  const URL_TTL = 50 * 60e3, MISS_TTL = 10 * 60e3, urlCache = new Map();
+  async function signCached(bucket, paths, now = Date.now()) {
+    const out = new Map(), need = [];
+    [...new Set(paths)].filter(Boolean).forEach((p) => {
+      const c = urlCache.get(bucket + ':' + p);
+      if (c && now - c.t < (c.u ? URL_TTL : MISS_TTL)) { if (c.u) out.set(p, c.u); } else need.push(p);
+    });
+    if (need.length) {
+      const { data, error } = await sb.storage.from(bucket).createSignedUrls(need, 3600);
+      if (!error && data) {
+        const got = new Map(data.filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+        need.forEach((p) => { const u = got.get(p) || null; urlCache.set(bucket + ':' + p, { u, t: now }); if (u) out.set(p, u); });
+      }
+    }
+    return out;
+  }
+
+  const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name';
+
+  const Store = {
+    sb,
+    profile: null,
+    roles: [],       // own TK HR roles
+    people: null,    // full registry rows (people with read rights) — loaded on the page that needs them
+    directory: null, // colleagues' work details (everyone)
+    me: null,        // own registry row or null
+
+    /* ---- sign-in (same rules as Student Life) ---- */
+    async session() {
+      const s = check(await sb.auth.getSession()).session;
+      if (s && remembers() && !this.recovery()) {
+        const at = Number(ls.get('sa-login-at')) || 0;
+        if (!at) ls.set('sa-login-at', String(Date.now()));
+        else if (Date.now() - at > REMEMBER_DAYS * 864e5) { await sb.auth.signOut({ scope: 'local' }); return null; }
+      }
+      return s;
+    },
+    remembers,
+    setRemember(on) { ls.set('sa-remember', on ? '1' : '0'); ls.set('sa-login-at', String(Date.now())); },
+    async signIn(email, password, remember = true) { this.setRemember(remember); check(await sb.auth.signInWithPassword({ email, password })); },
+    async authSettings() {
+      if (this._authSettings) return this._authSettings;
+      try { const r = await fetch(SA_CONFIG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: SA_CONFIG.supabaseKey } }); this._authSettings = await r.json(); } catch (e) { return {}; }
+      return this._authSettings;
+    },
+    // Google: the whole tab goes to Google and comes back; inside a frame a pop-up returns through google.html
+    async signInWithGoogle(remember = true) {
+      const framed = window.top !== window.self;
+      const pop = framed ? window.open('', 'sa-google', 'width=500,height=680') : null;
+      try {
+        const st = await this.authSettings();
+        if (!(st.external && st.external.google)) throw new Error('ยังไม่ได้เปิดการเข้าสู่ระบบด้วย Google');
+        this.setRemember(remember);
+        const redirectTo = pop ? new URL('google.html', location.href).href : location.origin + location.pathname;
+        const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: framed, queryParams: { prompt: 'select_account' } } });
+        if (error) throw new Error(error.message);
+        if (!framed) return false;
+        if (!pop) { try { window.top.location.href = data.url; } catch (e) { window.open(data.url, '_blank', 'noopener'); } return false; }
+        pop.location.href = data.url;
+        const answer = await new Promise((resolve) => {
+          const end = (v) => { clearInterval(timer); removeEventListener('message', got); resolve(v); };
+          const got = (e) => { if (e.origin === location.origin && e.source === pop && e.data && typeof e.data.saGoogle === 'string') end(new URLSearchParams(e.data.saGoogle)); };
+          const timer = setInterval(() => { if (pop.closed) setTimeout(() => end(null), 500); }, 1000);
+          addEventListener('message', got);
+        });
+        if (!answer) return false;
+        if (!answer.get('access_token')) throw new Error(answer.get('error_description') || 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ');
+        check(await sb.auth.setSession({ access_token: answer.get('access_token'), refresh_token: answer.get('refresh_token') }));
+        return true;
+      } catch (e) { if (pop) pop.close(); throw e; }
+    },
+    async resetPassword(email) { check(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); },
+    recovery: () => ss.get('sa-recovery') === '1',
+    async updatePassword(password) { check(await sb.auth.updateUser({ password })); ss.set('sa-recovery', null); },
+    async signOut() { ss.set('sa-recovery', null); this.profile = null; await sb.auth.signOut(); location.hash = '#/'; location.reload(); },
+
+    async loadProfile() {
+      const { data, error } = await sb.auth.getSession();
+      if (error) throw error;
+      const user = data.session && data.session.user;
+      if (!user) return null;
+      const rows = check(await sb.from('profiles').select('id,name,email,role').eq('id', user.id));
+      this.profile = rows[0] || { id: user.id, name: user.email, email: user.email, role: 'none' };
+      return this.profile;
+    },
+    isStaff() { return !!this.profile && STAFF.includes(this.profile.role); },
+    // the bits ui.js asks for
+    user() { return this.profile; },
+    s: {},
+    photoUrls() { return Promise.resolve(new Map()); },
+    signedUrls(bucket, paths) { return signCached(bucket, paths); },
+
+    /* ---- TK HR rights ---- */
+    has(r) { return this.roles.includes(r); },
+    isAdmin() { return this.has('hr_admin'); },
+    isOfficer() { return this.has('hr_admin') || this.has('hr_officer'); },
+    readsAll() { return this.isOfficer() || this.has('hr_approver'); },
+    async loadRoles() {
+      const rows = check(await sb.from('hr_roles').select('role').eq('user_id', this.profile.id));
+      this.roles = rows.map((r) => r.role);
+    },
+
+    /* ---- registry ---- */
+    async loadMe() {
+      const rows = check(await sb.from('hr_people').select(PEOPLE_COLS).eq('user_id', this.profile.id));
+      this.me = rows[0] || null;
+      return this.me;
+    },
+    async loadPeople(fresh) {
+      if (this.people && !fresh) return this.people;
+      this.people = check(await sb.from('hr_people').select(PEOPLE_COLS).order('first_name').limit(2000));
+      return this.people;
+    },
+    async loadDirectory(fresh) {
+      if (this.directory && !fresh) return this.directory;
+      this.directory = check(await sb.rpc('hr_directory'));
+      return this.directory;
+    },
+    async savePerson(p) {
+      const id = check(await sb.rpc('hr_person_save', { p }));
+      // fetch only the row that changed
+      const rows = check(await sb.from('hr_people').select(PEOPLE_COLS).eq('id', id));
+      const row = rows[0];
+      if (row && this.people) { const i = this.people.findIndex((x) => x.id === id); if (i >= 0) this.people[i] = row; else this.people.push(row); }
+      if (row && row.user_id === this.profile.id) this.me = row;
+      this.directory = null;
+      return id;
+    },
+    async seedFromAccounts() { const n = check(await sb.rpc('hr_seed_from_accounts')); this.people = null; this.directory = null; return n; },
+    async importPeople(rows) { const r = check(await sb.rpc('hr_import', { p_rows: rows })); this.people = null; this.directory = null; return r; },
+    async deletePerson(id, password) {
+      const r = check(await sb.rpc('hr_person_delete', { p_id: id, p_password: password }));
+      if (r === 'ok') { if (this.people) this.people = this.people.filter((x) => x.id !== id); this.directory = null; this.trash = null; }
+      return r;
+    },
+    async loadTrash(fresh) { if (this.trash && !fresh) return this.trash; this.trash = check(await sb.rpc('hr_trash_list')); return this.trash; },
+    async restore(id) { check(await sb.rpc('hr_restore', { p_id: id })); this.trash = null; this.people = null; this.directory = null; },
+    async loadHistory() { return check(await sb.from('hr_history').select('id,at,menu,by_name,action,detail').order('at', { ascending: false }).limit(300)); },
+
+    /* ---- admin ---- */
+    async loadAccounts() { return check(await sb.rpc('hr_accounts')); },
+    async setRoles(user, roles) { check(await sb.rpc('hr_set_roles', { p_user: user, p_roles: roles })); },
+  };
+  window.Store = Store;
+})();

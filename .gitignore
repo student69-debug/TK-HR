@@ -1,0 +1,8 @@
+.env
+*.xlsx
+*.xls
+*.csv
+*.pdf
+client_secret*.json
+node_modules/
+tests/shots/
