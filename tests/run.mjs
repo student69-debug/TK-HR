@@ -102,7 +102,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   });
   test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
     assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));
-    assert.ok(main.includes('Intern.page(q)') && main.includes('Object.assign(ACTIONS, Intern.ACTIONS)') && main.includes("p.role === 'pending' && await Store.internMe()"));
+    assert.ok(main.includes('Intern.page(q)') && main.includes('Intern.ACTIONS') && main.includes("p.role === 'pending' && await Store.internMe()"));
   });
 }
 
@@ -119,6 +119,30 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     MODULES.forEach((m) => m.items.forEach((i) => { if (!i.route) assert.ok(i.plan && i.plan.length, i.k); }));
     assert.ok(html.indexOf('js/modules.js') > 0 && html.indexOf('js/modules.js') < html.indexOf('js/main.js'));
     assert.ok(main.includes('async soon(q)') && main.includes('HRMods.MODULES'));
+  });
+}
+// ---- งานการลา (js/leave.js)
+{
+  const lctx = { console, Intl, UI: { esc: (s) => String(s), icon: () => '', fmtDate: (d) => d, toast() {} }, window: {} };
+  vm.createContext(lctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/leave.js', import.meta.url), 'utf8'), lctx);
+  const L = lctx.window.Leave._test;
+  test('leave: work days skip weekends and holidays; fiscal year from October', () => {
+    assert.equal(L.workdays('2026-12-14', '2026-12-20', []), 5);
+    assert.equal(L.workdays('2026-12-14', '2026-12-20', [{ day: '2026-12-15' }]), 4);
+    assert.equal(L.workdays('2026-12-19', '2026-12-20', []), 0);
+    assert.equal(L.fyOf('2026-10-01'), 2027);
+    assert.equal(L.fyOf('2026-09-30'), 2026);
+  });
+  test('leave: only approved days of the fiscal year are summed', () => {
+    const s = L.sumByKind([{ fy: 2027, status: 'approved', kind: 'sick', days: '2.0' }, { fy: 2027, status: 'pending', kind: 'sick', days: 3 }, { fy: 2026, status: 'approved', kind: 'sick', days: 4 }, { fy: 2027, status: 'approved', kind: 'personal', days: 0.5 }], 2027);
+    assert.equal(s.sick, 2); assert.equal(s.personal, 0.5);
+  });
+  test('leave: every value from the database goes through esc()', () => {
+    const src = fs.readFileSync(new URL('../js/leave.js', import.meta.url), 'utf8');
+    const raw = src.match(/\$\{(?:x|h|l|p)\.(?:by_name|reason|contact|name|note|by|approve_note|check_note)\}/g);
+    assert.equal(raw, null, 'unescaped: ' + raw);
+    assert.ok(main.includes('Leave.page(q)') && html.indexOf('js/leave.js') < html.indexOf('js/main.js'));
   });
 }
 console.log(`${pass} pass, ${fail} fail`);

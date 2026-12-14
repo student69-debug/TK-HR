@@ -193,6 +193,33 @@
     async internReview(id, note) { check(await sb.rpc('hr_intern_review', { p_log: id, p_note: note })); this.interns = null; },
     async internDayOk(id, ok) { check(await sb.rpc('hr_intern_day_ok', { p_day: id, p_ok: ok })); this.interns = null; },
 
+    /* ---- งานการลา: own leaves, or every leave for TK HR readers (RLS decides) ---- */
+    leaves: null, holidays: null,
+    async loadLeaves(fresh) {
+      if (this.leaves && !fresh) return this.leaves;
+      this.leaves = check(await sb.from('hr_leaves').select('id,user_id,person_id,kind,start_date,end_date,half,days,fy,reason,contact,file,status,check_name,check_at,check_note,approve_name,approve_at,approve_note,log,by_name,created_at')
+        .order('start_date', { ascending: false }).limit(5000));
+      return this.leaves;
+    },
+    async loadHolidays(fresh) {
+      if (this.holidays && !fresh) return this.holidays;
+      this.holidays = check(await sb.from('hr_holidays').select('day,name').order('day').limit(1000));
+      return this.holidays;
+    },
+    async leaveSave(p, file) {
+      const id = check(await sb.rpc('hr_leave_save', { p }));
+      if (file) {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+        const path = `${id}/file-${Date.now()}.${ext}`;
+        check(await sb.storage.from('hr-leave').upload(path, file, { contentType: file.type }));
+        check(await sb.rpc('hr_leave_file', { p_id: id, p_path: path }));
+      }
+      this.leaves = null;
+      return id;
+    },
+    async leaveAction(id, action, note) { check(await sb.rpc('hr_leave_action', { p_id: id, p_action: action, p_note: note || null })); this.leaves = null; },
+    async holidaySet(day, name) { check(await sb.rpc('hr_holiday_set', { p_day: day, p_name: name })); this.holidays = null; },
+
     /* ---- admin ---- */
     async loadAccounts() { return check(await sb.rpc('hr_accounts')); },
     async setRoles(user, roles) { check(await sb.rpc('hr_set_roles', { p_user: user, p_roles: roles })); },

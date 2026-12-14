@@ -256,6 +256,7 @@
 
     // ---- ฝึกประสบการณ์วิชาชีพ (js/intern.js)
     intern: (q) => Intern.page(q),
+    leave: (q) => Leave.page(q),
 
     // ---- TK HR rights (hr_admin)
     async admin(q) {
@@ -491,7 +492,7 @@
       });
     },
   };
-  Object.assign(ACTIONS, Intern.ACTIONS);
+  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS);
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-href]');
     if (t && !e.target.closest('[data-action]')) { e.preventDefault(); go(t.dataset.href); return; }

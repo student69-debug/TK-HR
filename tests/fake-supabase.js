@@ -33,9 +33,18 @@
     review_note: k > 1 ? 'ดีมาก ปรับเรื่องเวลาในคาบ' : null, review_name: k > 1 ? 'นายสมชาย ใจดี' : null, review_at: k > 1 ? mon(k - 1) + 'T02:00:00Z' : null })));
   const mine = (rows) => (as === 'admin' || as === 'officer' ? rows : rows.filter((r) => ['i0', 'i1', 'i2'].includes(r.intern_id || r.id) && (as !== 'intern' || (r.intern_id || r.id) === 'i0')));
 
+  const KINDS = ['sick', 'personal', 'sick', 'maternity', 'personal', 'other'];
+  const ST = ['pending', 'checked', 'approved', 'approved', 'rejected', 'cancelled'];
+  const leaves = Array.from({ length: 24 }, (_, i) => ({ id: 'l' + i, user_id: i % 4 === 0 ? ME : 'u' + i, person_id: 'p' + i, kind: KINDS[i % 6], start_date: iso(i * 3 - 10), end_date: iso(i * 3 - 10 - (i % 3)), half: null,
+    days: 1 + (i % 3), fy: 2027, reason: i === 5 ? 'ไปทำธุระที่ต่างจังหวัด ติดต่อหน่วยงานราชการหลายแห่ง เหตุผลยาวเพื่อทดสอบการตัดบรรทัดในตาราง' : 'ไม่สบาย', contact: '0811112222', file: i === 2 ? 'l2/file-1.pdf' : null,
+    status: ST[i % 6], check_name: null, check_at: null, check_note: null, approve_name: i % 6 === 4 ? 'ผอ.ทดสอบ' : null, approve_at: null, approve_note: i % 6 === 4 ? 'งานสำคัญ' : null,
+    log: [{ at: '2026-12-10T02:00:00Z', action: 'file', by: 'ครูทดสอบ' }], by_name: i % 4 === 0 ? 'นายทดสอบ ระบบงานบุคคล' : 'นางสาวครู' + i + ' ทดสอบ', created_at: '2026-12-10T02:00:00Z' }));
+  const holidays = [{ day: iso(-5), name: 'วันพ่อแห่งชาติ (ทดสอบ)' }];
+
   const reply = (data) => Promise.resolve({ data, error: null });
   function query(table) {
-    let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history, hr_interns: as === 'parent' || as === 'out' ? [] : mine(interns), hr_intern_days: as === 'parent' ? [] : mine(internDays), hr_intern_logs: as === 'parent' ? [] : mine(internLogs) }[table] || [];
+    let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history, hr_interns: as === 'parent' || as === 'out' ? [] : mine(interns), hr_intern_days: as === 'parent' ? [] : mine(internDays), hr_intern_logs: as === 'parent' ? [] : mine(internLogs),
+      hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays }[table] || [];
     const q = {
       select() { return q; }, order() { return q; }, limit() { return q; },
       eq(col, v) { rows = rows.filter((r) => r[col] === undefined || r[col] === v || (table === 'hr_roles')); return q; },
@@ -46,7 +55,7 @@
   const RPC = { hr_directory: () => people.filter((p) => p.active), hr_accounts: () => accounts, hr_trash_list: () => trash,
     hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }),
     hr_intern_me: () => (as === 'intern' ? { ...interns[0], mentor_name: 'นายสมชาย ใจดี' } : null), hr_intern_save: () => 'i0', hr_intern_delete: () => 'bad_password',
-    hr_intern_check: () => ({}), hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null };
+    hr_intern_check: () => ({}), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null };
   window.supabase = { createClient() {
     return {
       auth: {
