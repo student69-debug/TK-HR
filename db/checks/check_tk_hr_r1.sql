@@ -1,14 +1,26 @@
 -- TK HR round 1 security check: one do-block, everything rolled back (it ends with an error on purpose: 'ROLLED BACK …').
--- Run with execute_sql or paste into the Supabase SQL Editor. Needs: one hr_admin, one role-teacher account, one parent account.
+-- Run with execute_sql or paste into the Supabase SQL Editor. Needs: one hr_admin, role-teacher, grade_head, executive, pending and parent accounts.
+-- Updated 14 Dec 2026 for the shared-database agreement (more roles, own password log, cron name).
 do $$
 declare
   r text := '';
-  v_admin uuid; v_teacher uuid; v_teacher2 uuid; v_parent uuid; v_id uuid; v_other uuid; n int; t text; ok boolean;
+  v_admin uuid; v_teacher uuid; v_teacher2 uuid; v_parent uuid; v_head uuid; v_exec uuid; v_pend uuid; n0 int; v_id uuid; v_other uuid; n int; t text; ok boolean;
 begin
   select user_id into v_admin from public.hr_roles where role = 'hr_admin' limit 1;
   select id into v_teacher from public.profiles p where role = 'teacher' and not exists (select 1 from public.hr_roles x where x.user_id = p.id) order by created_at limit 1;
   select id into v_teacher2 from public.profiles p where role = 'teacher' and id <> v_teacher and not exists (select 1 from public.hr_roles x where x.user_id = p.id) order by created_at limit 1;
   select id into v_parent from public.profiles where role = 'parent' limit 1;
+  select id into v_head from public.profiles p where role = 'grade_head' and not exists (select 1 from public.hr_roles x where x.user_id = p.id) limit 1;
+  select id into v_exec from public.profiles p where role = 'executive' and not exists (select 1 from public.hr_roles x where x.user_id = p.id) limit 1;
+  select id into v_pend from public.profiles where role = 'pending' limit 1;
+  if v_exec is null then -- no executive account yet: borrow a teacher inside this rolled-back block
+    select id into v_exec from public.profiles p where role = 'teacher' and id not in (v_teacher, v_teacher2) and not exists (select 1 from public.hr_roles x where x.user_id = p.id) limit 1;
+    update public.profiles set role = 'executive' where id = v_exec;
+  end if;
+  if v_pend is null then
+    select id into v_pend from public.profiles p where role = 'teacher' and id not in (v_teacher, v_teacher2, v_exec) and not exists (select 1 from public.hr_roles x where x.user_id = p.id) limit 1;
+    update public.profiles set role = 'pending' where id = v_pend;
+  end if;
 
   -- ---- as a teacher
   perform set_config('request.jwt.claims', json_build_object('sub', v_teacher, 'role', 'authenticated')::text, true);
@@ -46,7 +58,36 @@ begin
   begin perform public.hr_set_roles(v_admin, array['hr_officer']); r := r || E'\nFAIL 13 removed own admin';
   exception when others then r := r || E'\nPASS 13 cannot remove own admin'; end;
   perform public.hr_set_roles(v_teacher2, array['hr_officer']);
+  execute 'reset role';
+  select count(*) into n0 from public.registry_history;
+  execute 'set local role authenticated';
   t := public.hr_person_delete(v_id, 'wrong-password'); r := r || case when t = 'bad_password' then E'\nPASS 14 wrong password deletes nothing' else E'\nFAIL 14 ' || t end;
+  execute 'reset role';
+  select count(*) into n from public.registry_history;
+  r := r || case when n = n0 and exists (select 1 from public.hr_history where action = 'ลบไม่สำเร็จ' and by_user = v_admin and at > now() - interval '1 minute')
+    then E'\nPASS 14b wrong password logged in hr_history, not registry_history' else E'\nFAIL 14b password log' end;
+
+  -- ---- grade head, executive, pending (agreement §4)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_head, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.hr_people where user_id is distinct from v_head; r := r || case when n = 0 then E'\nPASS 19 grade head sees no other row' else E'\nFAIL 19 grade head sees ' || n end;
+  select count(*) into n from public.hr_directory(); r := r || E'\nPASS 20 grade head reads directory (' || n || ')';
+  begin perform public.hr_accounts(); r := r || E'\nFAIL 21 grade head listed accounts';
+  exception when insufficient_privilege then r := r || E'\nPASS 21 grade head cannot list accounts'; end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_exec, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.hr_people where user_id is distinct from v_exec; r := r || case when n = 0 then E'\nPASS 22 executive sees no other row' else E'\nFAIL 22 executive sees ' || n end;
+  begin perform public.hr_person_save(jsonb_build_object('id', (select id from public.hr_people where user_id = v_exec), 'phone', '0812345678')); r := r || E'\nFAIL 23 executive wrote';
+  exception when others then r := r || E'\nPASS 23 executive cannot write (read-only)'; end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_pend, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin perform public.hr_directory(); r := r || E'\nFAIL 24 pending read directory';
+  exception when insufficient_privilege then r := r || E'\nPASS 24 pending refused directory'; end;
+  select count(*) into n from public.hr_people; r := r || case when n = 0 then E'\nPASS 25 pending sees 0 rows' else E'\nFAIL 25 pending sees ' || n end;
+  begin perform public.hr_person_save('{"first_name":"ก","last_name":"ข"}'::jsonb); r := r || E'\nFAIL 26 pending saved';
+  exception when others then r := r || E'\nPASS 26 pending cannot save'; end;
   execute 'reset role';
 
   -- ---- the new officer
@@ -66,6 +107,10 @@ begin
      and bool_and(exists (select 1 from pg_trigger g where g.tgrelid = c.oid and g.tgname = 'zz_readonly_guard')) into ok
     from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r' and c.relname like 'hr\_%';
   r := r || case when ok then E'\nPASS 18 hr_* tables: RLS, no anon, no direct writes, readonly guard' else E'\nFAIL 18 hr_* tables' end;
+
+  r := r || case when exists (select 1 from cron.job where jobname = 'hr-purge-trash') and not exists (select 1 from cron.job where jobname = 'purge-hr-trash')
+    then E'\nPASS 27 cron named hr-purge-trash' else E'\nFAIL 27 cron name' end;
+  r := r || case when not exists (select 1 from public.help_faq where question ilike '%TK HR%') then E'\nPASS 28 no TK HR rows in help_faq' else E'\nFAIL 28 help_faq' end;
 
   raise exception 'ROLLED BACK · %', r;
 end $$;
