@@ -109,22 +109,102 @@ b.pre{white-space:pre-line;overflow-wrap:anywhere}
 @media (max-width:640px){.hr-board,.hr-hall{grid-template-columns:1fr}}
 .hr-post .row-acts{flex-direction:row;flex-wrap:wrap}
 
-/* ---- ธีมแดง #A60000 + ปุ่มกระจกใส (user, 14 Dec 2026: "ขอแดงนี้ #A60000" · "ปุ่มแต่ละปุ่มยังไม่เป็นกรอบกระจกใส ๆ เบลอ ๆ").
-   TK HR only: styles.css (copied from Student Life) keeps its navy; here the navy tokens become red, the page gets a soft red glow
-   so the frosted-glass buttons (see-through white, blur, light rim, inner shine) show. Remove this block to roll back. */
+/* ---- ธีมแดง #A60000 แบบ TK-ONE SERVICE + กระจกใส (user, 14 Dec 2026: "ขอแดงนี้ #A60000", "ปุ่ม…กรอบกระจกใส ๆ เบลอ ๆ",
+   "ทำการ์ดเป็นกระจกใสด้วย ประมาณเว็บของ one tk ของบริหารทั่วไป แต่เป็นสีแดง").
+   Layout language copied from THK-Repair css/theme.css (light sidebar, active item = gradient pill, pill tabs / buttons / inputs, round 20 px cards,
+   first number card filled, floating top bar), in red, and every surface is frosted glass over a soft red glow.
+   TK HR only: styles.css (copied from Student Life) is not changed; remove this block to roll back. */
 :root{
   --navy-900:#6B0000;--navy-800:#A60000;--navy-700:#B81414;--navy-600:#C62828;--navy-500:#D9534F;--navy-300:#F0A8A8;--navy-100:#FBE0E0;--navy-50:#FFF4F4;
+  --grad-red:linear-gradient(135deg,#D42A2A 0%,#A60000 58%,#7A0000 100%);
+  --glass:rgba(255,255,255,.58);--glass-strong:rgba(255,255,255,.82);--glass-rim:rgba(255,255,255,.75);
+  --blur:blur(16px) saturate(170%);
+  --line:rgba(166,0,0,.10);
+  --radius-sm:10px;--radius-md:14px;--radius-lg:20px;
   --focus-ring:0 0 0 3px rgba(166,0,0,.25);
-  --shadow-1:0 1px 2px rgba(166,0,0,.05),0 1px 3px rgba(8,33,51,.04);
-  --shadow-2:0 8px 20px rgba(166,0,0,.08),0 2px 4px rgba(8,33,51,.05);
+  --shadow-1:0 4px 18px rgba(120,0,0,.06),0 1px 2px rgba(8,33,51,.04);
+  --shadow-2:0 12px 30px rgba(120,0,0,.10);
+  --shadow-3:0 24px 60px rgba(70,0,0,.24);
 }
-body{background:radial-gradient(circle at 12% 8%,rgba(166,0,0,.10),transparent 38%),radial-gradient(circle at 92% 85%,rgba(166,0,0,.08),transparent 42%),#F8F3F3;background-attachment:fixed}
+body{background:
+  radial-gradient(circle at 8% 6%,rgba(214,42,42,.22),transparent 34%),
+  radial-gradient(circle at 96% 18%,rgba(255,150,120,.20),transparent 32%),
+  radial-gradient(circle at 70% 96%,rgba(166,0,0,.16),transparent 40%),
+  radial-gradient(circle at 20% 80%,rgba(255,190,190,.30),transparent 36%),#FBF4F4;background-attachment:fixed}
 *{scrollbar-color:rgba(166,0,0,.25) transparent}
 ::-webkit-scrollbar-thumb{background:rgba(166,0,0,.25);background-clip:padding-box}
-.sidebar{background:linear-gradient(180deg,#A60000 0%,#6B0000 100%)}
 :focus-visible{outline-color:var(--navy-800)}
+a:hover{color:var(--navy-700)}
 
-/* frosted-glass buttons: --c = the button's colour (text, rim tint, glow) */
+/* glass surface used below */
+.sidebar,.topbar,.card,.tabs,.tabbar,.dialog,.cf-card,.cf-box,.user-chip{
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+
+/* sidebar: light glass, active item = red pill */
+.sidebar{background:rgba(255,255,255,.55);color:var(--ink-700);border-right:1px solid var(--glass-rim);box-shadow:4px 0 30px rgba(120,0,0,.06)}
+.brand{border-bottom:0;padding:20px 18px 12px}
+.brand .hr-mark{box-shadow:0 4px 12px rgba(120,0,0,.15)}
+.brand-text b{color:var(--navy-900);letter-spacing:.04em}
+.brand-text span{color:var(--ink-500)}
+.nav{padding:8px 12px;gap:3px}
+.nav-label{color:var(--ink-400);font-size:12.5px;letter-spacing:.02em}
+.nav a{color:var(--ink-700);border-radius:14px;padding:10px 12px}
+.nav a svg{color:var(--ink-400)}
+.nav a:hover{background:rgba(166,0,0,.07);color:var(--navy-800)}
+.nav a:hover svg{color:var(--navy-700)}
+.nav a.active{background:var(--grad-red);color:#fff;box-shadow:0 8px 18px rgba(166,0,0,.28)}
+.nav a.active svg{color:#fff}
+.nav a.active::before{display:none}
+.sidebar-about{color:var(--ink-500);border:1px solid var(--glass-rim);margin:8px 12px 12px;padding:12px;border-radius:16px;background:rgba(255,255,255,.5)}
+.sidebar-about b{color:var(--navy-900)}
+
+/* top bar: floating glass */
+.topbar{background:rgba(255,247,247,.6);border-bottom:1px solid var(--glass-rim)}
+.topbar h1{color:var(--navy-900);font-weight:600}
+.user-chip{background:var(--glass);border:1px solid var(--glass-rim);border-radius:999px;padding:3px 4px 3px 12px;box-shadow:var(--shadow-1)}
+.topbar .icon-btn{border-radius:50%}
+
+/* cards: frosted glass, round */
+.card{background:var(--glass);border:1px solid var(--glass-rim);border-radius:var(--radius-lg);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),var(--shadow-1)}
+.card-head{border-bottom:0}
+.card-head h3{color:var(--navy-900)}
+a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(--glass-rim);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),var(--shadow-2)}
+.stat .ic{border-radius:12px;background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 1px rgba(166,0,0,.08)}
+.stat .val{color:var(--navy-900)}
+/* first number card of a row = filled red glass (like TK-ONE) */
+.grid>.card.stat:first-child{background:linear-gradient(135deg,rgba(212,42,42,.92) 0%,rgba(166,0,0,.92) 58%,rgba(122,0,0,.94) 100%);border-color:rgba(255,255,255,.35);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 28px rgba(166,0,0,.30)}
+.grid>.card.stat:first-child .lbl,.grid>.card.stat:first-child .hint,.grid>.card.stat:first-child .val small{color:rgba(255,255,255,.85)}
+.grid>.card.stat:first-child .val{color:#fff}
+.grid>.card.stat:first-child .ic{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
+.grid>.card.stat:first-child,.grid>.card.stat:first-child *{color:#fff!important}
+.grid>.card.stat:first-child .hint,.grid>.card.stat:first-child .lbl{opacity:.9}
+
+/* tabs: pill segmented glass */
+.tabs{display:inline-flex;max-width:100%;gap:4px;padding:5px;background:var(--glass);border:1px solid var(--glass-rim);border-radius:999px;box-shadow:var(--shadow-1)}
+.tabs button{border:0;border-radius:999px;padding:8px 16px;font-size:14px;color:var(--ink-500)}
+.tabs button:hover{color:var(--navy-800);background:rgba(166,0,0,.06)}
+.tabs button.on{background:var(--grad-red);color:#fff;border-bottom-color:transparent;box-shadow:0 6px 14px rgba(166,0,0,.25)}
+
+/* chips, badges, inputs */
+.chip{border-radius:999px;background:var(--glass);border-color:var(--glass-rim)}
+.chip.on,.chip:has(input:checked){background:var(--grad-red);border-color:transparent;color:#fff}
+.input,.select,.textarea{border-radius:14px;background:rgba(255,255,255,.7);border-color:rgba(166,0,0,.14)}
+.input:focus,.select:focus,.textarea:focus{background:#fff;border-color:var(--navy-600)}
+.toolbar{border-bottom:0}
+.badge{border-radius:999px}
+.notice{border-radius:14px}
+
+/* tables inside glass cards */
+.tbl th{background:transparent;color:var(--ink-500)}
+.tbl td{border-bottom-color:rgba(166,0,0,.07)}
+.tbl tbody tr:hover td{background:rgba(255,255,255,.55)}
+.tbl-wrap{background:transparent}
+
+/* frosted-glass buttons, pill shaped: --c = the button's colour (text, rim tint, glow) */
+.btn{border-radius:999px;padding:0 18px}
+.btn.sm{padding:0 14px}
+.icon-btn{border-radius:50%}
 .btn.primary{--c:#A60000}.btn.accent{--c:var(--red-700)}.btn.blue{--c:var(--blue-600)}.btn.green{--c:var(--green-600)}.btn.amber{--c:var(--amber-700)}
 .btn.secondary,.btn.ghost{--c:#5B4A4A}.btn.danger{--c:var(--red-700)}
 .btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amber,.btn.secondary,.btn.ghost,.btn.danger{
@@ -135,8 +215,38 @@ body{background:radial-gradient(circle at 12% 8%,rgba(166,0,0,.10),transparent 3
   -webkit-backdrop-filter:blur(10px) saturate(160%);backdrop-filter:blur(10px) saturate(160%)}
 .btn.primary:hover,.btn.accent:hover,.btn.blue:hover,.btn.green:hover,.btn.amber:hover,.btn.secondary:hover,.btn.ghost:hover,.btn.danger:hover{
   color:var(--c);
-  background:linear-gradient(135deg,rgba(255,255,255,.6),rgba(255,255,255,.15)),color-mix(in srgb,var(--c) 18%,transparent);
+  background:linear-gradient(180deg,rgba(255,255,255,.6) 0%,rgba(255,255,255,.15) 100%),color-mix(in srgb,var(--c) 18%,transparent);
   border-color:color-mix(in srgb,var(--c) 60%,transparent);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 6px 20px color-mix(in srgb,var(--c) 26%,transparent)}
 .hr-login .btn{height:46px}
-@media (prefers-reduced-transparency:reduce){.btn{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+
+/* dialogs + confirm: glass, round */
+.scrim{background:rgba(60,0,0,.35)}
+.dialog{background:var(--glass-strong);border:1px solid var(--glass-rim);border-top:1px solid var(--glass-rim);border-radius:24px;box-shadow:var(--shadow-3)}
+.dialog-head{border-bottom:0}
+.dialog-head h2{color:var(--navy-900)}
+.dialog-foot{background:rgba(255,255,255,.55);border-top:1px solid rgba(166,0,0,.08);border-radius:0 0 24px 24px}
+.cf-card,.cf-box{border-radius:24px;background:var(--glass-strong)}
+@media (max-width:640px){.dialog,.dialog.sm{border-radius:0;background:rgba(255,255,255,.92)}.dialog-foot{border-radius:0}}
+
+/* toast: dark red pill-card */
+.toast{background:#5A0000;color:#fff;border-left:0;border-radius:18px;box-shadow:0 16px 40px rgba(60,0,0,.35)}
+.toast .toast-x{color:rgba(255,255,255,.75)}
+
+/* phones / tablets: glass bottom bar, red round menu button */
+.tabbar{background:rgba(255,255,255,.62);border-top:1px solid var(--glass-rim)}
+.tabbar .tb-main svg{background:var(--grad-red);box-shadow:0 8px 20px rgba(166,0,0,.35)}
+
+/* sign-in + other TK HR parts */
+.hr-auth{background:transparent}
+.hr-auth-card{background:var(--glass-strong)}
+.hr-auth-card h2,.hr-auth-brand b,.hr-mod>b{color:var(--navy-900)}
+.hr-mod,.hr-post,.hr-fame,.hr-day,.hr-week,.hr-log{background:rgba(255,255,255,.5);border-color:var(--glass-rim)}
+.hr-post.urgent{background:rgba(255,235,235,.7);border-color:rgba(166,0,0,.25)}
+
+/* no blur where people ask for less transparency (and printouts stay plain) */
+@media (prefers-reduced-transparency:reduce){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.card,.sidebar,.topbar,.tabs,.tabbar{background:#fff}}
+@media print{body{background:#fff}.card{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}}
+/* home: job chips as glass links (all jobs are built, so a filled red chip on every one was too heavy) */
+.hr-mods .chip.on{background:linear-gradient(180deg,rgba(255,255,255,.8),rgba(255,255,255,.4)),rgba(166,0,0,.08);color:var(--navy-800);border:1px solid rgba(166,0,0,.2);box-shadow:inset 0 1px 0 #fff}
+.hr-mods .chip.on:hover{background:rgba(166,0,0,.12)}
