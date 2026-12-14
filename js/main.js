@@ -631,8 +631,6 @@
         if (!Store.readsAll()) await Store.loadInterns().catch(() => null);
       }
       if (/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
-      document.getElementById('user-name').textContent = p.name || p.email || '';
-      document.getElementById('user-avatar').innerHTML = UI.staffAvatar(p.id, p.name);
       gateEl.hidden = true;
       shell.hidden = false;
       hideSplash();
