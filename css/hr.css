@@ -109,27 +109,34 @@ b.pre{white-space:pre-line;overflow-wrap:anywhere}
 @media (max-width:640px){.hr-board,.hr-hall{grid-template-columns:1fr}}
 .hr-post .row-acts{flex-direction:row;flex-wrap:wrap}
 
-/* ---- ธีมแดงเบอร์กันดี + ปุ่มกรอบใส (user, 14 Dec 2026: "ขอธีมแดงเบอร์กันดี้ ปุ่มต่าง ๆ กรอบใส ๆ").
-   TK HR only: styles.css (copied from Student Life) keeps its navy; here the navy tokens become burgundy,
-   and every coloured button becomes an outline button (see-through fill, coloured border and text). Remove this block to roll back. */
+/* ---- ธีมแดง #A60000 + ปุ่มกระจกใส (user, 14 Dec 2026: "ขอแดงนี้ #A60000" · "ปุ่มแต่ละปุ่มยังไม่เป็นกรอบกระจกใส ๆ เบลอ ๆ").
+   TK HR only: styles.css (copied from Student Life) keeps its navy; here the navy tokens become red, the page gets a soft red glow
+   so the frosted-glass buttons (see-through white, blur, light rim, inner shine) show. Remove this block to roll back. */
 :root{
-  --navy-900:#3D0A1A;--navy-800:#6D1A36;--navy-700:#82213F;--navy-600:#962B4C;--navy-500:#B0446A;--navy-300:#DCA3B6;--navy-100:#F5E1E8;--navy-50:#FBF1F4;
-  --focus-ring:0 0 0 3px rgba(109,26,54,.28);
-  --shadow-1:0 1px 2px rgba(109,26,54,.05),0 1px 3px rgba(8,33,51,.04);
-  --shadow-2:0 8px 20px rgba(109,26,54,.08),0 2px 4px rgba(8,33,51,.05);
+  --navy-900:#6B0000;--navy-800:#A60000;--navy-700:#B81414;--navy-600:#C62828;--navy-500:#D9534F;--navy-300:#F0A8A8;--navy-100:#FBE0E0;--navy-50:#FFF4F4;
+  --focus-ring:0 0 0 3px rgba(166,0,0,.25);
+  --shadow-1:0 1px 2px rgba(166,0,0,.05),0 1px 3px rgba(8,33,51,.04);
+  --shadow-2:0 8px 20px rgba(166,0,0,.08),0 2px 4px rgba(8,33,51,.05);
 }
-*{scrollbar-color:rgba(109,26,54,.25) transparent}
-::-webkit-scrollbar-thumb{background:rgba(109,26,54,.25);background-clip:padding-box}
-.sidebar{background:linear-gradient(180deg,#6D1A36 0%,#4E0F25 100%)}
+body{background:radial-gradient(circle at 12% 8%,rgba(166,0,0,.10),transparent 38%),radial-gradient(circle at 92% 85%,rgba(166,0,0,.08),transparent 42%),#F8F3F3;background-attachment:fixed}
+*{scrollbar-color:rgba(166,0,0,.25) transparent}
+::-webkit-scrollbar-thumb{background:rgba(166,0,0,.25);background-clip:padding-box}
+.sidebar{background:linear-gradient(180deg,#A60000 0%,#6B0000 100%)}
 :focus-visible{outline-color:var(--navy-800)}
 
-/* outline buttons: --c = the button's colour */
-.btn.primary{--c:var(--navy-800)}.btn.accent{--c:var(--red-700)}.btn.blue{--c:var(--blue-600)}.btn.green{--c:var(--green-600)}.btn.amber{--c:var(--amber-700)}
-.btn.secondary{--c:var(--navy-700)}.btn.danger{--c:var(--red-700)}
-.btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amber,.btn.secondary,.btn.danger{
-  background:color-mix(in srgb,var(--c) 6%,transparent);color:var(--c);border:1.5px solid color-mix(in srgb,var(--c) 70%,transparent);box-shadow:none;backdrop-filter:blur(2px)}
-.btn.primary:hover,.btn.accent:hover,.btn.blue:hover,.btn.green:hover,.btn.amber:hover,.btn.secondary:hover,.btn.danger:hover{
-  background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);border-color:var(--c);box-shadow:none}
-.btn.ghost{border:1.5px solid var(--ink-200);color:var(--ink-700)}
-.btn.ghost:hover{background:var(--navy-50);border-color:var(--navy-300)}
-.hr-login .btn.primary,.auth-form .btn.primary{background:color-mix(in srgb,var(--navy-800) 8%,transparent);box-shadow:none}
+/* frosted-glass buttons: --c = the button's colour (text, rim tint, glow) */
+.btn.primary{--c:#A60000}.btn.accent{--c:var(--red-700)}.btn.blue{--c:var(--blue-600)}.btn.green{--c:var(--green-600)}.btn.amber{--c:var(--amber-700)}
+.btn.secondary,.btn.ghost{--c:#5B4A4A}.btn.danger{--c:var(--red-700)}
+.btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amber,.btn.secondary,.btn.ghost,.btn.danger{
+  color:var(--c);
+  background:linear-gradient(180deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,.35) 48%,rgba(255,255,255,.12) 52%,rgba(255,255,255,.28) 100%),color-mix(in srgb,var(--c) 14%,transparent);
+  border:1.5px solid color-mix(in srgb,var(--c) 40%,rgba(255,255,255,.8));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 color-mix(in srgb,var(--c) 12%,transparent),0 4px 14px color-mix(in srgb,var(--c) 16%,transparent);
+  -webkit-backdrop-filter:blur(10px) saturate(160%);backdrop-filter:blur(10px) saturate(160%)}
+.btn.primary:hover,.btn.accent:hover,.btn.blue:hover,.btn.green:hover,.btn.amber:hover,.btn.secondary:hover,.btn.ghost:hover,.btn.danger:hover{
+  color:var(--c);
+  background:linear-gradient(135deg,rgba(255,255,255,.6),rgba(255,255,255,.15)),color-mix(in srgb,var(--c) 18%,transparent);
+  border-color:color-mix(in srgb,var(--c) 60%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 6px 20px color-mix(in srgb,var(--c) 26%,transparent)}
+.hr-login .btn{height:46px}
+@media (prefers-reduced-transparency:reduce){.btn{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
