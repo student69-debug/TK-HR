@@ -267,9 +267,6 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 /* no blur where people ask for less transparency (and printouts stay plain) */
 @media (prefers-reduced-transparency:reduce){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.card,.sidebar,.topbar,.tabs,.tabbar{background:#fff}}
 @media print{body{background:#fff}.card{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}}
-/* home: job chips as glass links (all jobs are built, so a filled red chip on every one was too heavy) */
-.hr-mods .chip.on{background:linear-gradient(180deg,rgba(255,255,255,.8),rgba(255,255,255,.4)),rgba(166,0,0,.08);color:var(--navy-800);border:1px solid rgba(166,0,0,.2);box-shadow:inset 0 1px 0 #fff}
-.hr-mods .chip.on:hover{background:rgba(166,0,0,.12)}
 /* phones + tablets: tables keep readable columns and scroll sideways inside their box (user's phone screenshot, 14 Dec 2026: names broke letter by letter).
    min-width on a table cell is ignored by browsers, so the table itself gets a width by its number of columns, and the first column (names) does not wrap. */
 @media (max-width:1100px){
@@ -283,3 +280,22 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 }
 .hr-cellw{display:inline-block;min-width:180px}
 .hr-cellw .hr-bar{display:block}
+/* home launcher (user, 14 Dec 2026: "ไม่สวยลองดีไซน์ใหม่ … professional หน่อย"): one glass panel per module, app tiles inside */
+.hr-launch .card-head{padding-bottom:2px}
+.hr-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px;padding:12px 20px 20px}
+.hr-group{--tc:#A60000;border:1px solid rgba(255,255,255,.8);border-radius:18px;padding:14px 14px 10px;
+  background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(255,255,255,.35));box-shadow:inset 0 1px 0 #fff,0 6px 20px rgba(120,0,0,.05)}
+.hr-group.m-self{--tc:#2463C9}.hr-group.m-career{--tc:#B26A00}.hr-group.m-office{--tc:#2E7D3A}.hr-group.m-comm{--tc:#7A3DB8}
+.hr-group h4{display:flex;align-items:center;gap:10px;margin:0 0 12px;font:600 15px var(--font-display);color:var(--ink-900)}
+.hr-group-ic{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,color-mix(in srgb,var(--tc) 80%,#fff),var(--tc));box-shadow:0 4px 10px color-mix(in srgb,var(--tc) 35%,transparent)}
+.hr-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.hr-tile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 4px 8px;border-radius:14px;text-decoration:none;color:var(--ink-700);text-align:center;transition:background .18s,transform .18s}
+.hr-tile:hover{background:rgba(255,255,255,.7);color:var(--ink-900);transform:translateY(-2px)}
+.hr-tile:focus-visible{outline:2px solid var(--tc);outline-offset:1px}
+.hr-tile-ic{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;color:var(--tc);
+  background:linear-gradient(180deg,#fff,color-mix(in srgb,var(--tc) 8%,#fff));border:1px solid color-mix(in srgb,var(--tc) 18%,#fff);
+  box-shadow:inset 0 1px 0 #fff,0 4px 12px color-mix(in srgb,var(--tc) 16%,transparent)}
+.hr-tile-ic svg{width:24px;height:24px}
+.hr-tile-l{font:500 13px/1.35 var(--font-display);overflow-wrap:anywhere}
+@media (max-width:640px){.hr-groups{padding:8px 12px 14px}.hr-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.hr-tile-ic{width:46px;height:46px}.hr-tile-l{font-size:12.5px}}
+@media (prefers-reduced-motion:reduce){.hr-tile{transition:none}.hr-tile:hover{transform:none}}

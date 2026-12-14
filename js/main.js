@@ -111,9 +111,10 @@
             <div class="list-row">${UI.staffAvatar(p.id, fullName(me), 'lg')}<div class="grow"><b>${esc(fullName(me))}</b>
             <div class="muted small">${esc([me.position, me.academic_rank, me.dept].filter(Boolean).join(' · ') || 'ยังไม่มีตำแหน่ง / กลุ่มสาระ (เจ้าหน้าที่บุคคลเป็นผู้กรอก)')}</div></div></div></div>`
         : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`;
-      const soon = `<div class="card"><div class="card-head"><h3>${icon('layout-grid', 'i16')} งานของกลุ่มบริหารงานบุคคล</h3><span class="muted small">5 โมดูล · ข้อมูลบุคลากรชุดเดียว</span></div>
-        <div class="hr-mods">${HRMods.MODULES.map((m) => `<div class="hr-mod"><b>${icon(m.icon, 'i16')} ${esc(m.title)}</b><div class="chips">${m.items.filter(HRMods.visible).map((it) =>
-          `<a class="chip${it.route ? ' on' : ''}" href="${esc(itemHref(it))}">${esc(HRMods.label(it))}${it.route ? '' : ' · เร็ว ๆ นี้'}</a>`).join('')}</div></div>`).join('')}</div></div>`;
+      // home launcher: one group per module, one app tile per job (user, 14 Dec 2026: the chip cloud looked unprofessional)
+      const soon = `<div class="card hr-launch" id="hr-launch"><div class="card-head"><h3>${icon('layout-grid', 'i16')} งานของกลุ่มบริหารงานบุคคล</h3></div>
+        <div class="hr-groups">${HRMods.MODULES.map((m) => { const items = m.items.filter(HRMods.visible); return items.length ? `<section class="hr-group m-${esc(m.id)}"><h4><span class="hr-group-ic">${icon(m.icon, 'i16')}</span>${esc(m.title)}</h4>
+          <div class="hr-tiles">${items.map((it) => `<a class="hr-tile" href="${esc(itemHref(it))}"><span class="hr-tile-ic">${icon(it.icon)}</span><span class="hr-tile-l">${esc(HRMods.label(it))}</span></a>`).join('')}</div></section>` : ''; }).join('')}</div></div>`;
       return {
         title: 'หน้าแรก',
         html: `<div class="hr-greet"><h2>${esc(hi)} ${esc(me ? me.first_name : p.name || '')}</h2>

@@ -98,7 +98,7 @@ function measure(win, where, out) {
 
 const runs = [];
 for (const w of [375, 768, 1280]) for (const as of ['admin', 'teacher', 'intern', 'parent', 'out']) runs.push({ w, as });
-const shotList = shots ? [['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['#/intern', 'admin'], ['#/intern?id=i0', 'teacher'], ['#/intern', 'intern'], ['#/r?k=news', 'admin'], ['#/r?k=manpower', 'admin'], ['#/r?k=honor', 'admin'], ['#/r?k=develop&tab=trip', 'admin'], ['#/r?k=employees', 'admin'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
+const shotList = shots ? [['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['#/intern', 'admin'], ['#/intern?id=i0', 'teacher'], ['#/intern', 'intern'], ['#/?go=hr-launch', 'admin'], ['#/?go=hr-launch', 'teacher'], ['#/r?k=news', 'admin'], ['#/r?k=manpower', 'admin'], ['#/r?k=honor', 'admin'], ['#/r?k=develop&tab=trip', 'admin'], ['#/r?k=employees', 'admin'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
 
 // one headless browser per check; stop() kills it with its child processes (Windows keeps them otherwise)
 function chrome(url, w, png) {
