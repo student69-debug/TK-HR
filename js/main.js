@@ -38,18 +38,19 @@
   }
   const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
-  const NAV = () => [
+  const NAV = () => (Store.isIntern() ? [['intern', 'school', 'ฝึกประสบการณ์ของฉัน', true]] : [
     ['', 'house', 'หน้าแรก', true],
     ['me', 'id-card', 'ข้อมูลของฉัน', true],
     ['people', 'users', Store.readsAll() ? 'ทะเบียนบุคลากร' : 'รายชื่อบุคลากร', true],
+    ['intern', 'school', Store.readsAll() ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล', Store.readsAll() || !!(Store.interns && Store.interns.length)],
     ['admin', 'shield-check', 'ตั้งสิทธิ์ TK HR', Store.isAdmin()],
-  ].filter((x) => x[3]);
+  ]).filter((x) => x[3]);
 
   function drawNav(path) {
     const cur = path.split('/')[1] || '';
     document.getElementById('nav').innerHTML = `<div class="nav-label">งานบุคคล</div>` +
       NAV().map(([k, ic, l]) => `<a href="#/${k}" class="${k === cur ? 'active' : ''}"${k === cur ? ' aria-current="page"' : ''}>${icon(ic, 'i16')}<span>${esc(l)}</span></a>`).join('') +
-      `<div class="nav-label">เร็ว ๆ นี้</div>${[['calendar-x', 'ระบบการลา'], ['plane', 'ไปราชการ / คำสั่ง'], ['graduation-cap', 'อบรม / พัฒนาตนเอง'], ['school', 'ฝึกประสบการณ์วิชาชีพ']]
+      (Store.isIntern() ? '' : `<div class="nav-label">เร็ว ๆ นี้</div>`) + `${(Store.isIntern() ? [] : [['calendar-x', 'ระบบการลา'], ['plane', 'ไปราชการ / คำสั่ง'], ['graduation-cap', 'อบรม / พัฒนาตนเอง']])
         .map(([ic, l]) => `<a class="soon" aria-disabled="true" tabindex="-1">${icon(ic, 'i16')}<span>${esc(l)}</span><span class="badge b-neutral soon-b">เร็ว ๆ นี้</span></a>`).join('')}`;
     document.querySelectorAll('.tabbar a[data-tb]').forEach((a) => { const on = a.dataset.tb === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
@@ -58,7 +59,7 @@
     const { path, q } = parse();
     shell.classList.remove('nav-open');
     drawNav(path);
-    const seg = path.split('/')[1] || '';
+    const seg = Store.isIntern() ? 'intern' : path.split('/')[1] || '';
     const page = PAGES[seg] || PAGES[''];
     content.innerHTML = `<div class="card"><div class="empty">${icon('loader', 'i28')}<div>กำลังโหลด…</div></div></div>`;
     refreshIcons();
@@ -105,7 +106,7 @@
             <div class="muted small">${esc([me.position, me.academic_rank, me.dept].filter(Boolean).join(' · ') || 'ยังไม่มีตำแหน่ง / กลุ่มสาระ (เจ้าหน้าที่บุคคลเป็นผู้กรอก)')}</div></div></div></div>`
         : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`;
       const soon = `<div class="card"><div class="card-head"><h3>${icon('calendar-clock', 'i16')} งานที่กำลังพัฒนา</h3></div>
-        <div class="list-row"><span class="muted">ระบบการลา · ไปราชการ / คำสั่ง · อบรม / พัฒนาตนเอง · ฝึกประสบการณ์วิชาชีพ จะเปิดให้ใช้ทีละระบบ</span></div></div>`;
+        <div class="list-row"><span class="muted">ระบบการลา · ไปราชการ / คำสั่ง · อบรม / พัฒนาตนเอง จะเปิดให้ใช้ทีละระบบ</span></div></div>`;
       return {
         title: 'หน้าแรก',
         html: `<div class="hr-greet"><h2>${esc(hi)} ${esc(me ? me.first_name : p.name || '')}</h2>
@@ -183,7 +184,7 @@
       if (tab === 'trash' && off) {
         const t = await Store.loadTrash(true);
         return { title: 'ทะเบียนบุคลากร', actions, html: tabs + `<div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>ลบเมื่อ</th><th>ลบโดย</th><th>ลบถาวรวันที่</th><th></th></tr></thead><tbody>
-          ${t.length ? t.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(fmtDate(x.deleted_at, true))}</td><td>${esc(x.deleted_by_name || '')}</td><td>${esc(fmtDate(new Date(new Date(x.deleted_at).getTime() + 30 * 864e5).toISOString()))}</td>
+          ${t.length ? t.map((x) => `<tr><td>${esc(x.name)}${x.kind === 'intern' ? ' <span class="badge b-info">นักศึกษาฝึกประสบการณ์</span>' : ''}</td><td>${esc(fmtDate(x.deleted_at, true))}</td><td>${esc(x.deleted_by_name || '')}</td><td>${esc(fmtDate(new Date(new Date(x.deleted_at).getTime() + 30 * 864e5).toISOString()))}</td>
             <td><button class="btn sm green" data-action="person-restore" data-id="${esc(x.id)}">${icon('undo-2', 'i16')} กู้คืน</button></td></tr>`).join('') : `<tr><td colspan="5">${UI.empty('ถังขยะว่าง', 'trash-2')}</td></tr>`}</tbody></table></div></div>` };
       }
 
@@ -230,6 +231,9 @@
         after: () => bindFilter('#/people'),
       };
     },
+
+    // ---- ฝึกประสบการณ์วิชาชีพ (js/intern.js)
+    intern: (q) => Intern.page(q),
 
     // ---- TK HR rights (hr_admin)
     async admin(q) {
@@ -465,6 +469,7 @@
       });
     },
   };
+  Object.assign(ACTIONS, Intern.ACTIONS);
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-href]');
     if (t && !e.target.closest('[data-action]')) { e.preventDefault(); go(t.dataset.href); return; }
@@ -564,8 +569,15 @@
       }
       const p = await Store.loadProfile();
       if (!p) return authScreen();
-      if (!Store.isStaff()) return notStaffScreen(p);
-      await Promise.all([Store.loadRoles(), Store.loadMe()]);
+      if (!Store.isStaff()) {
+        // a student teacher (account not staff, linked by e-mail in hr_interns): own internship page only
+        if (!(p.role === 'pending' && await Store.internMe().catch(() => null))) return notStaffScreen(p);
+        document.body.classList.add('intern-mode');
+      } else {
+        await Promise.all([Store.loadRoles(), Store.loadMe()]);
+        // mentors see the menu when they have student teachers (RLS returns only theirs)
+        if (!Store.readsAll()) await Store.loadInterns().catch(() => null);
+      }
       if (/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
       document.getElementById('user-name').textContent = p.name || p.email || '';
       document.getElementById('user-avatar').innerHTML = UI.staffAvatar(p.id, p.name);
@@ -578,6 +590,6 @@
         <button class="btn primary" type="button" onclick="location.reload()">ลองอีกครั้ง</button></div></div>`);
     }
   }
-  window.App = { render, go, hash: () => location.hash || '#/', setRoute: (h) => history.replaceState(null, '', h), _test: { fullName } };
+  window.App = { render, go, bindFilter, hash: () => location.hash || '#/', setRoute: (h) => history.replaceState(null, '', h), _test: { fullName } };
   boot();
 })();

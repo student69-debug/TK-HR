@@ -77,5 +77,34 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   assert.ok(store.includes("'sa-remember'"));
 });
 
+// ---- ฝึกประสบการณ์วิชาชีพ (js/intern.js): week helpers + escaping + where it is wired in
+{
+  const ictx = { console, UI: { esc: (s) => String(s), icon: () => '', fmtDate: (d) => d, toast() {} }, window: {} };
+  ictx.Intl = Intl; vm.createContext(ictx);
+  vm.runInContext(fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), ictx);
+  const I = ictx.window.Intern._test;
+  test('intern: Monday of the week, weeks from the start, newest first', () => {
+    assert.equal(I.monday('2026-12-14'), '2026-12-14'); // Monday
+    assert.equal(I.monday('2026-12-20'), '2026-12-14'); // Sunday
+    const w = I.weeks({ start_date: '2026-11-18', end_date: null }, '2026-12-16');
+    assert.deepEqual(Array.from(w), ['2026-12-14', '2026-12-07', '2026-11-30', '2026-11-23', '2026-11-16']);
+    assert.equal(I.weeks({ start_date: '2027-01-04' }, '2026-12-16').length, 0);
+  });
+  test('intern: in period and term text', () => {
+    assert.equal(I.inPeriod({ start_date: '2026-12-01', end_date: '2026-12-31' }, '2026-12-14'), true);
+    assert.equal(I.inPeriod({ start_date: '2026-12-15' }, '2026-12-14'), false);
+    assert.equal(I.termText({ year: 2569, term: 2 }), '2/2569');
+  });
+  test('intern: every database value in intern.js goes through esc()', () => {
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    const raw = src.match(/\$\{(?:x|l|d)\.(?:first_name|last_name|nick|university|major|supervisor|subjects|email|taught|problems|learned|review_note|review_name|ok_name)\}/g);
+    assert.equal(raw, null, 'unescaped: ' + raw);
+  });
+  test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
+    assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));
+    assert.ok(main.includes('Intern.page(q)') && main.includes('Object.assign(ACTIONS, Intern.ACTIONS)') && main.includes("p.role === 'pending' && await Store.internMe()"));
+  });
+}
+
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

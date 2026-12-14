@@ -61,14 +61,15 @@ function measure(win, where, out) {
   await ready(win); await sleep(300);
   const out = [], seen = [];
   if (shot) { await sleep(1200); return fetch('/result', { method: 'POST', body: JSON.stringify({ key, out, seen }) }); }
-  const routes = as === 'admin' || as === 'officer' ? ['#/', '#/me', '#/people', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all']
-    : as === 'teacher' ? ['#/', '#/me', '#/people'] : [''];
+  const routes = as === 'admin' || as === 'officer' ? ['#/', '#/me', '#/people', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all', '#/intern', '#/intern?wait=1', '#/intern?id=i4']
+    : as === 'teacher' ? ['#/', '#/me', '#/people', '#/intern', '#/intern?id=i0'] : as === 'intern' ? ['#/intern'] : [''];
   const off = as === 'admin' || as === 'officer';
-  const dialogs = { '#/people': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'] };
+  const dialogs = { '#/people': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'], '#/intern': off ? ['intern-new', 'intern-edit'] : [], '#/intern?id=i0': ['intern-review'] };
+  if (as === 'intern') dialogs['#/intern'] = ['intern-log'];
   for (const r of routes) {
     if (r) { win.location.hash = r; await sleep(150); await ready(win); await sleep(250); }
     seen.push(r || 'gate'); measure(win, r || 'gate', out);
-    if (!off) ['person-edit', 'person-new', 'people-import', 'people-seed', 'roles-edit'].forEach((a) => { if (win.document.querySelector('[data-action="' + a + '"]')) out.push((r || 'gate') + ': a teacher sees ' + a); });
+    if (!off) ['person-edit', 'person-new', 'people-import', 'people-seed', 'roles-edit', 'intern-new', 'intern-edit', 'intern-delete', 'intern-export'].forEach((a) => { if (win.document.querySelector('[data-action="' + a + '"]')) out.push((r || 'gate') + ': a teacher sees ' + a); });
     for (const a of dialogs[r] || []) {
       const b = win.document.querySelector('[data-action="' + a + '"]');
       if (!b) { out.push(r + ': no button ' + a); continue; }
@@ -87,8 +88,8 @@ function measure(win, where, out) {
 </script>`;
 
 const runs = [];
-for (const w of [375, 768, 1280]) for (const as of ['admin', 'teacher', 'parent', 'out']) runs.push({ w, as });
-const shotList = shots ? [['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
+for (const w of [375, 768, 1280]) for (const as of ['admin', 'teacher', 'intern', 'parent', 'out']) runs.push({ w, as });
+const shotList = shots ? [['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['#/intern', 'admin'], ['#/intern?id=i0', 'teacher'], ['#/intern', 'intern'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
 
 // one headless browser per check; stop() kills it with its child processes (Windows keeps them otherwise)
 function chrome(url, w, png) {

@@ -48,6 +48,8 @@
 
   const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name';
 
+  const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,updated_at,updated_by_name';
+
   const Store = {
     sb,
     profile: null,
@@ -167,6 +169,29 @@
     async loadTrash(fresh) { if (this.trash && !fresh) return this.trash; this.trash = check(await sb.rpc('hr_trash_list')); return this.trash; },
     async restore(id) { check(await sb.rpc('hr_restore', { p_id: id })); this.trash = null; this.people = null; this.directory = null; },
     async loadHistory() { return check(await sb.from('hr_history').select('id,at,menu,by_name,action,detail').order('at', { ascending: false }).limit(300)); },
+
+    /* ---- ฝึกประสบการณ์วิชาชีพ (round 5) ----
+       RLS decides: officers / approvers get every intern, a mentor only their own, a student teacher only themself. */
+    intern: null,     // the signed-in student teacher's own row (hr_intern_me) or null
+    interns: null, internDays: null, internLogs: null,
+    async internMe() { this.intern = check(await sb.rpc('hr_intern_me')); return this.intern; },
+    isIntern() { return !!this.intern; },
+    async loadInterns(fresh) {
+      if (this.interns && !fresh) return this.interns;
+      const [a, b, c] = await Promise.all([
+        sb.from('hr_interns').select(INTERN_COLS).order('first_name').limit(1000),
+        sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at').order('day', { ascending: false }).limit(20000),
+        sb.from('hr_intern_logs').select('id,intern_id,week_start,taught,problems,learned,submitted_at,review_note,review_name,review_at').order('week_start', { ascending: false }).limit(5000),
+      ]);
+      this.interns = check(a); this.internDays = check(b); this.internLogs = check(c);
+      return this.interns;
+    },
+    async saveIntern(p) { const id = check(await sb.rpc('hr_intern_save', { p })); this.interns = null; return id; },
+    async deleteIntern(id, password) { const r = check(await sb.rpc('hr_intern_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
+    async internCheck(kind) { const r = check(await sb.rpc('hr_intern_check', { p_kind: kind })); this.interns = null; return r; },
+    async internLogSave(p) { check(await sb.rpc('hr_intern_log_save', { p })); this.interns = null; },
+    async internReview(id, note) { check(await sb.rpc('hr_intern_review', { p_log: id, p_note: note })); this.interns = null; },
+    async internDayOk(id, ok) { check(await sb.rpc('hr_intern_day_ok', { p_day: id, p_ok: ok })); this.interns = null; },
 
     /* ---- admin ---- */
     async loadAccounts() { return check(await sb.rpc('hr_accounts')); },

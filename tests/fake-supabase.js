@@ -15,14 +15,27 @@
       note: null, active: i !== 47, updated_at: '2026-12-14T03:00:00Z', updated_by_name: 'เจ้าหน้าที่ทดสอบ' });
   }
   const roles = as === 'admin' ? ['hr_admin'] : as === 'officer' ? ['hr_officer'] : [];
-  const profile = { id: ME, name: 'นายทดสอบ ระบบงานบุคคล', email: 'me@example.invalid', role: as === 'parent' ? 'parent' : 'teacher' };
+  const profile = { id: ME, name: 'นายทดสอบ ระบบงานบุคคล', email: 'me@example.invalid', role: as === 'parent' ? 'parent' : as === 'intern' ? 'pending' : 'teacher' };
   const accounts = people.filter((p) => p.user_id).map((p) => ({ id: p.user_id, name: p.prefix + p.first_name + ' ' + p.last_name, email: p.email, role: 'teacher', roles: p.user_id === ME ? roles : [] }));
   const history = Array.from({ length: 12 }, (_, i) => ({ id: i, at: '2026-12-14T0' + (i % 9) + ':00:00Z', menu: 'ทะเบียนบุคลากร', by_name: 'เจ้าหน้าที่ทดสอบ', action: 'แก้ไขข้อมูลบุคลากร', detail: 'นายสมชาย ใจดี' }));
   const trash = [{ id: 't1', kind: 'person', name: 'นางทดสอบ ถังขยะ', deleted_at: '2026-12-10T03:00:00Z', deleted_by_name: 'เจ้าหน้าที่ทดสอบ' }];
 
+  // made-up student teachers: i0 is the signed-in one when ?as=intern; p0 (the signed-in teacher) mentors i0–i2
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+  const iso = (n) => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const mon = (n) => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) - 7 * n); return d.toISOString().slice(0, 10); };
+  const interns = Array.from({ length: 9 }, (_, i) => ({ id: 'i' + i, user_id: i === 0 && as === 'intern' ? ME : i % 3 ? 'ui' + i : null, prefix: i % 2 ? 'นางสาว' : 'นาย', first_name: 'นักศึกษา' + (i ? i : 'ทดสอบ'),
+    last_name: i === 4 ? 'นามสกุลยาวมากเป็นพิเศษสำหรับทดสอบการตัดบรรทัด' : 'ฝึกสอน', nick: i % 2 ? 'แพร' : null, email: 'intern' + i + '@example.invalid', phone: '0811112222',
+    university: 'มหาวิทยาลัยราชภัฏตัวอย่าง', major: i % 2 ? 'ภาษาไทย' : 'คณิตศาสตร์', year: 2569, term: 2, start_date: iso(40), end_date: iso(-60), mentor_id: i < 3 ? 'p0' : 'p' + (i + 2),
+    supervisor: 'อ.ดร.นิเทศ ตัวอย่าง', subjects: 'ภาษาไทย ม.1/1–1/3', note: null, active: i !== 8, updated_at: '2026-12-14T03:00:00Z', updated_by_name: 'เจ้าหน้าที่ทดสอบ' }));
+  const internDays = interns.flatMap((x, i) => Array.from({ length: 6 + i }, (_, k) => ({ id: x.id + 'd' + k, intern_id: x.id, day: iso(k + (x.id === 'i0' ? 1 : 0)), in_at: iso(k) + 'T00:41:00Z', out_at: k ? iso(k) + 'T09:05:00Z' : null, ok_name: k > 2 ? 'นายสมชาย ใจดี' : null, ok_at: k > 2 ? '2026-12-12T09:00:00Z' : null })));
+  const internLogs = interns.flatMap((x, i) => [1, 2, 3].map((k) => ({ id: x.id + 'l' + k, intern_id: x.id, week_start: mon(k), taught: 'สอนเรื่องการอ่านจับใจความ ใช้กิจกรรมกลุ่ม\nบรรทัดที่สอง', problems: k === 1 ? 'นักเรียนบางคนไม่ส่งงาน' : null, learned: 'การจัดการชั้นเรียน', submitted_at: mon(k) + 'T10:00:00Z',
+    review_note: k > 1 ? 'ดีมาก ปรับเรื่องเวลาในคาบ' : null, review_name: k > 1 ? 'นายสมชาย ใจดี' : null, review_at: k > 1 ? mon(k - 1) + 'T02:00:00Z' : null })));
+  const mine = (rows) => (as === 'admin' || as === 'officer' ? rows : rows.filter((r) => ['i0', 'i1', 'i2'].includes(r.intern_id || r.id) && (as !== 'intern' || (r.intern_id || r.id) === 'i0')));
+
   const reply = (data) => Promise.resolve({ data, error: null });
   function query(table) {
-    let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history }[table] || [];
+    let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history, hr_interns: as === 'parent' || as === 'out' ? [] : mine(interns), hr_intern_days: as === 'parent' ? [] : mine(internDays), hr_intern_logs: as === 'parent' ? [] : mine(internLogs) }[table] || [];
     const q = {
       select() { return q; }, order() { return q; }, limit() { return q; },
       eq(col, v) { rows = rows.filter((r) => r[col] === undefined || r[col] === v || (table === 'hr_roles')); return q; },
@@ -31,7 +44,9 @@
     return q;
   }
   const RPC = { hr_directory: () => people.filter((p) => p.active), hr_accounts: () => accounts, hr_trash_list: () => trash,
-    hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }) };
+    hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }),
+    hr_intern_me: () => (as === 'intern' ? { ...interns[0], mentor_name: 'นายสมชาย ใจดี' } : null), hr_intern_save: () => 'i0', hr_intern_delete: () => 'bad_password',
+    hr_intern_check: () => ({}), hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null };
   window.supabase = { createClient() {
     return {
       auth: {

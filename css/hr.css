@@ -44,3 +44,26 @@
   .hr-auth-card{padding:20px 16px}
   .page-head.acts-only .actions .btn{height:44px}
 }
+
+/* ฝึกประสบการณ์วิชาชีพ (round 5) */
+.hr-intern-head{align-items:center}
+.hr-pad{padding:0 20px 14px;margin:0}
+.hr-check-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:4px 20px 12px}
+.btn.hr-big{height:auto;min-height:72px;justify-content:flex-start;gap:12px;padding:12px 16px;font-size:18px;text-align:left}
+.btn.hr-big span{display:grid;gap:2px}
+.btn.hr-big small{font:400 13px var(--font-body);opacity:.85}
+.hr-week{border-top:1px solid var(--ink-100)}
+.hr-week>summary{display:flex;align-items:center;gap:10px;padding:12px 20px;cursor:pointer;list-style:none;min-height:44px}
+.hr-week>summary::-webkit-details-marker{display:none}
+.hr-week>summary::before{content:'›';font-size:20px;color:var(--ink-400);transition:transform .15s}
+.hr-week[open]>summary::before{transform:rotate(90deg)}
+.hr-log{display:grid;gap:10px;padding:0 20px 12px}
+.hr-log p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.dialog .hr-log{padding:0 0 12px}
+.hr-review{background:var(--navy-50,#eef0fb);border-radius:var(--radius-md,10px);padding:10px 12px}
+.hr-week-act{display:flex;justify-content:flex-end;padding:0 20px 14px}
+body.intern-mode .tabbar a[data-tb="people"],body.intern-mode .tabbar a[data-tb="me"]{display:none}
+@media (max-width:640px){
+  .hr-check-row{grid-template-columns:minmax(0,1fr)}
+  .hr-week-act .btn{height:44px;width:100%}
+}
