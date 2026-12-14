@@ -53,6 +53,15 @@ function measure(win, where, out) {
     if (!r.width || win.getComputedStyle(el).visibility === 'hidden') return;
     if (r.right > W + 1 && !scrollBox(el)) out.push(where + ': ' + el.tagName.toLowerCase() + ' "' + (el.textContent || el.getAttribute('aria-label') || el.name || '').trim().slice(0, 30) + '" past the edge (' + Math.round(r.right) + ')');
   });
+  // a table column squeezed so narrow that words break letter by letter (user's phone screenshot, 14 Dec 2026)
+  const sq = new Set();
+  d.querySelectorAll('.tbl td, .tbl th').forEach((c) => {
+    const r = c.getBoundingClientRect(), t = (c.textContent || '').trim(), rg = d.createRange(); rg.selectNodeContents(c); const ch = rg.getBoundingClientRect().height;
+    if (!r.width || t.length < 6 || c.closest('.pin-acts')) return;
+    const lh = parseFloat(win.getComputedStyle(c).lineHeight) || 22;
+    if (r.width < 110 && ch / lh > 3.5) sq.add(where + ': squeezed column (' + Math.round(r.width) + 'px, ' + Math.round(ch / lh) + ' lines) "' + t.slice(0, 20) + '"');
+  });
+  [...sq].slice(0, 3).forEach((x) => out.push(x));
   if (W <= 640) d.querySelectorAll('.page-head .actions .btn').forEach((b) => { const h = b.getBoundingClientRect().height; if (h && h < 43.5) out.push(where + ': phone button ' + Math.round(h) + 'px "' + b.textContent.trim().slice(0, 20) + '"'); });
 }
 (async () => {

@@ -193,7 +193,7 @@
     if (!n) return '<span class="muted">—</span>';
     const d = daysTo(n[1]);
     const tone = d < 0 ? 'b-danger' : d <= (x.kind === 'license' ? 180 : 60) ? 'b-warning' : 'b-neutral';
-    return `${esc(n[0])} ${esc(dateTh(n[1]))} <span class="badge ${tone}">${esc(d < 0 ? 'หมดอายุแล้ว' : 'อีก ' + d + ' วัน')}</span>`;
+    return `<span class="hr-cellw">${esc(n[0])} ${esc(dateTh(n[1]))} <span class="badge ${tone}">${esc(d < 0 ? 'หมดอายุแล้ว' : 'อีก ' + d + ' วัน')}</span></span>`;
   }
   const STAGES = ['prepare', 'submit', 'review', 'pass'];
   function stageBar(x) {
@@ -202,7 +202,7 @@
   }
   function budgetBar(x) {
     const b = Number(x.num || 0), s = Number(x.data.spent || 0), p = b ? Math.min(100, Math.round((s / b) * 100)) : 0;
-    return `${esc(money(s))} / ${esc(money(b))} บาท <span class="muted small">(${p}%)</span><div class="hr-bar${p > 90 ? ' warn' : ''}" aria-hidden="true"><i style="width:${p}%"></i></div>`;
+    return `<span class="hr-cellw">${esc(money(s))} / ${esc(money(b))} บาท <span class="muted small">(${p}%)</span><span class="hr-bar${p > 90 ? ' warn' : ''}" aria-hidden="true"><i style="width:${p}%"></i></span></span>`;
   }
   const badge = (x) => { const k = KINDS[x.kind]; const l = (k.st && k.st[x.status]) || STATUS[x.status][0]; return `<span class="badge ${STATUS[x.status][1]}">${esc(l)}</span>`; };
   function stat(ic, label, val, unit, tone, hint, href, on) {
@@ -374,7 +374,7 @@
           <span class="muted small">ดึงจากงานการลาอัตโนมัติ (เฉพาะใบลาที่อนุมัติแล้ว)</span></form>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>ลาป่วย (วัน)</th><th>ลากิจ (วัน)</th><th>ลาอื่น (วัน)</th><th>ครั้ง</th><th>PA ล่าสุด</th></tr></thead><tbody>
         ${act.map((p) => { const s = by.get(p.user_id) || { sick: 0, personal: 0, other: 0, n: 0 }; const e = ev.filter((x) => x.person_id === p.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-          return `<tr><td>${esc(pname(p))}</td><td class="num">${s.sick}</td><td class="num">${s.personal}</td><td class="num">${s.other}</td><td class="num">${s.n}</td><td>${e ? esc(e.title + (e.data.score != null ? ' · ' + e.data.score + ' คะแนน' : '')) : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
+          return `<tr><td>${esc(pname(p))}</td><td class="num">${s.sick}</td><td class="num">${s.personal}</td><td class="num">${s.other}</td><td class="num">${s.n}</td><td>${e ? `<span class="hr-cellw">${esc(e.title + (e.data.score != null ? ' · ' + e.data.score + ' คะแนน' : ''))}</span>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
         </tbody></table></div></div>`, after: () => App.bindFilter('#/r') };
     },
     async '@screen'() {

@@ -270,3 +270,16 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 /* home: job chips as glass links (all jobs are built, so a filled red chip on every one was too heavy) */
 .hr-mods .chip.on{background:linear-gradient(180deg,rgba(255,255,255,.8),rgba(255,255,255,.4)),rgba(166,0,0,.08);color:var(--navy-800);border:1px solid rgba(166,0,0,.2);box-shadow:inset 0 1px 0 #fff}
 .hr-mods .chip.on:hover{background:rgba(166,0,0,.12)}
+/* phones + tablets: tables keep readable columns and scroll sideways inside their box (user's phone screenshot, 14 Dec 2026: names broke letter by letter).
+   min-width on a table cell is ignored by browsers, so the table itself gets a width by its number of columns, and the first column (names) does not wrap. */
+@media (max-width:1100px){
+  .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tbl-wrap>.tbl:has(thead th:nth-child(4)){min-width:600px}
+  .tbl-wrap>.tbl:has(thead th:nth-child(6)){min-width:760px}
+  .tbl-wrap>.tbl:has(thead th:nth-child(8)){min-width:900px}
+  .tbl-wrap>.tbl td,.tbl-wrap>.tbl th{overflow-wrap:normal;word-break:normal}
+  .tbl-wrap>.tbl td:first-child{white-space:nowrap}
+  .tbl-wrap>.tbl td:first-child .hr-who>span{white-space:nowrap}
+}
+.hr-cellw{display:inline-block;min-width:180px}
+.hr-cellw .hr-bar{display:block}
