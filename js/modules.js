@@ -5,6 +5,7 @@
 (function () {
   const MODULES = [
     { id: 'core', icon: 'database', title: 'ข้อมูลกลางและทะเบียนประวัติ', items: [
+      { k: 'team', route: 'team', icon: 'network', label: 'แนะนำบุคลากรกลุ่มงาน' },
       { k: 'people', route: 'people', icon: 'users', label: () => (Store.readsAll() ? 'ทะเบียนประวัติบุคลากร' : 'รายชื่อบุคลากร') },
       { k: 'license', route: 'r?k=license', show: () => Records.visible('license'), icon: 'badge-check', label: 'ใบอนุญาตประกอบวิชาชีพ' },
       { k: 'employees', route: 'r?k=employees', show: () => Records.visible('employees'), icon: 'contact', label: 'งานลูกจ้าง', plan: [

@@ -339,3 +339,32 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .topbar .hr-logout:hover{background:#fff;color:var(--navy-900)}
 .hr-auth-card h2.hr-auth-title{text-align:center;font-size:32px;margin:6px 0 2px}
 @media (max-width:640px){.hr-auth-card h2.hr-auth-title{font-size:28px}}
+
+/* ---- แนะนำบุคลากรกลุ่มงาน (js/team.js, 15 Dec 2026) ---- */
+.tm-search .field{margin:0}
+.tm-lead .card-head,.tm-job-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tm-lead .card-head h3{flex:1;min-width:0}
+.tm-leads{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tm-mod{margin:22px 0 0}
+.tm-mod-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:17px;color:var(--navy-900)}
+.tm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.tm-job{display:flex;flex-direction:column;gap:10px;margin:0;min-width:0}
+.tm-job-head h4{margin:0;font-size:16px;flex:1;min-width:0;overflow-wrap:anywhere}
+.tm-job-head .ic{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;flex:none;color:#fff;background:var(--grad-red,#A60000)}
+.tm-go{color:inherit;text-decoration:none}
+.tm-go:hover{color:var(--navy-700);text-decoration:underline}
+.tm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;flex:1}
+.tm-person{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.55);border:1px solid var(--glass-rim,#E3E7EF)}
+.tm-person .grow{min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.tm-person.big{padding:14px}
+.tm-person.big b{font-size:16px}
+.tm-role{font-size:13px;font-weight:600;color:var(--navy-700)}
+.tm-person .icon-btn{flex:none}
+.tm-none{margin:0;flex:1}
+.tm-job>.btn{align-self:flex-start}
+@media (max-width:640px){.tm-grid,.tm-leads{grid-template-columns:1fr}.tm-job>.btn{min-height:44px}}
+@media print{.tm-job>.btn,.tm-lead .btn,.tm-person .icon-btn{display:none}}
+.tm-search{padding:14px 20px}
+.tm-job{padding:16px}
+.tm-leads,.tm-lead>.tm-none{padding:0 20px 20px}
+@media (max-width:640px){.tm-search{padding:12px 14px}.tm-job{padding:14px}.tm-leads,.tm-lead>.tm-none{padding:0 14px 14px}}

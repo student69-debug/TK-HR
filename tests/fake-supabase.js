@@ -52,7 +52,11 @@
       body: 'รายละเอียดทดสอบ\nบรรทัดที่สอง', position: 'ครูผู้ช่วย', place: 'เขตพื้นที่การศึกษาตัวอย่าง', no: 'ที่ ' + (100 + i) + '/2569', q1: 'pass', q2: i ? 'pass' : '', score: 85, c_pa: true, passport_exp: iso(-10), time: '13:30', room: 'ห้องประชุม 1' },
     files: i === 0 ? ['r' + j + '-0/f-1.pdf'] : [], decide_name: i === 2 ? 'ผอ.ทดสอบ' : null, decide_at: i === 2 ? '2026-12-12T02:00:00Z' : null, decide_note: i === 2 ? 'ตามระเบียบ' : null,
     by_name: 'เจ้าหน้าที่ทดสอบ', created_at: '2026-12-1' + i + 'T02:00:00Z', updated_at: '2026-12-1' + i + 'T02:00:00Z' })));
-  const recRead = (r) => { const all = ['news', 'honor', 'meeting', 'guest', 'docs', 'ethics'], rd = ['employee', 'recruit', 'project', 'supplies', 'frame'];
+  // แนะนำบุคลากรกลุ่มงาน: leaders + a few jobs (made-up people p0–p6)
+  [['lead', 'head', 'หัวหน้ากลุ่มบริหารงานบุคคล', 'p1'], ['lead', 'director', 'รองผู้อำนวยการกลุ่มบริหารงานบุคคล', 'p2'], ['people', 'head', 'หัวหน้างาน', 'p0'], ['people', 'staff', 'เจ้าหน้าที่', 'p3'],
+    ['leave', 'head', 'หัวหน้างาน', 'p4'], ['leave', 'assist', 'ผู้ช่วย', 'p5'], ['news', 'staff', 'เจ้าหน้าที่', 'p6'], ['docs', 'staff', 'เจ้าหน้าที่', 'p6']].forEach(([job, role, title, pid], i) => records.push({
+    id: 'tm' + i, kind: 'team', user_id: null, person_id: pid, title, d1: null, d2: null, num: null, status: 'open', data: { job, role }, files: [], by_name: 'เจ้าหน้าที่ทดสอบ', created_at: '2026-12-1' + (i % 9) + 'T02:00:00Z', updated_at: '2026-12-15T02:00:00Z' }));
+  const recRead = (r) => { const all = ['news', 'honor', 'meeting', 'guest', 'docs', 'ethics', 'team'], rd = ['employee', 'recruit', 'project', 'supplies', 'frame'];
     if (all.includes(r.kind)) return true; if (r.kind === 'discipline') return roles.includes('hr_approver'); if (rd.includes(r.kind)) return roles.length > 0; return roles.length > 0 || r.user_id === ME; };
 
   const reply = (data) => Promise.resolve({ data, error: null });

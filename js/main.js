@@ -141,6 +141,7 @@
 
   /* ---------------------------------------------------------------- pages */
   const PAGES = {
+    team: (q) => Team.page(q),
     // ---- home
     async ''() {
       const me = Store.me || await Store.loadMe().catch(() => null);
@@ -520,7 +521,7 @@
       });
     },
   };
-  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS);
+  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS);
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-href]');
     if (t && !e.target.closest('[data-action]')) { e.preventDefault(); go(t.dataset.href); return; }

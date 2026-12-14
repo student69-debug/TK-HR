@@ -13,7 +13,7 @@
   const opts = (o, cur, blank) => (blank != null ? `<option value="">${esc(blank)}</option>` : '') + Object.entries(o).map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
   /* ---------------------------------------------------------------- kinds (rules mirror private.hr_rec_*) */
-  const READ = { news: 'all', honor: 'all', meeting: 'all', guest: 'all', docs: 'all', ethics: 'all', employee: 'readers', recruit: 'readers', project: 'readers', supplies: 'readers', frame: 'readers', discipline: 'secret' };
+  const READ = { news: 'all', honor: 'all', meeting: 'all', guest: 'all', docs: 'all', ethics: 'all', team: 'all', employee: 'readers', recruit: 'readers', project: 'readers', supplies: 'readers', frame: 'readers', discipline: 'secret' };
   const SELF = ['develop', 'trip', 'welfare', 'rank', 'license', 'transfer', 'requisition'];
   const APPROVAL = { trip: 'approver', welfare: 'approver', transfer: 'approver', requisition: 'officer' };
   const readRule = (k) => READ[k] || 'own';
@@ -37,6 +37,9 @@
   const QP = { '': '—', pass: 'ผ่าน', fail: 'ไม่ผ่าน' };
 
   const KINDS = {
+    // แนะนำบุคลากรกลุ่มงาน: page of its own (js/team.js); here only so the kind list matches the database
+    team: { name: 'แนะนำบุคลากรกลุ่มงาน', icon: 'network', person: 1, fields: [f('person', 'ชื่อบุคลากร', 'person', { req: 1 }), f('title', 'หน้าที่', 'text', { req: 1 })],
+      cols: [['ชื่อ', (x) => esc(who(x))], ['หน้าที่', (x) => esc(x.title)]] },
     employee: { name: 'ลูกจ้าง', icon: 'contact', st: { open: 'ปฏิบัติงาน', done: 'สิ้นสุดสัญญา' }, fields: [
       f('title', 'ชื่อ - นามสกุล', 'text', { req: 1 }), f('group', 'กลุ่ม', 'select', { req: 1, o: { foreign: 'ลูกจ้างชาวต่างชาติ', office: 'ลูกจ้างอัตราจ้างสำนักงาน', company: 'ลูกจ้างบริษัท' } }),
       f('position', 'ตำแหน่ง / งานที่ทำ'), f('company', 'บริษัท / ต้นสังกัด'), f('nationality', 'สัญชาติ'), f('phone', 'เบอร์โทร'),

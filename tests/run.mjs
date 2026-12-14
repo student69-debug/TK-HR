@@ -12,8 +12,11 @@ const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8'
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 let pass = 0, fail = 0;
+let chain = Promise.resolve();  // async tests run one after another (they may share stubs)
 function test(name, fn) {
-  try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', name, '\n  ', e.message); }
+  const bad = (e) => { fail++; console.log('FAIL', name, '\n  ', e.message); };
+  if (fn.constructor.name === 'AsyncFunction') { chain = chain.then(fn).then(() => { pass++; }, bad); return; }
+  try { fn(); pass++; } catch (e) { bad(e); }
 }
 
 test('fiscal year starts on 1 October', () => {
@@ -153,15 +156,15 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   vm.createContext(rctx);
   vm.runInContext(fs.readFileSync(new URL('../js/records.js', import.meta.url), 'utf8'), rctx);
   const R = rctx.window.Records, T = R._test;
-  const sql = fs.readFileSync(new URL('../db/migrations/20261214170000_hr_records.sql', import.meta.url), 'utf8') + fs.readFileSync(new URL('../db/migrations/20261214180000_hr_records_frame.sql', import.meta.url), 'utf8');
+  const sql = fs.readFileSync(new URL('../db/migrations/20261214170000_hr_records.sql', import.meta.url), 'utf8') + fs.readFileSync(new URL('../db/migrations/20261214180000_hr_records_frame.sql', import.meta.url), 'utf8') + fs.readFileSync(new URL('../db/migrations/20261215090000_hr_records_team.sql', import.meta.url), 'utf8');
   test('records: the page knows every kind the database allows, and nothing else', () => {
-    const m = sql.match(/kind in \(([^)]*'frame'[^)]*)\)\);/);
+    const m = sql.match(/kind in \(([^)]*'team'[^)]*)\)\);/);
     const dbKinds = m[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1)).sort();
     assert.deepEqual(Object.keys(R.KINDS).sort(), dbKinds);
     Object.values(R.JOBS).flat().forEach(([k]) => assert.ok(k[0] === '@' || R.KINDS[k], k));
   });
   test('records: read / write rules mirror private.hr_rec_read / hr_rec_write', () => {
-    assert.equal(T.readRule('news'), 'all'); assert.equal(T.readRule('discipline'), 'secret'); assert.equal(T.readRule('frame'), 'readers'); assert.equal(T.readRule('trip'), 'own');
+    assert.equal(T.readRule('news'), 'all'); assert.equal(T.readRule('discipline'), 'secret'); assert.equal(T.readRule('frame'), 'readers'); assert.equal(T.readRule('trip'), 'own'); assert.equal(T.readRule('team'), 'all');
     assert.equal(T.writeRule('trip'), 'self'); assert.equal(T.writeRule('discipline'), 'secret'); assert.equal(T.writeRule('news'), 'officer');
     assert.equal(T.jobOf('trip'), 'develop'); assert.equal(T.jobOf('frame'), 'manpower');
   });
@@ -184,5 +187,49 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(html.indexOf('js/records.js') > html.indexOf('js/modules.js') && html.indexOf('js/records.js') < html.indexOf('js/main.js'));
   });
 }
+// ---- แนะนำบุคลากรกลุ่มงาน (js/team.js)
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let officer = false;
+  const dirRows = [{ id: 'p1', user_id: 'u1', prefix: 'นาย', first_name: '<img src=x>', last_name: 'ใจดี', position: 'ครู' }, { id: 'p2', user_id: null, prefix: 'นาง', first_name: 'สมศรี', last_name: 'ทดสอบ', position: '' }];
+  const teamRows = [
+    { id: 't1', kind: 'team', person_id: 'p1', title: 'หัวหน้ากลุ่มบริหารงานบุคคล', status: 'open', data: { job: 'lead', role: 'head' } },
+    { id: 't2', kind: 'team', person_id: 'p2', title: 'หัวหน้างาน', status: 'open', data: { job: 'leave', role: 'head' } },
+    { id: 't3', kind: 'team', person_id: 'p2', title: 'เจ้าหน้าที่', status: 'cancelled', data: { job: 'news', role: 'staff' } },
+    { id: 't4', kind: 'team', person_id: 'gone', title: 'เจ้าหน้าที่', status: 'open', data: { job: 'docs', role: 'staff' } }];
+  const tctx = { console, Intl, window: {}, App: { bindFilter() {} },
+    UI: { esc, icon: () => '', toast() {}, empty: (t) => t, staffAvatar: () => '<span class="avatar"></span>' },
+    Store: { readsAll: () => false, interns: [], isOfficer: () => officer, loadDirectory: async () => dirRows, loadRecords: async () => teamRows } };
+  vm.createContext(tctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8'), tctx);
+  tctx.HRMods = tctx.window.HRMods; tctx.Records = { visible: () => true };
+  vm.runInContext(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8'), tctx);
+  const Tm = tctx.window.Team;
+  test('team: every job of the original brief (20) has a card, the leaders come first', async () => {
+    const keys = Tm._test.jobs().flatMap((m) => m.items.map((i) => i.k));
+    assert.equal(keys.length, 20); assert.ok(!keys.includes('me') && !keys.includes('team') && !keys.includes('license'));
+    const h = (await Tm.page({})).html;
+    assert.ok(h.indexOf('tm-lead') > 0 && h.indexOf('tm-lead') < h.indexOf('>งานการลา<'));
+    assert.ok(h.includes('ทะเบียนประวัติบุคลากร') && h.includes('ฝึกประสบการณ์วิชาชีพ'));
+  });
+  test('team: names escaped, removed / unknown people hidden, buttons only for officers', async () => {
+    officer = false;
+    let h = (await Tm.page({})).html;
+    assert.ok(!h.includes('<img src=x>') && h.includes('&lt;img src=x&gt;'));
+    assert.equal((h.match(/สมศรี/g) || []).length, 1);  // the cancelled news row is not shown
+    assert.ok(!h.includes('data-id="t4"') && !h.includes('team-add') && !h.includes('team-del'));
+    officer = true;
+    h = (await Tm.page({})).html;
+    assert.ok(h.includes('data-action="team-add" data-job="lead"') && h.includes('data-action="team-del" data-id="t2"'));
+    officer = false;
+  });
+  test('team: search keeps matching jobs and names only', async () => {
+    const h = (await Tm.page({ q: 'สมศรี' })).html;
+    assert.ok(h.includes('งานการลา') && !h.includes('ประกาศ / ประชาสัมพันธ์'));
+    assert.ok(main.includes('Team.page(q)') && main.includes('Team.ACTIONS'));
+    assert.ok(html.indexOf('js/team.js') > html.indexOf('js/records.js') && html.indexOf('js/team.js') < html.indexOf('js/main.js'));
+  });
+}
+await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
