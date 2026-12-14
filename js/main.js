@@ -494,7 +494,7 @@
     document.body.classList.add('auth-body');
     gate(`<div class="hr-auth">
       <div class="hr-auth-card card">
-        <div class="hr-auth-brand"><div class="hr-mark" aria-hidden="true">HR</div><div><b>TK HR</b><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div></div>
+        <div class="hr-auth-logo"><img src="img/logo-full.png?v=20261214c" alt="TK HR"><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
         <h2>เข้าสู่ระบบ</h2>
         <p class="muted small">ใช้บัญชีเดียวกับ Student Life · ครูที่ยังไม่มีบัญชี สมัครที่ <a href="${STUDENT_LIFE}" target="_blank" rel="noopener">Student Life</a> แล้วรอผู้ดูแลอนุมัติ</p>
         ${note ? `<div class="notice ${note.tone || 'danger'}">${icon('circle-alert', 'i16')}<span>${esc(note.text)}</span></div>` : ''}
@@ -547,7 +547,7 @@
   function notStaffScreen(p) {
     const pending = p.role === 'pending';
     gate(`<div class="hr-auth"><div class="hr-auth-card card">
-      <div class="hr-auth-brand"><div class="hr-mark" aria-hidden="true">HR</div><div><b>TK HR</b><span>กลุ่มบริหารงานบุคคล</span></div></div>
+      <div class="hr-auth-brand"><img class="hr-mark" src="img/logo.png?v=20261214c" alt="" aria-hidden="true"><div><b>TK HR</b><span>กลุ่มบริหารงานบุคคล</span></div></div>
       <div class="notice warn">${icon('user-lock', 'i16')}<span>${pending ? 'บัญชีนี้ยังรอผู้ดูแล Student Life อนุมัติ · เมื่ออนุมัติแล้วจึงเข้า TK HR ได้' : 'TK HR สำหรับครูและบุคลากรของโรงเรียน · บัญชีนี้ใช้ TK HR ไม่ได้'}</span></div>
       <p class="muted small">${esc(p.email || '')}</p>
       <div class="hr-login"><a class="btn secondary" href="${STUDENT_LIFE}">${icon('external-link', 'i16')} ไปที่ Student Life</a>

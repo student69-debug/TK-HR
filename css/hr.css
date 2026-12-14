@@ -1,7 +1,10 @@
 /* TK HR extras on top of Student Life's styles.css */
-.hr-mark{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--navy-700),var(--navy-900));color:#fff;font:700 16px var(--font-display);letter-spacing:.02em;box-shadow:inset 0 -3px 0 var(--red-700)}
-.brand .hr-mark{width:40px;height:40px;font-size:15px;background:#fff;color:var(--navy-800)}
-.splash .hr-mark{width:96px;height:96px;border-radius:26px;font-size:34px}
+.hr-mark{flex:none;width:44px;height:44px;border-radius:12px;background:#fff;object-fit:contain;padding:3px;display:block}
+.brand .hr-mark{width:44px;height:44px}
+.hr-splash-logo{width:180px;height:auto;background:#fff;border-radius:22px;padding:14px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.hr-auth-logo{display:grid;justify-items:center;gap:6px;text-align:center}
+.hr-auth-logo img{width:150px;height:auto}
+.hr-auth-logo span{font-size:13px;color:var(--ink-500)}
 
 /* sign-in */
 .hr-auth{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(circle at 100% 0,var(--navy-50),transparent 45%),var(--ink-50,#f4f6fb)}
