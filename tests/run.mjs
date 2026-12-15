@@ -111,7 +111,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
 
 // ---- the 5 modules menu (js/modules.js)
 {
-  const mctx = { console, window: {}, Store: { readsAll: () => true, interns: [] } };
+  const mctx = { console, window: {}, Store: { readsAll: () => true, peopleReader: () => true, internReader: () => true, leaveReader: () => true, job: () => true, interns: [] } };
   vm.createContext(mctx);
   vm.runInContext(fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8'), mctx);
   const { MODULES } = mctx.window.HRMods;
@@ -152,7 +152,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
 {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rctx = { console, Intl, UI: { esc, icon: () => '', fmtDate: (d) => d, toast() {}, empty: (t) => t }, window: {},
-    Store: { profile: { id: 'me' }, has: () => false, isOfficer: () => false, readsAll: () => false, records: {} } };
+    Store: { profile: { id: 'me' }, has: () => false, isAdmin: () => false, job: () => false, jobs: new Set(), readsAll: () => false, records: {} } };
   vm.createContext(rctx);
   vm.runInContext(fs.readFileSync(new URL('../js/records.js', import.meta.url), 'utf8'), rctx);
   const R = rctx.window.Records, T = R._test;
@@ -182,7 +182,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   });
   test('records: wired into the menu, the router and index.html', () => {
     const mods = fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8');
-    Object.keys(R.JOBS).forEach((j) => assert.ok(mods.includes("route: 'r?k=" + j + "'"), j));
+    Object.keys(R.JOBS).filter((j) => j !== 'develop').forEach((j) => assert.ok(mods.includes("route: 'r?k=" + j + "'"), j));  // develop = js/develop.js (#/dev); its old registers stay a hidden route
     assert.ok(main.includes('Records.page(q)') && main.includes('Records.ACTIONS'));
     assert.ok(html.indexOf('js/records.js') > html.indexOf('js/modules.js') && html.indexOf('js/records.js') < html.indexOf('js/main.js'));
   });
@@ -199,7 +199,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     { id: 't4', kind: 'team', person_id: 'gone', title: 'เจ้าหน้าที่', status: 'open', data: { job: 'docs', role: 'staff' } }];
   const tctx = { console, Intl, window: {}, App: { bindFilter() {} },
     UI: { esc, icon: () => '', toast() {}, empty: (t) => t, staffInitial: (n) => String(n || '').slice(0, 1) },
-    Store: { readsAll: () => false, interns: [], isOfficer: () => officer || admin, isAdmin: () => admin, loadDirectory: async () => dirRows, loadRecords: async () => teamRows,
+    Store: { readsAll: () => false, peopleReader: () => false, internReader: () => false, leaveReader: () => false, interns: [], isAdmin: () => officer || admin, job: () => officer || admin, loadDirectory: async () => dirRows, loadRecords: async () => teamRows,
       loadTeamPhotos: async () => new Map([['p1', 'https://example.com/a.jpg?x="><b>']]) } };
   vm.createContext(tctx);
   vm.runInContext(fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8'), tctx);
@@ -217,7 +217,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const t = (await Tm.page({})).html;  // a teacher sees only jobs that have people
     assert.ok(!t.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && t.includes('บุคลากรงานการลา'));
   });
-  test('team: names escaped, removed / unknown people hidden, buttons only for officers', async () => {
+  test('team: names escaped, removed / unknown people hidden, buttons only for the TK HR admin', async () => {
     officer = false;
     let h = (await Tm.page({})).html;
     assert.ok(!h.includes('<img src=x>') && h.includes('&lt;img src=x&gt;'));
@@ -226,7 +226,6 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     officer = true;
     h = (await Tm.page({})).html;
     assert.ok(h.includes('data-action="team-add" data-job="lead"') && h.includes('data-action="team-del" data-id="t2"'));
-    assert.ok(!h.includes('team-photo'));
     officer = false; admin = true;
     h = (await Tm.page({})).html;
     assert.ok(h.includes('data-action="team-photo" data-person="p1"'));
@@ -246,6 +245,60 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(h.includes('งานการลา') && !h.includes('ประกาศ / ประชาสัมพันธ์'));
     assert.ok(main.includes('Team.page(q)') && main.includes('Team.ACTIONS'));
     assert.ok(html.indexOf('js/team.js') > html.indexOf('js/records.js') && html.indexOf('js/team.js') < html.indexOf('js/main.js'));
+  });
+}
+// ---- งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา (js/develop.js)
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let job = false;
+  const bad = '<img src=x onerror=1>';
+  const dev = { trainings: [{ id: 'a"1', name: bad, category: bad, location: bad, instructor: 'x', format: 'online', deadline: '2026-12-20T23:59:59+07:00', tags: [bad], doc_urls: [{ title: bad, url: 'javascript:alert(1)' }], date_time_groups: [{ date: '2026-12-18', timeStart: '09:00' }], is_pinned: false },
+    { id: 'b', name: 'ปิดแล้ว', format: 'onsite', deadline: '2026-12-01T23:59:59+07:00', tags: [], doc_urls: [], date_time_groups: [{ date: '2026-12-03' }], is_pinned: true }],
+    news: [{ id: 'n1', title: bad, news_date: '2026-12-10', is_pinned: false, created_at: '1' }, { id: 'n2', title: 'ปัก', news_date: '2026-11-01', is_pinned: true, created_at: '2' }], docs: [{ id: 'd1', title: bad, url: 'javascript:alert(1)', doc_date: '2026-12-01' }], settings: {} };
+  const dctx = { console, Intl, URLSearchParams, window: {}, App: { bindFilter() {}, render() {} }, document: { getElementById: () => null, querySelectorAll: () => [] },
+    UI: { esc, icon: () => '', toast() {}, empty: (t) => t },
+    Store: { dev, devMissing: false, profile: { id: 'me', name: 'ครู' }, me: null, job: () => job, loadDev: async () => dev, loadDevFeedback: async () => [], loadTrash: async () => [] } };
+  vm.createContext(dctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/develop.js', import.meta.url), 'utf8'), dctx);
+  const Dv = dctx.window.Develop, X = Dv._test;
+  test('develop: open until the end of the deadline; month grid starts on Sunday; countdown parts', () => {
+    const t = dev.trainings[0];
+    assert.equal(X.isOpen(t, new Date('2026-12-20T16:00:00Z')), true);   // 23:00 Bangkok
+    assert.equal(X.isOpen(t, new Date('2026-12-20T17:00:01Z')), false);
+    assert.equal(X.isOpen({ date_time_groups: [{ date: '2026-12-18' }] }, new Date('2026-12-18T05:00:00Z')), true);
+    const g = X.monthGrid('2026-12');  // 1 Dec 2026 = Tuesday
+    assert.equal(g.length % 7, 0); assert.equal(g[0], null); assert.equal(g[2], '2026-12-01'); assert.ok(g.includes('2026-12-31'));
+    assert.deepEqual({ ...X.left(90061000) }, { d: 1, h: 1, m: 1, s: 1 }); assert.equal(X.left(-1), null);
+    assert.ok(X.inMonth(t, '2026-12') && !X.inMonth(t, '2027-01'));
+  });
+  test('develop: search covers name, category, instructor, place and #tags; pinned first', () => {
+    assert.ok(X.matches({ name: 'อบรม', tags: ['AI'] }, '#ai') && X.matches({ location: 'ห้อง ประชุม' }, 'ห้องประชุม') && !X.matches({ name: 'x' }, 'y'));
+    assert.equal(X.newsSort(dev.news)[0].id, 'n2');
+    assert.equal(X.trainSort(dev.trainings, new Date('2026-12-15T00:00:00Z'))[0].id, 'b');
+    assert.ok(!X.okUrl('javascript:alert(1)') && !X.okUrl('http://a.com/x') && X.okUrl('https://a.com/x'));
+  });
+  test('develop: database text escaped, javascript: links never used, admin parts only for the develop job', async () => {
+    for (const tab of ['home', 'train', 'docs', 'feedback']) {
+      const h = (await Dv.page({ tab, m: '2026-12' })).html;
+      assert.ok(!h.includes('<img src=x'), tab);
+      assert.ok(!h.includes('javascript:'), tab);
+      assert.ok(!h.includes('"dev-new"') && !h.includes('"dev-del"') && !h.includes('"dev-pin"') && !h.includes('tab=admin'), tab + ': admin parts shown');
+    }
+    job = true;
+    const a = (await Dv.page({ tab: 'admin' })).html;
+    assert.ok(a.includes('data-action="dev-new"') && a.includes('data-action="dev-del"') && a.includes('tab=admin'));
+    assert.ok(!a.includes('data-id="a"1"'));
+    job = false;
+    assert.ok(!(await Dv.page({ tab: 'admin' })).html.includes('"dev-new"'), 'admin tab for someone without the job');
+  });
+  test('develop: wired into the menu, the router and index.html; the database file has every RPC the page calls', () => {
+    const mods = fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8');
+    assert.ok(mods.includes("{ k: 'develop', route: 'dev'") && mods.includes('งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา'));
+    assert.ok(main.includes('Develop.page(q)') && main.includes('Develop.ACTIONS'));
+    assert.ok(html.indexOf('js/develop.js') > html.indexOf('js/team.js') && html.indexOf('js/develop.js') < html.indexOf('js/main.js'));
+    const sql = fs.readFileSync(new URL('../db/migrations/20261215130000_hr_develop.sql', import.meta.url), 'utf8');
+    (store.match(/rpc\('hr_(dev_\w+|feedback_send|setting_set)'/g) || []).forEach((r) => assert.ok(sql.includes('public.' + r.slice(5, -1) + '('), r));
+    assert.ok(/'feedback_send'|hr_feedback_send/.test(store));
   });
 }
 await chain;

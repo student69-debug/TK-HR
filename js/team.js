@@ -3,7 +3,7 @@
    Who is responsible for each job of the 5 modules (HRMods.MODULES), the group's leaders on top, one portrait card per person.
    Data = hr_records kind 'team' (data.job = menu key or 'lead', data.role = role key, title = role label, person_id = hr_people)
    + hr_team_photos (one https picture link per person; only hr_admin writes, through hr_team_photo).
-   Every staff member reads it (name, role, picture); officers add / remove people; the TK HR admin sets pictures.
+   Every staff member reads it (name, role, picture); only the TK HR admin adds / removes people (the assignment is the person's right to work on that job, migration hr_job_rights) and sets pictures.
    Every value goes through esc(). Route: #/team. */
 (function () {
   const { esc, icon, toast } = UI;
@@ -40,15 +40,15 @@
   function card(x) {
     const p = dir.get(x.person_id), name = pname(p), url = photos.get(x.person_id);
     const acts = (Store.isAdmin() ? `<button type="button" class="tm-act" data-action="team-photo" data-person="${esc(x.person_id)}" title="ใส่ลิงก์รูป" aria-label="ใส่ลิงก์รูปของ ${esc(name)}">${icon('image-plus')}</button>` : '')
-      + (Store.isOfficer() ? `<button type="button" class="tm-act" data-action="team-del" data-id="${esc(x.id)}" title="นำออก" aria-label="นำ ${esc(name)} ออกจาก${esc(jobLabel(x.data.job))}">${icon('x')}</button>` : '');
+      + (Store.isAdmin() ? `<button type="button" class="tm-act" data-action="team-del" data-id="${esc(x.id)}" title="นำออก" aria-label="นำ ${esc(name)} ออกจาก${esc(jobLabel(x.data.job))}">${icon('x')}</button>` : '');
     return `<li class="tm-card"><div class="tm-photo"><span class="tm-ini" aria-hidden="true">${esc(UI.staffInitial(name))}</span>
         ${url ? `<img src="${esc(url)}" alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer">` : ''}${acts ? `<div class="tm-acts">${acts}</div>` : ''}</div>
       <div class="tm-info"><b>${esc(name)}</b><span>${esc(x.title)}</span></div></li>`;
   }
-  const addBtn = (job) => (Store.isOfficer() ? `<button type="button" class="btn sm ghost" data-action="team-add" data-job="${esc(job)}">${icon('user-plus', 'i16')} จัดผู้รับผิดชอบ</button>` : '');
+  const addBtn = (job) => (Store.isAdmin() ? `<button type="button" class="btn sm ghost" data-action="team-add" data-job="${esc(job)}">${icon('user-plus', 'i16')} จัดผู้รับผิดชอบ</button>` : '');
   function section(k, it) {
     const list = of(k);
-    if (!list.length && !Store.isOfficer()) return '';
+    if (!list.length && !Store.isAdmin()) return '';
     const head = it && HRMods.visible(it) && it.route ? `<a href="#/${esc(it.route)}" class="tm-go">${esc(secTitle(k))}</a>` : esc(secTitle(k));
     return `<section class="tm-sec${k === 'lead' ? ' lead' : ''}"><div class="tm-sec-head"><h3>${icon(k === 'lead' ? 'crown' : 'users', 'i20')}<span>${head}</span></h3>${addBtn(k)}</div>
       ${list.length ? `<ul class="tm-cards">${list.map(card).join('')}</ul>` : '<p class="muted small tm-none">ยังไม่ได้ระบุผู้รับผิดชอบ</p>'}</section>`;

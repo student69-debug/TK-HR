@@ -1,5 +1,5 @@
 /* Fake Supabase for layout tests only (tests/layout.mjs). Made-up people, no real data, no network.
-   Role of the signed-in person comes from ?as=admin|officer|teacher|parent in the test page address. */
+   Role of the signed-in person comes from ?as=admin|teacher|intern|parent|out (admin = every job; teacher = no job) in the test page address. */
 (function () {
   const as = new URLSearchParams(location.search).get('as') || 'admin';
   const ME = 'u-me';
@@ -14,7 +14,8 @@
       phone: '0812345678', email: 'teacher' + i + '@example.invalid', address: '99/9 ถนนตัวอย่าง ตำบลคลองหนึ่ง อำเภอคลองหลวง ปทุมธานี 12120', emergency_name: 'ผู้ติดต่อ (คู่สมรส)', emergency_phone: '0898765432',
       note: null, active: i !== 47, updated_at: '2026-12-14T03:00:00Z', updated_by_name: 'เจ้าหน้าที่ทดสอบ' });
   }
-  const roles = as === 'admin' ? ['hr_admin', 'hr_approver'] : as === 'officer' ? ['hr_officer'] : [];
+  const roles = as === 'admin' ? ['hr_admin', 'hr_approver'] : [];
+  const JOBS = ['people', 'employees', 'manpower', 'recruit', 'intern', 'leave', 'develop', 'evaluate', 'rank', 'decoration', 'honor', 'discipline', 'office', 'docs', 'project', 'supplies', 'news', 'welfare', 'meeting', 'guest'];
   const profile = { id: ME, name: 'นายทดสอบ ระบบงานบุคคล', email: 'me@example.invalid', role: as === 'parent' ? 'parent' : as === 'intern' ? 'pending' : 'teacher' };
   const accounts = people.filter((p) => p.user_id).map((p) => ({ id: p.user_id, name: p.prefix + p.first_name + ' ' + p.last_name, email: p.email, role: 'teacher', roles: p.user_id === ME ? roles : [] }));
   const history = Array.from({ length: 12 }, (_, i) => ({ id: i, at: '2026-12-14T0' + (i % 9) + ':00:00Z', menu: 'ทะเบียนบุคลากร', by_name: 'เจ้าหน้าที่ทดสอบ', action: 'แก้ไขข้อมูลบุคลากร', detail: 'นายสมชาย ใจดี' }));
@@ -59,13 +60,26 @@
   // made-up portrait pictures (inline SVG, nothing fetched): a few people have one, the rest show their initial
   const portrait = (c) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="' + c + '"/><circle cx="50" cy="40" r="17" fill="#f3d5c0"/><path d="M18 100c2-24 16-34 32-34s30 10 32 34z" fill="#1f2a37"/><path d="M47 66h6l2 22-5 5-5-5z" fill="#b3262c"/></svg>');
   const teamPhotos = [['p7', '#4b5563'], ['p1', '#5b6474'], ['p0', '#3f4a5a'], ['p4', '#56606e']].map(([id, c]) => ({ person_id: id, url: portrait(c) }));
+  // งานพัฒนาบุคลากร (js/develop.js): made-up trainings in this month and the next, news, documents, feedback
+  const at = (n, h) => iso(n) + 'T' + (h || '09:00') + ':00+07:00';
+  const trainings = Array.from({ length: 7 }, (_, i) => ({ id: 'tr' + i, name: i === 3 ? 'การพัฒนาสมรรถนะครูด้านการจัดการเรียนรู้เชิงรุกและการวัดผลประเมินผลตามสภาพจริง (ชื่อยาวเพื่อทดสอบ)' : 'อบรมเชิงปฏิบัติการ ' + ['AI ในห้องเรียน', 'วPA', 'PLC', 'Coding', 'จิตวิทยาวัยรุ่น', 'ภาษาอังกฤษ', 'ความปลอดภัย'][i],
+    instructor: 'วิทยากรตัวอย่าง', location: i % 2 ? 'ห้องประชุม 1 อาคาร 2' : 'Zoom', category: ['ดิจิทัล', 'วิทยฐานะ', 'การสอน'][i % 3], format: ['onsite', 'online', 'hybrid', 'scholarship'][i % 4],
+    deadline: at(i * 4 - 8, '23:59'), pd_hours: 6 + i, description: 'รายละเอียดการอบรม\nบรรทัดที่สอง', register_url: 'https://example.com/register', cover_url: i % 3 ? null : portrait('#8a1c1c'),
+    doc_urls: i % 2 ? [{ title: 'กำหนดการ', url: 'https://example.com/a.pdf' }] : [], is_pinned: i === 1, date_time_groups: [{ date: iso(-(i * 4 - 6)), timeStart: '09:00', timeEnd: '16:00' }, ...(i % 2 ? [{ date: iso(-(i * 4 - 5)), timeStart: '09:00', timeEnd: '12:00' }] : [])],
+    tags: ['AI', 'ครู', 'วPA'].slice(0, 1 + (i % 3)), updated_at: '2026-12-15T02:00:00Z', created_at: '2026-12-1' + i + 'T02:00:00Z' }));
+  const news = Array.from({ length: 5 }, (_, i) => ({ id: 'nw' + i, title: i === 2 ? 'ประกาศรับสมัครทุนพัฒนาครู ปีงบประมาณ 2570 รายละเอียดยาวเพื่อทดสอบการตัดบรรทัด' : 'ข่าวทดสอบ ' + i, content: 'เนื้อหาข่าว\nบรรทัดที่สอง', image_url: i === 0 ? portrait('#a60000') : null,
+    news_date: iso(i * 3), is_pinned: i === 3, updated_at: '2026-12-15T02:00:00Z', created_at: '2026-12-15T02:00:00Z' }));
+  const documents = Array.from({ length: 6 }, (_, i) => ({ id: 'dc' + i, title: 'แบบฟอร์มทดสอบ ' + i, url: 'https://example.com/doc' + i + '.pdf', doc_date: iso(i * 5), updated_at: '2026-12-15T02:00:00Z' }));
+  const feedback = [{ id: 'fb0', type: 'web', user_name: 'ครูทดสอบ', rating: 4, message: 'ใช้งานง่าย', created_at: '2026-12-14T02:00:00Z' }, { id: 'fb1', type: 'topic', user_name: 'ครูทดสอบสอง', topic_title: 'การใช้ AI สร้างสื่อ', topic_link: 'https://example.com', message: 'อยากเรียน', created_at: '2026-12-13T02:00:00Z' }];
+  const staff = as !== 'parent' && as !== 'out' && as !== 'intern';
   const recRead = (r) => { const all = ['news', 'honor', 'meeting', 'guest', 'docs', 'ethics', 'team'], rd = ['employee', 'recruit', 'project', 'supplies', 'frame'];
     if (all.includes(r.kind)) return true; if (r.kind === 'discipline') return roles.includes('hr_approver'); if (rd.includes(r.kind)) return roles.length > 0; return roles.length > 0 || r.user_id === ME; };
 
   const reply = (data) => Promise.resolve({ data, error: null });
   function query(table) {
     let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history, hr_interns: as === 'parent' || as === 'out' ? [] : mine(interns), hr_intern_days: as === 'parent' ? [] : mine(internDays), hr_intern_logs: as === 'parent' ? [] : mine(internLogs),
-      hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays, hr_team_photos: as === 'parent' || as === 'out' || as === 'intern' ? [] : teamPhotos, hr_records: as === 'parent' || as === 'out' || as === 'intern' ? [] : records.filter(recRead) }[table] || [];
+      hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays, hr_team_photos: as === 'parent' || as === 'out' || as === 'intern' ? [] : teamPhotos, hr_records: as === 'parent' || as === 'out' || as === 'intern' ? [] : records.filter(recRead),
+      hr_trainings: staff ? trainings : [], hr_news: staff ? news : [], hr_documents: staff ? documents : [], hr_settings: [], hr_feedback: as === 'admin' ? feedback : [] }[table] || [];
     const q = {
       select() { return q; }, order() { return q; }, limit() { return q; },
       in(col, vs) { rows = rows.filter((r) => vs.includes(r[col])); return q; },
@@ -78,6 +92,7 @@
     hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }),
     hr_intern_me: () => (as === 'intern' ? { ...interns[0], mentor_name: 'นายสมชาย ใจดี' } : null), hr_intern_save: () => 'i0', hr_intern_delete: () => 'bad_password',
     hr_intern_check: () => ({}), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null,
+    hr_my_jobs: () => (as === 'admin' ? JOBS : []), hr_dev_save: () => 'tr0', hr_dev_pin: () => null, hr_dev_delete: () => 'bad_password', hr_feedback_send: () => 'fb9', hr_setting_set: () => null,
     hr_record_save: () => 'r0-0', hr_team_photo: () => null, hr_record_file: () => null, hr_record_action: () => null, hr_record_delete: () => 'bad_password' };
   window.supabase = { createClient() {
     return {

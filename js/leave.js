@@ -1,4 +1,4 @@
-/* TK HR — งานการลา. Staff file leaves; hr_officer checks; hr_approver / hr_admin approves or rejects.
+/* TK HR — งานการลา. Staff file leaves; the people assigned to งานการลา (or the admin) check; hr_approver / hr_admin approves or rejects.
    Days are computed in the database (Mon–Fri minus hr_holidays); the page only shows an estimate while typing.
    Leave history is sensitive: the owner sees own, TK HR rights holders see all (RLS). Every value goes through esc(). */
 (function () {
@@ -48,7 +48,7 @@
     ${list.length ? list.map((x) => row(x, who, actsFn ? actsFn(x) : '')).join('') : `<tr><td colspan="${who ? 7 : 6}">${UI.empty('ไม่มีใบลา', 'calendar-x')}</td></tr>`}</tbody></table></div>`;
 
   async function page(q) {
-    const reads = Store.readsAll(), off = Store.isOfficer(), appr = isApprover();
+    const reads = Store.leaveReader(), off = Store.job('leave'), appr = isApprover();
     await Promise.all([Store.loadLeaves(), Store.loadHolidays()]);
     const tab = q.tab || 'mine';
     const waitList = (Store.leaves || []).filter((x) => x.user_id !== Store.profile.id && ((off && x.status === 'pending') || (appr && (x.status === 'pending' || x.status === 'checked'))));

@@ -16,18 +16,24 @@
   const READ = { news: 'all', honor: 'all', meeting: 'all', guest: 'all', docs: 'all', ethics: 'all', team: 'all', employee: 'readers', recruit: 'readers', project: 'readers', supplies: 'readers', frame: 'readers', discipline: 'secret' };
   const SELF = ['develop', 'trip', 'welfare', 'rank', 'license', 'transfer', 'requisition'];
   const APPROVAL = { trip: 'approver', welfare: 'approver', transfer: 'approver', requisition: 'officer' };
+  // the job a kind belongs to = private.hr_kind_job (people assigned to that job on แนะนำบุคลากรกลุ่มงาน write it; 'admin' = TK HR admin only)
+  const KIND_JOB = { employee: 'employees', license: 'people', frame: 'manpower', transfer: 'manpower', recruit: 'recruit', coaching: 'recruit',
+    develop: 'develop', trip: 'develop', evaluate: 'evaluate', rank: 'rank', decoration: 'decoration', honor: 'honor', ethics: 'discipline',
+    discipline: 'discipline', docs: 'docs', project: 'project', supplies: 'supplies', requisition: 'supplies', news: 'news', welfare: 'welfare',
+    meeting: 'meeting', guest: 'guest', team: 'admin' };
+  const onJob = (k) => Store.job(KIND_JOB[k] || 'admin');
   const readRule = (k) => READ[k] || 'own';
   const writeRule = (k) => (SELF.includes(k) ? 'self' : k === 'discipline' ? 'secret' : 'officer');
   const isApprover = () => Store.has('hr_approver') || Store.has('hr_admin');
-  const canRead = (k) => ({ all: true, own: true, readers: Store.readsAll(), secret: Store.has('hr_approver') }[readRule(k)]);
-  const canAdd = (k) => ({ self: true, officer: Store.isOfficer(), secret: Store.has('hr_approver') }[writeRule(k)]);
+  const canRead = (k) => ({ all: true, own: true, readers: Store.readsAll() || onJob(k), secret: Store.has('hr_approver') }[readRule(k)]);
+  const canAdd = (k) => ({ self: true, officer: onJob(k), secret: Store.has('hr_approver') }[writeRule(k)]);
   const canEdit = (x) => {
     const w = writeRule(x.kind);
     if (w === 'secret') return Store.has('hr_approver');
-    if (w === 'officer') return Store.isOfficer();
-    return Store.isOfficer() || (x.user_id === Store.profile.id && ['open', 'pending'].includes(x.status));
+    if (w === 'officer') return onJob(x.kind);
+    return onJob(x.kind) || (x.user_id === Store.profile.id && ['open', 'pending'].includes(x.status));
   };
-  const canDecide = (x) => x.status === 'pending' && APPROVAL[x.kind] && x.user_id !== Store.profile.id && (APPROVAL[x.kind] === 'approver' ? isApprover() : Store.isOfficer());
+  const canDecide = (x) => x.status === 'pending' && APPROVAL[x.kind] && x.user_id !== Store.profile.id && (APPROVAL[x.kind] === 'approver' ? isApprover() : onJob(x.kind));
 
   const STATUS = { open: ['ดำเนินการ', 'b-info'], pending: ['รออนุมัติ', 'b-warning'], approved: ['อนุมัติแล้ว', 'b-success'], rejected: ['ไม่อนุมัติ', 'b-danger'], done: ['เสร็จสิ้น', 'b-success'], cancelled: ['ยกเลิก', 'b-neutral'] };
   // f(name, label, type, extra): name = title | d1 | d2 | num | person | status (columns) or anything else (stored in data)
@@ -173,8 +179,8 @@
     meeting: [['meeting', 'การประชุม']],
     guest: [['guest', 'ต้อนรับคณะ / แขก']],
   };
-  const DASH_READ = { '@manpower': 'readers', '@leavestat': 'readers', '@screen': 'readers', '@office': 'readers' };
-  const tabOk = ([k]) => (k[0] === '@' ? Store.readsAll() : canRead(k));
+  const DASH_JOB = { '@manpower': 'manpower', '@leavestat': 'evaluate', '@screen': 'decoration', '@office': 'office' };
+  const tabOk = ([k]) => (k[0] === '@' ? Store.readsAll() || Store.job(DASH_JOB[k]) : canRead(k));
   const visible = (job) => !!JOBS[job] && JOBS[job].some(tabOk);
   const jobOf = (kind) => Object.keys(JOBS).find((j) => JOBS[j].some(([k]) => k === kind));
 
@@ -240,7 +246,7 @@
     if (q.exp === '1') list = list.filter((x) => { const n = nearest(x); return n && daysTo(n[1]) <= (kind === 'license' ? 180 : 60); });
 
     const actions = (canAdd(kind) ? `<button class="btn primary" data-action="rec-new" data-kind="${esc(kind)}">${icon('plus', 'i16')} ${esc(APPROVAL[kind] ? 'ยื่นคำร้อง' : 'เพิ่ม' + K.name.replace(/ \(ลับ\)$/, ''))}</button>` : '')
-      + (Store.readsAll() || readRule(kind) === 'all' ? `<button class="btn green" data-action="rec-export" data-kind="${esc(kind)}">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '');
+      + (Store.readsAll() || onJob(kind) || readRule(kind) === 'all' ? `<button class="btn green" data-action="rec-export" data-kind="${esc(kind)}">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '');
     const cards = cardsFor(kind, rows, base);
     const stOpts = { ...Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, (K.st && K.st[k]) || v[0]])) };
     const usedSt = Object.fromEntries(Object.entries(stOpts).filter(([k]) => rows.some((x) => x.status === k)));
@@ -251,7 +257,7 @@
       ${years.length > 1 ? `<select class="select" name="y" aria-label="ปี">${opts(Object.fromEntries(years.map((y) => [y, 'ปี ' + be(Number(y))])), q.y, 'ทุกปี')}</select>` : ''}
       <span class="muted small">พบ ${list.length} รายการ</span></form>`;
     const note = kind === 'discipline' ? `<div class="notice warn">${icon('lock', 'i16')}<span>รายการลับ · ฐานข้อมูลให้อ่านได้เฉพาะผู้บริหารที่มีสิทธิ์ผู้อนุมัติ TK HR เจ้าหน้าที่บุคคลและครูไม่เห็น</span></div>`
-      : readRule(kind) === 'own' && !Store.readsAll() ? `<p class="muted small">${icon('info', 'i16')} เห็นเฉพาะรายการของคุณเอง</p>` : '';
+      : readRule(kind) === 'own' && !Store.readsAll() && !onJob(kind) ? `<p class="muted small">${icon('info', 'i16')} เห็นเฉพาะรายการของคุณเอง</p>` : '';
     const body = K.view === 'board' ? board(list) : K.view === 'cards' ? hallCards(list) : table(kind, list);
     return { title, actions, html: tabBar + cards + note + `<div class="card">${filter}${body}</div>${extraBelow(kind, rows)}`, after: () => App.bindFilter('#/r') };
   }
@@ -272,7 +278,7 @@
   }
   function board(list) {
     const today = bkk();
-    const shown = list.filter((x) => !x.d2 || x.d2 >= today || Store.isOfficer());
+    const shown = list.filter((x) => !x.d2 || x.d2 >= today || onJob(x.kind));
     return shown.length ? `<div class="hr-board">${shown.map((x) => `<article class="hr-post${x.data.level === 'urgent' ? ' urgent' : ''}">
       <div class="hr-post-head">${x.data.level === 'urgent' ? '<span class="badge b-danger">สำคัญ / ด่วน</span>' : ''}<span class="muted small">${esc(dateTh(x.d1))}${x.d2 && x.d2 < today ? ' · หมดเวลาแสดงแล้ว' : ''}</span></div>
       <h3>${esc(x.title)}</h3><p>${esc(x.data.body || '')}</p><div class="hr-post-foot"><span class="muted small">${esc(x.by_name || '')}</span>${acts(x)}</div></article>`).join('')}</div>`
@@ -290,7 +296,7 @@
     const c = [];
     if (APPROVAL[kind]) {
       const waitMe = rows.filter(canDecide).length;
-      if (waitMe || (APPROVAL[kind] === 'approver' ? isApprover() : Store.isOfficer())) c.push(stat('hourglass', 'รอคุณอนุมัติ', waitMe, 'รายการ', 'amber', '', base + '&status=pending', false));
+      if (waitMe || (APPROVAL[kind] === 'approver' ? isApprover() : onJob(kind))) c.push(stat('hourglass', 'รอคุณอนุมัติ', waitMe, 'รายการ', 'amber', '', base + '&status=pending', false));
       c.push(stat('file-clock', 'คำร้องของฉัน', rows.filter((x) => x.user_id === me).length, 'รายการ', 'blue', 'รออนุมัติ ' + rows.filter((x) => x.user_id === me && x.status === 'pending').length, base + '&mine=1'));
       c.push(stat('check-circle', 'อนุมัติแล้ว', rows.filter((x) => x.status === 'approved').length, 'รายการ', 'green', '', base + '&status=approved'));
     }
@@ -312,7 +318,7 @@
       c.push(stat('list-checks', 'โครงการ', rows.length, 'โครงการ', '', 'กำลังดำเนินการ ' + rows.filter((x) => x.status === 'open').length, base));
       c.push(stat('wallet', 'งบประมาณรวม', money(b), 'บาท', 'blue', 'ใช้ไปแล้ว ' + money(s) + ' บาท', base));
     }
-    if (kind === 'welfare' && Store.readsAll()) {
+    if (kind === 'welfare' && (Store.readsAll() || onJob(kind))) {
       const fy = fyOf(bkk());
       const ok = rows.filter((x) => x.status === 'approved' && x.d1 && fyOf(x.d1) === fy);
       c.push(stat('wallet', 'จ่ายสวัสดิการปีงบนี้', money(ok.reduce((s, x) => s + Number(x.num || 0), 0)), 'บาท', 'green', ok.length + ' รายการ · ปีงบ ' + be(fy), base + '&status=approved'));
@@ -325,7 +331,7 @@
   }
   // per-person summaries under a register (readers only; rows are already what RLS allows)
   function extraBelow(kind, rows) {
-    if (kind === 'develop' && Store.readsAll()) {
+    if (kind === 'develop' && (Store.readsAll() || onJob(kind))) {
       const fy = fyOf(bkk()), m = new Map();
       rows.filter((x) => x.d1 && fyOf(x.d1) === fy).forEach((x) => { const k = x.person_id || x.user_id || x.by_name; const p = m.get(k) || { n: who(x), h: 0, plc: 0 }; p.h += Number(x.num || 0); if (x.data.type === 'plc') p.plc += Number(x.num || 0); m.set(k, p); });
       return `<div class="card"><div class="card-head"><h3>${icon('chart-bar', 'i16')} ชั่วโมงพัฒนาตนเอง รายบุคคล · ปีงบประมาณ ${be(fy)}</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>ชั่วโมงรวม</th><th>PLC</th></tr></thead><tbody>
@@ -427,7 +433,7 @@
     const only = F.only ? ` data-only="${esc(F.n)}"` : '';
     let input;
     if (F.t === 'person') {
-      if (!Store.isOfficer() && writeRule(kind) === 'self') return `<div class="field full"><label>${esc(F.l)}</label><input class="input" value="${esc(Store.me ? pname(Store.me) : Store.profile.name || '')}" disabled><span class="help">ยื่นในชื่อของคุณเอง</span></div>`;
+      if (!onJob(kind) && writeRule(kind) === 'self') return `<div class="field full"><label>${esc(F.l)}</label><input class="input" value="${esc(Store.me ? pname(Store.me) : Store.profile.name || '')}" disabled><span class="help">ยื่นในชื่อของคุณเอง</span></div>`;
       const list = [...dirById.values()].sort((a, b) => (a.first_name || '').localeCompare(b.first_name || '', 'th'));
       input = `<select class="select" name="person"${req}><option value="">— เลือกชื่อ —</option>${list.map((p) => `<option value="${esc(p.id)}"${p.id === val ? ' selected' : ''}>${esc(pname(p))}</option>`).join('')}</select>`;
     } else if (F.t === 'select') input = `<select class="select" name="${esc(F.n)}"${req}>${opts(F.o, val, F.req || '' in F.o ? null : '—')}</select>`;
@@ -444,7 +450,7 @@
     const K = KINDS[kind];
     x = x || { kind, data: {}, files: [] };
     const depts = [...new Set([...dirById.values()].map((p) => p.dept).filter(Boolean))];
-    const st = K.st && (Store.isOfficer() || writeRule(kind) === 'secret') ? `<div class="field"><label>สถานะ</label><select class="select" name="status">${opts(K.st, x.status || 'open')}</select></div>` : '';
+    const st = K.st && (onJob(kind) || writeRule(kind) === 'secret') ? `<div class="field"><label>สถานะ</label><select class="select" name="status">${opts(K.st, x.status || 'open')}</select></div>` : '';
     const d = UI.dialog({
       title: (x.id ? 'แก้ไข' : APPROVAL[kind] ? 'ยื่นคำร้อง · ' : 'เพิ่ม') + (x.id ? ' · ' : '') + K.name, size: 'lg', submitLabel: x.id ? 'บันทึก' : APPROVAL[kind] ? 'ยื่นคำร้อง' : 'บันทึก',
       body: `${APPROVAL[kind] && !x.id ? `<div class="notice">${icon('info', 'i16')}<span>คำร้องจะส่งให้${APPROVAL[kind] === 'approver' ? 'ผู้บริหาร' : 'เจ้าหน้าที่บุคคล'}อนุมัติ และแจ้งผลกลับทางการแจ้งเตือน</span></div>` : ''}
@@ -538,5 +544,5 @@
     },
   };
 
-  window.Records = { page, ACTIONS, visible, KINDS, JOBS, _test: { readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
+  window.Records = { page, ACTIONS, visible, KINDS, JOBS, _test: { KIND_JOB, readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
 })();

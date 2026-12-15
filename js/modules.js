@@ -6,7 +6,7 @@
   const MODULES = [
     { id: 'core', icon: 'database', title: 'ข้อมูลกลางและทะเบียนประวัติ', items: [
       { k: 'team', route: 'team', icon: 'network', label: 'แนะนำบุคลากรกลุ่มงาน' },
-      { k: 'people', route: 'people', icon: 'users', label: () => (Store.readsAll() ? 'ทะเบียนประวัติบุคลากร' : 'รายชื่อบุคลากร') },
+      { k: 'people', route: 'people', icon: 'users', label: () => (Store.peopleReader() ? 'ทะเบียนประวัติบุคลากร' : 'รายชื่อบุคลากร') },
       { k: 'license', route: 'r?k=license', show: () => Records.visible('license'), icon: 'badge-check', label: 'ใบอนุญาตประกอบวิชาชีพ' },
       { k: 'employees', route: 'r?k=employees', show: () => Records.visible('employees'), icon: 'contact', label: 'งานลูกจ้าง', plan: [
         'แยก 3 กลุ่ม: ลูกจ้างชาวต่างชาติ, ลูกจ้างอัตราจ้างสำนักงาน, ลูกจ้างบริษัท',
@@ -19,8 +19,8 @@
       { k: 'recruit', route: 'r?k=recruit', show: () => Records.visible('recruit'), icon: 'user-plus', label: 'สรรหา บรรจุ แต่งตั้ง / พัฒนาอย่างเข้ม', plan: [
         'รายชื่อผู้สมัครและสถานะการคัดเลือก',
         'ติดตามการประเมินครูผู้ช่วย (พัฒนาอย่างเข้ม) ครบ 4 ไตรมาส'] },
-      { k: 'intern', route: 'intern', icon: 'school', label: () => (Store.readsAll() ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล'),
-        show: () => Store.readsAll() || !!(Store.interns && Store.interns.length) },
+      { k: 'intern', route: 'intern', icon: 'school', label: () => (Store.internReader() ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล'),
+        show: () => Store.internReader() || !!(Store.interns && Store.interns.length) },
     ] },
     { id: 'self', icon: 'user-round', title: 'บริการตนเอง', items: [
       { k: 'me', route: 'me', icon: 'id-card', label: 'ข้อมูลของฉัน' },
@@ -28,10 +28,8 @@
         'ยื่นใบลาออนไลน์: ลาป่วย ลากิจ ลาคลอด ลาอุปสมบท ฯลฯ พร้อมแนบไฟล์',
         'อนุมัติตามลำดับขั้น · ปฏิทินคนลาประจำวัน · คำนวณยอดวันลาสะสม',
         'ส่งสถิติการลาให้งานประเมินผล / เลื่อนขั้นเงินเดือนอัตโนมัติ'] },
-      { k: 'develop', route: 'r?k=develop', show: () => Records.visible('develop'), icon: 'graduation-cap', label: 'พัฒนาตนเอง / อบรม / ไปราชการ', plan: [
-        'บันทึกชั่วโมงอบรม / สัมมนา และคลังเกียรติบัตร',
-        'ขออนุมัติไปราชการ',
-        'ชั่วโมงอบรม / PLC ใช้ต่อในงานวิทยฐานะ'] },
+      // user, 15 Dec 2026: the old THK HUMAN site moved here (js/develop.js, #/dev); the older hours / trip registers stay at #/r?k=develop (not in the menu)
+      { k: 'develop', route: 'dev', icon: 'graduation-cap', label: 'งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา' },
     ] },
     { id: 'career', icon: 'trending-up', title: 'การประเมิน ความก้าวหน้า และวินัย', items: [
       { k: 'evaluate', route: 'r?k=evaluate', show: () => Records.visible('evaluate'), icon: 'clipboard-check', label: 'ประเมินผล / เลื่อนขั้นเงินเดือน', plan: [

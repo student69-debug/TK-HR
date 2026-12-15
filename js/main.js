@@ -12,7 +12,7 @@
   const RANKS = ['ครูผู้ช่วย', 'ครู', 'ครูชำนาญการ', 'ครูชำนาญการพิเศษ', 'ครูเชี่ยวชาญ', 'ครูเชี่ยวชาญพิเศษ', 'รองผู้อำนวยการชำนาญการ', 'รองผู้อำนวยการชำนาญการพิเศษ', 'รองผู้อำนวยการเชี่ยวชาญ', 'ผู้อำนวยการชำนาญการพิเศษ', 'ผู้อำนวยการเชี่ยวชาญ'];
   const DEPTS = ['กลุ่มสาระการเรียนรู้ภาษาไทย', 'กลุ่มสาระการเรียนรู้คณิตศาสตร์', 'กลุ่มสาระการเรียนรู้วิทยาศาสตร์และเทคโนโลยี', 'กลุ่มสาระการเรียนรู้สังคมศึกษา ศาสนา และวัฒนธรรม', 'กลุ่มสาระการเรียนรู้สุขศึกษาและพลศึกษา', 'กลุ่มสาระการเรียนรู้ศิลปะ', 'กลุ่มสาระการเรียนรู้การงานอาชีพ', 'กลุ่มสาระการเรียนรู้ภาษาต่างประเทศ', 'กิจกรรมพัฒนาผู้เรียน', 'ฝ่ายบริหาร', 'ธุรการ / การเงิน / พัสดุ'];
   const PREFIXES = ['นาย', 'นาง', 'นางสาว', 'ว่าที่ร้อยตรี', 'ว่าที่ร้อยตรีหญิง', 'ดร.'];
-  const ROLE_TH = { hr_admin: 'ผู้ดูแลเว็บ TK HR', hr_officer: 'เจ้าหน้าที่บุคคล', hr_approver: 'ผู้อนุมัติ (ผอ. / รองฯ)' };
+  const ROLE_TH = { hr_admin: 'ผู้ดูแลเว็บ TK HR', hr_approver: 'ผู้อนุมัติ (ผอ. / รองฯ)' };
   const SL_ROLE = { teacher: 'ครู', inspector: 'สารวัตรนักเรียน', grade_head: 'หัวหน้าระดับ', counselor: 'ครูแนะแนว', admin: 'ผู้ดูแล Student Life', executive: 'ผู้บริหาร' };
   const STUDENT_LIFE = 'https://student69-debug.github.io/Student-Affairs---Thk/';
 
@@ -40,7 +40,7 @@
 
   // menu = the 5 modules of js/modules.js; built jobs open their page, the others the "กำลังพัฒนา" page
   const itemHref = (it) => (it.route ? '#/' + it.route : '#/soon?k=' + it.k);
-  const curKey = (cur, q) => (cur === 'soon' ? q.k : cur === 'r' ? (Records.JOBS[q.k] ? q.k : Object.keys(Records.JOBS).find((j) => Records.JOBS[j].some(([k]) => k === q.k))) : cur);
+  const curKey = (cur, q) => (cur === 'dev' ? 'develop' : cur === 'soon' ? q.k : cur === 'r' ? (Records.JOBS[q.k] ? q.k : Object.keys(Records.JOBS).find((j) => Records.JOBS[j].some(([k]) => k === q.k))) : cur);
   function navLink(href, ic, l, on, soon) {
     return `<a href="${esc(href)}" class="${on ? 'active' : ''}${soon ? ' soon' : ''}"${on ? ' aria-current="page"' : ''}>${icon(ic, 'i16')}<span>${esc(l)}</span>${soon ? '<span class="sr-only"> (เร็ว ๆ นี้)</span>' : ''}</a>`;
   }
@@ -142,6 +142,7 @@
   /* ---------------------------------------------------------------- pages */
   const PAGES = {
     team: (q) => Team.page(q),
+    dev: (q) => Develop.page(q),
     // ---- home
     async ''() {
       const me = Store.me || await Store.loadMe().catch(() => null);
@@ -183,7 +184,7 @@
 
     // ---- registry (officers / approvers: full; everyone else: colleagues' work details)
     async people(q) {
-      if (!Store.readsAll()) {
+      if (!Store.peopleReader()) {
         const dir = await Store.loadDirectory();
         const term = (q.q || '').trim();
         const shown = dir.filter((x) => (!term || fullName(x).includes(term) || (x.nick || '').includes(term)) && (!q.dept || x.dept === q.dept));
@@ -202,7 +203,7 @@
         };
       }
       const tab = q.tab || 'list';
-      const off = Store.isOfficer();
+      const off = Store.job('people');
       const tabs = `<div class="tabs no-print">${[['list', 'รายชื่อบุคลากร'], ...(off ? [['history', 'ประวัติการเปลี่ยนแปลง'], ['trash', 'ที่ลบไว้ (30 วัน)']] : [])]
         .map(([k, l]) => `<button data-href="#/people?tab=${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
       const actions = off ? `<button class="btn primary" data-action="person-new">${icon('user-plus', 'i16')} เพิ่มบุคลากร</button>
@@ -298,8 +299,8 @@
       return {
         title: 'ตั้งสิทธิ์ TK HR',
         html: `<div class="notice">${icon('info', 'i16')}<span>สิทธิ์ของ TK HR แยกจาก Student Life · ผู้ดูแล Student Life ไม่ได้เป็นผู้ดูแล TK HR โดยอัตโนมัติ<br>
-            <b>ผู้ดูแลเว็บ TK HR</b> ตั้งสิทธิ์ · <b>เจ้าหน้าที่บุคคล</b> ดูและแก้ทะเบียนทุกคน · <b>ผู้อนุมัติ</b> ดูทะเบียนทุกคน (และอนุมัติใบลาในรอบถัดไป)</span></div>
-          <div class="grid g3">${Object.entries(ROLE_TH).map(([k, l]) => stat(k === 'hr_admin' ? 'shield-check' : k === 'hr_officer' ? 'briefcase' : 'stamp', l, withRole.filter((a) => a.roles.includes(k)).length, 'คน', k === 'hr_admin' ? 'red' : k === 'hr_officer' ? 'green' : 'amber')).join('')}</div>
+            <b>ผู้ดูแลเว็บ TK HR</b> ทำได้ทุกงานและตั้งสิทธิ์ · <b>ผู้อนุมัติ</b> อนุมัติใบลา / คำร้อง และดูข้อมูลทุกงาน · คนอื่นทำงานได้เฉพาะงานที่ถูกจัดไว้ในหน้า <a href="#/team">แนะนำบุคลากรกลุ่มงาน</a></span></div>
+          <div class="grid g2">${Object.entries(ROLE_TH).map(([k, l]) => stat(k === 'hr_admin' ? 'shield-check' : 'stamp', l, withRole.filter((a) => a.roles.includes(k)).length, 'คน', k === 'hr_admin' ? 'red' : 'amber')).join('')}</div>
           <div class="card"><form class="toolbar" data-filter>
             <input class="input" name="q" placeholder="ค้นหาชื่อ / อีเมลครู เพื่อให้สิทธิ์" value="${esc(q.q || '')}" aria-label="ค้นหาบัญชี">
             <select class="select" name="only" aria-label="แสดง">${opts([['', 'เฉพาะคนที่มีสิทธิ์'], ['all', 'บัญชีครู / บุคลากรทั้งหมด']], q.only || '')}</select>
@@ -521,7 +522,7 @@
       });
     },
   };
-  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS);
+  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS, Develop.ACTIONS);
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-href]');
     if (t && !e.target.closest('[data-action]')) { e.preventDefault(); go(t.dataset.href); return; }
@@ -628,7 +629,7 @@
       } else {
         await Promise.all([Store.loadRoles(), Store.loadMe()]);
         // mentors see the menu when they have student teachers (RLS returns only theirs)
-        if (!Store.readsAll()) await Store.loadInterns().catch(() => null);
+        if (!Store.internReader()) await Store.loadInterns().catch(() => null);
       }
       if (/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
       gateEl.hidden = true;

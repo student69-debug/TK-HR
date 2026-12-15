@@ -128,11 +128,18 @@
     /* ---- TK HR rights ---- */
     has(r) { return this.roles.includes(r); },
     isAdmin() { return this.has('hr_admin'); },
-    isOfficer() { return this.has('hr_admin') || this.has('hr_officer'); },
-    readsAll() { return this.isOfficer() || this.has('hr_approver'); },
+    // สิทธิ์ตามงาน (migration hr_job_rights): admin = every job; others = the jobs they are assigned to on แนะนำบุคลากรกลุ่มงาน.
+    // Mirrors private.hr_jobs / hr_reads / hr_people_reader / hr_leave_reader / hr_intern_reader (the database decides; this only hides buttons).
+    jobs: new Set(),
+    job(j) { return this.isAdmin() || this.jobs.has(j); },
+    readsAll() { return this.isAdmin() || this.has('hr_approver') || this.jobs.has('office'); },
+    peopleReader() { return this.readsAll() || ['people', 'manpower', 'evaluate', 'decoration'].some((j) => this.jobs.has(j)); },
+    leaveReader() { return this.readsAll() || ['leave', 'evaluate'].some((j) => this.jobs.has(j)); },
+    internReader() { return this.readsAll() || this.jobs.has('intern'); },
     async loadRoles() {
-      const rows = check(await sb.from('hr_roles').select('role').eq('user_id', this.profile.id));
-      this.roles = rows.map((r) => r.role);
+      const [rows, jobs] = await Promise.all([sb.from('hr_roles').select('role').eq('user_id', this.profile.id), sb.rpc('hr_my_jobs')]);
+      this.roles = check(rows).map((r) => r.role);
+      this.jobs = new Set(jobs.error ? [] : jobs.data || []);
     },
 
     /* ---- registry ---- */
@@ -256,6 +263,37 @@
     async recordAction(id, action, note) { check(await sb.rpc('hr_record_action', { p_id: id, p_action: action, p_note: note || null })); this.records = {}; },
     async recordDelete(id, password) { const r = check(await sb.rpc('hr_record_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.records = {}; this.trash = null; } return r; },
 
+    /* ---- งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา (migration hr_develop): every staff member reads; the develop job writes ----
+       Before the migration is installed the tables are missing: the page shows a notice instead of failing (devMissing). */
+    dev: null, devMissing: false, devFeedbackRows: null,
+    async loadDev(fresh) {
+      if (this.dev && !fresh) return this.dev;
+      const res = await Promise.all([
+        sb.from('hr_trainings').select('id,name,instructor,location,category,format,deadline,pd_hours,description,register_url,cover_url,doc_urls,is_pinned,date_time_groups,tags,updated_at,created_at').limit(2000),
+        sb.from('hr_news').select('id,title,content,image_url,news_date,is_pinned,updated_at,created_at').order('news_date', { ascending: false }).limit(500),
+        sb.from('hr_documents').select('id,title,url,doc_date,updated_at').order('doc_date', { ascending: false }).limit(1000),
+        sb.from('hr_settings').select('key,value'),
+      ]);
+      const gone = (r) => r.error && /PGRST205|42P01/.test(r.error.code || '');
+      this.devMissing = res.some(gone);
+      const rows = (r) => (gone(r) ? [] : check(r) || []);
+      const [t, n, d, s] = res.map(rows);
+      this.dev = { trainings: t, news: n, docs: d, settings: Object.fromEntries(s.map((x) => [x.key, x.value])) };
+      return this.dev;
+    },
+    async loadDevFeedback() {
+      this.devFeedbackRows = check(await sb.from('hr_feedback').select('id,type,user_name,rating,topic_title,topic_link,message,created_at').order('created_at', { ascending: false }).limit(1000));
+      return this.devFeedbackRows;
+    },
+    async devSave(kind, p) { const id = check(await sb.rpc('hr_dev_save', { p_kind: kind, p })); this.dev = null; return id; },
+    async devPin(kind, id, on) { check(await sb.rpc('hr_dev_pin', { p_kind: kind, p_id: id, p_pinned: !!on })); this.dev = null; },
+    async devDelete(kind, id, password) {
+      const r = check(await sb.rpc('hr_dev_delete', { p_kind: kind, p_id: id, p_password: password }));
+      if (r === 'ok') { this.dev = null; this.devFeedbackRows = null; this.trash = null; }
+      return r;
+    },
+    async devFeedback(p) { return check(await sb.rpc('hr_feedback_send', { p })); },
+    async devSetting(key, value) { check(await sb.rpc('hr_setting_set', { p_key: key, p_value: value || null })); this.dev = null; },
     /* ---- admin ---- */
     async loadAccounts() { return check(await sb.rpc('hr_accounts')); },
     async setRoles(user, roles) { check(await sb.rpc('hr_set_roles', { p_user: user, p_roles: roles })); },

@@ -66,7 +66,7 @@
       ${stat('notebook-pen', 'บันทึกที่ส่ง', ls.length, 'สัปดาห์', '', `จาก ${weeks(x).length} สัปดาห์`, base + 'go=in-logs')}
       ${stat('message-square-warning', 'รอครูพี่เลี้ยงตรวจ', waiting(x.id), 'บันทึก', 'amber', '', base + 'go=in-logs')}
       ${stat('circle-check', 'ตรวจแล้ว', ls.filter((l) => l.review_at).length, 'บันทึก', 'blue', '', base + 'go=in-logs')}</div>`;
-    const canReview = !self && (Store.isOfficer() || x.mentor_id === (Store.me && Store.me.id));
+    const canReview = !self && (Store.job('intern') || x.mentor_id === (Store.me && Store.me.id));
     const logRows = weeks(x).map((w) => {
       const l = ls.find((y) => y.week_start === w);
       const state = !l ? '<span class="badge b-neutral">ยังไม่ส่ง</span>' : l.review_at ? '<span class="badge b-success">ตรวจแล้ว</span>' : '<span class="badge b-warning">รอตรวจ</span>';
@@ -98,7 +98,7 @@
       x.mentor_name = Store.intern.mentor_name;
       return { title: 'ฝึกประสบการณ์ของฉัน', html: detailHtml(x, 'self') };
     }
-    const reads = Store.readsAll(), off = Store.isOfficer();
+    const reads = Store.internReader(), off = Store.job('intern');
     await Promise.all([Store.loadInterns(), reads ? Store.loadPeople() : null]);
     const all = Store.interns || [];
     if (q.id) {
