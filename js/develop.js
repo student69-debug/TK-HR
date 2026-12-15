@@ -1,7 +1,7 @@
 /* TK HR — งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา (user, 15 Dec 2026: the old THK HUMAN Apps Script site brought into TK HR with
    this project's look; no separate admin password, no old data, no staff list — แนะนำบุคลากรกลุ่มงาน already shows the people).
    Tabs: หน้าหลัก (calendar with dots, month counts, news) · การอบรม (filter open / closed, search, #tags) · เอกสาร · รายงานผล (link set
-   by the job) · ข้อเสนอแนะ (web rating / wanted topic) · จัดการ (TK HR admin + people assigned to job 'develop').
+   by the job) · ข้อเสนอแนะ (wanted training topics only) · จัดการ (TK HR admin + people assigned to job 'develop').
    Data: hr_trainings, hr_news, hr_documents, hr_settings (every staff member reads), hr_feedback (own + the develop job).
    Writes only through hr_dev_save / hr_dev_pin / hr_dev_delete / hr_feedback_send / hr_setting_set (the database checks the job).
    Every value goes through esc(); links must be https (checked here and in the database). Route: #/dev. */
@@ -9,7 +9,7 @@
   const { esc, icon, toast } = UI;
   const FORMATS = { onsite: 'อบรม ณ สถานที่', online: 'ออนไลน์', hybrid: 'ผสม (Onsite + Online)', scholarship: 'ทุนการศึกษา' };
   const TABS = [['home', 'หน้าหลัก', 'house'], ['train', 'การอบรม', 'graduation-cap'], ['docs', 'เอกสาร', 'folder-open'], ['report', 'รายงานผล', 'chart-column'], ['feedback', 'ข้อเสนอแนะ', 'message-square-heart']];
-  const ADMIN = [['train', 'การอบรม'], ['news', 'ข่าวประชาสัมพันธ์'], ['docs', 'เอกสาร'], ['feedback', 'ข้อเสนอแนะที่ได้รับ'], ['settings', 'ตั้งค่า'], ['trash', 'ที่ลบไว้ (30 วัน)']];
+  const ADMIN = [['train', 'การอบรม'], ['news', 'ข่าวประชาสัมพันธ์'], ['docs', 'เอกสาร'], ['feedback', 'หัวข้อที่เสนอ'], ['settings', 'ตั้งค่า'], ['trash', 'ที่ลบไว้ (30 วัน)']];
   const WD = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   const BKK = { timeZone: 'Asia/Bangkok' };
 
@@ -168,23 +168,15 @@
         : `<tr><td colspan="3">${UI.empty(term ? 'ไม่พบเอกสาร' : 'ยังไม่มีเอกสาร', 'folder-open')}</td></tr>`}</tbody></table></div></div>`;
   }
 
-  function feedback(q) {
-    const f = q.f === 'topic' ? 'topic' : 'web';
+  // ข้อเสนอแนะ = เสนอหัวข้ออบรมที่อยากเรียน only (user, 15 Dec 2026: the website-rating form was removed)
+  function feedback() {
     const name = (Store.me && `${Store.me.prefix || ''}${Store.me.first_name || ''} ${Store.me.last_name || ''}`.trim()) || Store.profile.name || '';
-    const sub = `<div class="chips">${[['web', 'ข้อเสนอแนะต่อเว็บไซต์'], ['topic', 'เสนอหัวข้ออบรมที่อยากเรียน']].map(([k, l]) => `<a class="chip${f === k ? ' on' : ''}" href="#/dev?tab=feedback&f=${k}">${esc(l)}</a>`).join('')}</div>`;
-    const who = `<p class="muted small">${icon('user-round', 'i12')} ผู้ส่ง: ${esc(name)} (จากบัญชีที่เข้าสู่ระบบ)</p>`;
-    const form = f === 'web'
-      ? `<form class="card dv-fb" id="dv-fb" data-type="web"><div class="card-head"><h3>${icon('star', 'i16')} ความพึงพอใจต่อเว็บไซต์</h3></div>${who}
-          <fieldset class="dv-stars"><legend>ให้คะแนน <span class="req">*</span></legend>
-            <div class="dv-starrow">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" id="dv-s${n}" name="rating" value="${n}" required><label for="dv-s${n}" title="${n} ดาว"><span class="sr-only">${n} ดาว</span>${icon('star')}</label>`).join('')}</div></fieldset>
-          <div class="field"><label for="dv-msg">ข้อเสนอแนะ <span class="req">*</span></label><textarea class="input" id="dv-msg" name="message" rows="4" maxlength="3000" required></textarea></div>
-          <button type="submit" class="btn primary">${icon('send', 'i16')} ส่งข้อเสนอแนะ</button></form>`
-      : `<form class="card dv-fb" id="dv-fb" data-type="topic"><div class="card-head"><h3>${icon('lightbulb', 'i16')} หัวข้ออบรมที่อยากเรียน</h3></div>${who}
-          <div class="field"><label for="dv-tt">ชื่อหัวข้อ <span class="req">*</span></label><input class="input" id="dv-tt" name="topic_title" maxlength="300" required></div>
-          <div class="field"><label for="dv-tl">ลิงก์ที่เกี่ยวข้อง (ถ้ามี)</label><input class="input" id="dv-tl" name="topic_link" type="url" maxlength="600" placeholder="https://"></div>
-          <div class="field"><label for="dv-td">รายละเอียด</label><textarea class="input" id="dv-td" name="message" rows="4" maxlength="3000"></textarea></div>
-          <button type="submit" class="btn primary">${icon('send', 'i16')} ส่งหัวข้อ</button></form>`;
-    return sub + form;
+    return `<form class="card dv-fb" id="dv-fb" data-type="topic"><div class="card-head"><h3>${icon('lightbulb', 'i16')} เสนอหัวข้ออบรมที่อยากเรียน</h3></div>
+        <p class="muted small">${icon('user-round', 'i12')} ผู้ส่ง: ${esc(name)} (จากบัญชีที่เข้าสู่ระบบ)</p>
+        <div class="field"><label for="dv-tt">ชื่อหัวข้อ <span class="req">*</span></label><input class="input" id="dv-tt" name="topic_title" maxlength="300" required></div>
+        <div class="field"><label for="dv-tl">ลิงก์ที่เกี่ยวข้อง (ถ้ามี)</label><input class="input" id="dv-tl" name="topic_link" type="url" maxlength="600" placeholder="https://"></div>
+        <div class="field"><label for="dv-td">รายละเอียด</label><textarea class="input" id="dv-td" name="message" rows="4" maxlength="3000"></textarea></div>
+        <button type="submit" class="btn primary">${icon('send', 'i16')} ส่งหัวข้อ</button></form>`;
   }
 
   async function admin(q, now) {
@@ -198,18 +190,13 @@
     }
     if (a === 'docs') return sub + `<div class="dv-addrow">${add('document', 'เพิ่มเอกสาร')}</div>` + docs(q);
     if (a === 'feedback') {
-      const fb = await Store.loadDevFeedback();
-      const avg = fb.filter((x) => x.rating).reduce((s, x, _, l) => s + x.rating / l.length, 0);
-      return sub + `<div class="grid g3">${stat('star', 'คะแนนเฉลี่ยเว็บไซต์', avg ? avg.toFixed(1) : '—', 'จาก 5', 'amber', '#/dev?tab=admin&a=feedback')}
-          ${stat('message-square', 'ข้อเสนอแนะต่อเว็บไซต์', fb.filter((x) => x.type === 'web').length, 'รายการ', 'blue', '#/dev?tab=admin&a=feedback')}
-          ${stat('lightbulb', 'หัวข้อที่อยากเรียน', fb.filter((x) => x.type === 'topic').length, 'รายการ', 'green', '#/dev?tab=admin&a=feedback')}</div>
-        <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>ประเภท</th><th>ผู้ส่ง</th><th>รายละเอียด</th><th><span class="sr-only">ลบ</span></th></tr></thead><tbody>
-        ${fb.length ? fb.map((x) => `<tr><td class="nowrap">${esc(thDate(dateOf(x.created_at)))}</td>
-          <td>${x.type === 'web' ? `<span class="dv-rate" aria-label="${esc(x.rating)} ดาว">${'★'.repeat(x.rating || 0)}<span class="muted">${'★'.repeat(5 - (x.rating || 0))}</span></span>` : '<span class="badge b-info">หัวข้ออบรม</span>'}</td>
-          <td>${esc(x.user_name || '')}</td>
-          <td><span class="hr-cellw">${x.topic_title ? `<b>${esc(x.topic_title)}</b><br>` : ''}${esc(x.message || '')}${x.topic_link && okUrl(x.topic_link) ? `<br><a href="${esc(x.topic_link)}" target="_blank" rel="noopener noreferrer">${icon('external-link', 'i12')} ลิงก์</a>` : ''}</span></td>
-          <td><button type="button" class="icon-btn" data-action="dev-del" data-kind="feedback" data-id="${esc(x.id)}" title="ลบ" aria-label="ลบข้อเสนอแนะ">${icon('trash-2')}</button></td></tr>`).join('')
-          : `<tr><td colspan="5">${UI.empty('ยังไม่มีข้อเสนอแนะ', 'message-square')}</td></tr>`}</tbody></table></div></div>`;
+      const fb = (await Store.loadDevFeedback()).filter((x) => x.type === 'topic');
+      return sub + `<div class="grid g3">${stat('lightbulb', 'หัวข้อที่เสนอ', fb.length, 'รายการ', 'green', '#/dev?tab=admin&a=feedback')}</div>
+        <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>ผู้เสนอ</th><th>หัวข้อ / รายละเอียด</th><th><span class="sr-only">ลบ</span></th></tr></thead><tbody>
+        ${fb.length ? fb.map((x) => `<tr><td class="nowrap">${esc(thDate(dateOf(x.created_at)))}</td><td>${esc(x.user_name || '')}</td>
+          <td><span class="hr-cellw"><b>${esc(x.topic_title || '')}</b>${x.message ? '<br>' + esc(x.message) : ''}${x.topic_link && okUrl(x.topic_link) ? `<br><a href="${esc(x.topic_link)}" target="_blank" rel="noopener noreferrer">${icon('external-link', 'i12')} ลิงก์</a>` : ''}</span></td>
+          <td><button type="button" class="icon-btn" data-action="dev-del" data-kind="feedback" data-id="${esc(x.id)}" title="ลบ" aria-label="ลบหัวข้อที่เสนอ">${icon('trash-2')}</button></td></tr>`).join('')
+          : `<tr><td colspan="4">${UI.empty('ยังไม่มีหัวข้อที่เสนอ', 'lightbulb')}</td></tr>`}</tbody></table></div></div>`;
     }
     if (a === 'trash') {
       const tr = (await Store.loadTrash(true)).filter((x) => x.kind === 'dev');
@@ -235,7 +222,7 @@
     const now = new Date();
     let tab = TABS.some(([k]) => k === q.tab) && q.tab !== 'report' ? q.tab : q.tab === 'admin' && Store.job('develop') ? 'admin' : 'home';
     const missing = Store.devMissing ? `<div class="notice">${icon('info', 'i16')}<span>ระบบงานพัฒนาบุคลากรกำลังติดตั้งฐานข้อมูล · เปิดใช้งานได้เร็ว ๆ นี้</span></div>` : '';
-    const body = tab === 'train' ? train(q, now) : tab === 'docs' ? docs(q) : tab === 'feedback' ? feedback(q) : tab === 'admin' ? await admin(q, now) : home(q, now);
+    const body = tab === 'train' ? train(q, now) : tab === 'docs' ? docs(q) : tab === 'feedback' ? feedback() : tab === 'admin' ? await admin(q, now) : home(q, now);
     return {
       title: 'งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา',
       html: missing + tabBar(tab) + body,
@@ -264,9 +251,9 @@
       const btn = form.querySelector('button[type=submit]');
       btn.disabled = true;
       try {
-        await Store.devFeedback({ type: form.dataset.type, rating: v.rating || null, topic_title: v.topic_title || null, topic_link: (v.topic_link || '').trim() || null, message: v.message || null });
+        await Store.devFeedback({ type: 'topic', topic_title: v.topic_title || null, topic_link: (v.topic_link || '').trim() || null, message: v.message || null });
         form.reset();
-        toast('ส่งแล้ว ขอบคุณสำหรับข้อเสนอแนะ', 'ok');
+        toast('ส่งหัวข้อแล้ว ขอบคุณครับ', 'ok');
       } catch (err) { toast('ส่งไม่สำเร็จ: ' + err.message); }
       btn.disabled = false;
     });

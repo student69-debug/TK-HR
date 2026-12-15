@@ -284,6 +284,8 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
       assert.ok(!h.includes('javascript:'), tab);
       assert.ok(!h.includes('"dev-new"') && !h.includes('"dev-del"') && !h.includes('"dev-pin"') && !h.includes('tab=admin'), tab + ': admin parts shown');
     }
+    const fbh = (await Dv.page({ tab: 'feedback' })).html;  // user, 15 Dec 2026: only the wanted-topic form
+    assert.ok(fbh.includes('name="topic_title"') && !fbh.includes('name="rating"') && !fbh.includes('ข้อเสนอแนะต่อเว็บไซต์'));
     job = true;
     const a = (await Dv.page({ tab: 'admin' })).html;
     assert.ok(a.includes('data-action="dev-new"') && a.includes('data-action="dev-del"') && a.includes('tab=admin'));

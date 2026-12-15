@@ -442,16 +442,6 @@ a.dv-cell:hover{background:#fff;border-color:#f0c9c9}
 .dv-row.doc{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
 .dv-fb{padding:16px;display:flex;flex-direction:column;gap:12px;max-width:720px}
 .dv-fb .btn{align-self:flex-start}
-.dv-stars{border:0;padding:0;margin:0}
-.dv-stars legend{padding:0;margin-bottom:6px;font-weight:500}
-.dv-starrow{display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:4px}
-.dv-stars input{position:absolute;opacity:0;width:1px;height:1px}
-.dv-stars label{cursor:pointer;color:#d5d9e0;width:44px;height:44px;display:grid;place-items:center}
-.dv-stars label svg{width:34px;height:34px}
-.dv-starrow label:hover,.dv-starrow label:hover~label,.dv-starrow input:checked~label{color:#f2a900}
-.dv-stars input:focus-visible+label{outline:2px solid #A60000;border-radius:8px}
-.dv-rate{color:#f2a900;white-space:nowrap}
-.dv-rate .muted{color:#d5d9e0}
 @media (max-width:900px){.dv-home{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){
   .dv-trains{grid-template-columns:minmax(0,1fr)}

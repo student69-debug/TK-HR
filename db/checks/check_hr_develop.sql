@@ -1,4 +1,5 @@
 -- TK HR งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา (migration hr_develop) behaviour check: one do-block, everything rolled back (ends with ROLLED BACK on purpose).
+-- 15 Dec 2026 (migration hr_feedback_topic_only): feedback = wanted training topics only; checks 14–15 follow.
 -- A = teacher assigned to job 'develop' (assignment inserted inside the test only), B = teacher without a job, P = a parent account.
 do $$
 declare r text := ''; ok int := 0; bad int := 0; v_a uuid; v_b uuid; v_p uuid; pa uuid; v_t uuid; v_n uuid; v_f uuid; n int; s text; v_seen timestamptz;
@@ -50,12 +51,12 @@ begin
   select count(*) into n from public.hr_trainings where id = v_t;
   if n = 1 then ok := ok + 1; r := r || 'PASS 13 every staff member reads trainings' || chr(10); else bad := bad + 1; r := r || 'FAIL 13' || chr(10); end if;
   begin
-    v_f := public.hr_feedback_send(jsonb_build_object('type', 'web', 'rating', 4, 'message', 'ดี', 'user_name', 'ชื่อปลอม'));
+    v_f := public.hr_feedback_send(jsonb_build_object('type', 'topic', 'topic_title', 'AI ในห้องเรียน', 'message', 'อยากเรียน', 'user_name', 'ชื่อปลอม'));
     select count(*) into n from public.hr_feedback where id = v_f and user_name is distinct from 'ชื่อปลอม' and user_id = v_b;
     if n = 1 then ok := ok + 1; r := r || 'PASS 14 feedback sent; the name comes from the account' || chr(10); else bad := bad + 1; r := r || 'FAIL 14 name' || chr(10); end if;
   exception when others then bad := bad + 1; r := r || 'FAIL 14 ' || sqlerrm || chr(10); end;
-  begin perform public.hr_feedback_send(jsonb_build_object('type', 'web', 'rating', 9, 'message', 'x')); bad := bad + 1; r := r || 'FAIL 15 rating 9 saved' || chr(10);
-  exception when others then ok := ok + 1; r := r || 'PASS 15 rating outside 1–5 refused' || chr(10); end;
+  begin perform public.hr_feedback_send(jsonb_build_object('type', 'web', 'rating', 5, 'message', 'x')); bad := bad + 1; r := r || 'FAIL 15 website rating saved' || chr(10);
+  exception when others then ok := ok + 1; r := r || 'PASS 15 website rating refused (topics only)' || chr(10); end;
   select count(*) into n from public.hr_feedback where user_id is distinct from v_b;
   if n = 0 then ok := ok + 1; r := r || 'PASS 16 a teacher reads only own feedback' || chr(10); else bad := bad + 1; r := r || 'FAIL 16 reads ' || n || chr(10); end if;
   begin perform public.hr_dev_delete('feedback', v_f, 'x'); bad := bad + 1; r := r || 'FAIL 17 teacher deleted' || chr(10);
