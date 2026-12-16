@@ -126,6 +126,14 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.deepEqual(Object.keys(sh), ['สรุป', 'การลงเวลา', 'การหักคะแนน', 'การประเมิน']);
     assert.equal(sh['การหักคะแนน'].length, 2); assert.equal(sh['การลงเวลา'].find((r) => r[0] === '2026-12-10')[1], 'วันหยุด · หยุด<b>');
     assert.equal(Object.keys(I.reportSheets('all', xs)).length, 1); assert.equal(I.reportSheets('all', xs)['คะแนน'].length, 4);
+    // Excel deduction date = the Bangkok date (UTC 20:30 on the 15th is the 16th in Bangkok)
+    S.internDeds = [{ intern_id: 'a', points: 1, reason: 'x', at: '2026-12-15T20:30:00Z', by_name: 'ก', cancelled_at: null }];
+    assert.equal(I.reportSheets('one', [xs[0]])['การหักคะแนน'][1][0], '2026-12-16');
+    // workdays nobody recorded: Mon–Fri 7–16 Dec minus the 10 Dec holiday = 7, minus the two live days (9, 11) = 5; the end date caps it
+    assert.equal(I.unrecorded(xs[0], '2026-12-16'), 5);
+    assert.equal(I.unrecorded({ ...xs[0], end_date: '2026-12-09' }, '2026-12-16'), 2);
+    assert.equal(I.unrecorded({ id: 'a' }, '2026-12-16'), 0);
+    assert.ok(one.includes('<th>ยังไม่บันทึก</th>') && sh['สรุป'][3].includes('ยังไม่บันทึก') && sh['สรุป'][4].length === 6);
   });
   test('intern: every database value in intern.js goes through esc()', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
@@ -255,6 +263,14 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const r = I.scoreRing({ total: 76.42, att: { score: 40.2 }, ded: { score: 17 }, ev: { score: null } });
     assert.ok(r.includes('76.4') && r.includes('การมาปฏิบัติงาน') && r.includes('คะแนนพฤติกรรม') && r.includes('การประเมิน / นิเทศ') && r.includes('40.2 / 50') && r.includes('17 / 20') && r.includes('ยังไม่มี'));
     const n = I.scoreRing(null); assert.ok(n.includes('>—<') && n.includes('ยังไม่มี'));
+    // colour is relative to the parts that exist (finding 1): a new student teacher (only the deduction part) is not red
+    const fresh = I.scoreRing({ total: 20, att: { score: null }, ded: { score: 20 }, ev: { score: null } });
+    assert.ok(fresh.includes('lv-good') && !fresh.includes('lv-risk') && fresh.includes('คะแนนยังไม่ครบทุกส่วน') && fresh.includes('>20<'));
+    const perfect = I.scoreRing({ total: 70, att: { score: 50 }, ded: { score: 20 }, ev: { score: null } });
+    assert.ok(perfect.includes('lv-good') && perfect.includes('คะแนนยังไม่ครบทุกส่วน'));
+    assert.ok(I.scoreRing({ total: 30, att: { score: 10 }, ded: { score: 20 }, ev: { score: null } }).includes('lv-risk'));
+    const done = I.scoreRing({ total: 90, att: { score: 45 }, ded: { score: 18 }, ev: { score: 27 } });
+    assert.ok(done.includes('lv-good') && !done.includes('คะแนนยังไม่ครบทุกส่วน'));
   });
   test('intern leave requests (16 Dec 2026): dialog, bounds, escaped list, rights, page / store / database agree', () => {
     const St = ictx.Store, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());

@@ -567,6 +567,7 @@ a.dv-cell:hover{background:#fff;border-color:#f0c9c9}
 /* intern score ring + holidays on the calendar (16 Dec 2026). .pv-ring comes from styles.css (copied from Student Life). */
 .ic-score{padding:14px 16px}
 .ic-score-top{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.ic-ring{text-align:center}.ic-score-note{margin:4px 0 0}
 .ic-score .pv-ring{width:132px;height:132px;flex:none}
 .ic-score .pv-ring .num{font:600 34px Kanit,sans-serif}
 .ic-score .pv-ring.lv-good .fill{stroke:#15803d}.ic-score .pv-ring.lv-watch .fill{stroke:#d97706}.ic-score .pv-ring.lv-risk .fill{stroke:#A60000}

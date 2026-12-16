@@ -63,11 +63,14 @@
   function scoreRing(s) {
     const r = 52, c = 2 * Math.PI * r, has = s && s.total != null;
     const t = has ? Number(s.total) : 0, frac = Math.max(0, Math.min(1, t / 100));
-    const lv = !has ? 'watch' : t >= 80 ? 'good' : t >= 60 ? 'watch' : 'risk';
+    // colour from the parts that exist: the deduction part always counts 20, so a new student teacher is not alarmed before anything is decided / evaluated
+    const full = has && s.att && s.att.score != null && s.ev && s.ev.score != null;
+    const max = 20 + (s && s.att && s.att.score != null ? 50 : 0) + (s && s.ev && s.ev.score != null ? 30 : 0), pct = has ? t / max : 0;
+    const lv = !has ? 'watch' : pct >= 0.8 ? 'good' : pct >= 0.6 ? 'watch' : 'risk';
     const part = (label, p, max) => `<div class="ic-part"><span>${esc(label)}</span><b>${p && p.score != null ? esc(num1(p.score)) + ' / ' + max : 'ยังไม่มี'}</b></div>`;
-    return `<div class="card ic-score" id="in-score"><div class="ic-score-top"><svg class="pv-ring lv-${lv}" viewBox="0 0 128 128" role="img" aria-label="คะแนนฝึกประสบการณ์ ${has ? esc(num1(t)) : 'ยังไม่มี'} จาก 100">
+    return `<div class="card ic-score" id="in-score"><div class="ic-score-top"><div class="ic-ring"><svg class="pv-ring lv-${lv}" viewBox="0 0 128 128" role="img" aria-label="คะแนนฝึกประสบการณ์ ${has ? esc(num1(t)) : 'ยังไม่มี'} จาก 100">
         <circle cx="64" cy="64" r="${r}" class="track"/><circle cx="64" cy="64" r="${r}" class="fill" stroke-dasharray="${(c * frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 64 64)"/>
-        <text x="64" y="66" class="num">${has ? esc(num1(t)) : '—'}</text><text x="64" y="88" class="of">จาก 100</text></svg>
+        <text x="64" y="66" class="num">${has ? esc(num1(t)) : '—'}</text><text x="64" y="88" class="of">จาก 100</text></svg>${has && !full ? '<p class="muted small ic-score-note">คะแนนยังไม่ครบทุกส่วน</p>' : ''}</div>
       <div class="ic-parts"><h3>คะแนนการฝึกประสบการณ์</h3>${part('การมาปฏิบัติงาน', s && s.att, 50)}${part('คะแนนพฤติกรรม', s && s.ded, 20)}${part('การประเมิน / นิเทศ', s && s.ev, 30)}</div></div></div>`;
   }
   const scoreOf = (x) => scoreRing((Store.internScores && Store.internScores.get(x.id)) || null);
@@ -455,7 +458,7 @@
       return;
     }
     const approve = action === 'approve';
-    const ok = await UI.confirm(approve ? `อนุมัติการลา ${LEAVE_KIND[l.kind] || ''} ${leaveRange(l)}? วันทำการในช่วงนี้จะถูกบันทึกเป็น "ลา" (วันที่เช็คว่ามาแล้วจะไม่ถูกเปลี่ยน)` : 'ยกเลิกคำขอลานี้?',
+    const ok = await UI.confirm(approve ? `อนุมัติการลา ${LEAVE_KIND[l.kind] || ''} ${leaveRange(l)}? วันทำการในช่วงนี้จะถูกบันทึกเป็น "ลา" (วันที่บันทึกขาด หรือยังไม่ได้เช็คแต่มีการลงเวลา จะเปลี่ยนเป็นลา · วันที่บันทึกมา / มาสายแล้วคงเดิม)` : 'ยกเลิกคำขอลานี้?',
       { title: approve ? 'อนุมัติการลา' : 'ยกเลิกคำขอลา', ok: approve ? 'อนุมัติ' : 'ยกเลิกคำขอ', cancel: approve ? 'ยกเลิก' : 'ไม่ยกเลิก', tone: approve ? 'info' : 'warn',
         run: async () => { try { await Store.internLeaveAct(id, action, ''); } catch (e) { toast('ไม่สำเร็จ: ' + errText(e)); return false; } } });
     if (ok) { toast(approve ? 'อนุมัติการลาแล้ว' : 'ยกเลิกคำขอลาแล้ว'); App.render(); }
@@ -633,6 +636,14 @@
   const monthTh = (m) => new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(m + '-01T00:00:00Z'));
   const reportHead = (title) => `<div class="rp-head"><div><b>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</b><div class="small">กลุ่มบริหารงานบุคคล · งานฝึกประสบการณ์วิชาชีพ</div></div><span class="rp-secret">เอกสารลับ</span></div><h2>${esc(title)}</h2>`;
   const rpSigns = () => `<div class="rp-sign"><div>ลงชื่อ ................................................<br>(................................................)<br>ครูพี่เลี้ยง</div><div>ลงชื่อ ................................................<br>(................................................)<br>ผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ</div></div>`;
+  // workdays (Mon–Fri, not a holiday) from the start to min(end, today) that have no live day row; display only, the score still comes from Store.internScores
+  function unrecorded(x, today = bkk()) {
+    if (!x.start_date) return 0;
+    const live = new Set(days(x.id).filter(isLive).map((d) => d.day)), end = x.end_date && x.end_date < today ? x.end_date : today;
+    let n = 0;
+    for (let k = x.start_date, i = 0; k <= end && i < 400; k = addDays(k, 1), i++) if (!weekend(k) && !isHoliday(k) && !live.has(k)) n++;
+    return n;
+  }
   function reportOne(x) {
     const sc = scoreOfId(x.id), att = (sc && sc.att) || {}, rows = reportDays(x);
     const months = [...new Set(rows.map((r) => r.k.slice(0, 7)))];
@@ -643,7 +654,7 @@
     return `<div class="rp ir rp-a4">${reportHead('รายงานการฝึกประสบการณ์วิชาชีพรายบุคคล')}
       <table class="rp-kv" data-no-page><tbody><tr><th>ชื่อ - สกุล</th><td>${esc(fullName(x))}</td></tr><tr><th>มหาวิทยาลัย / สาขา</th><td>${esc([x.university, x.major].filter(Boolean).join(' · ') || '—')}</td></tr>
         <tr><th>ช่วงฝึก</th><td>${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))}${termText(x) ? ' · ภาคเรียน ' + esc(termText(x)) : ''}</td></tr><tr><th>ครูพี่เลี้ยง</th><td>${esc(mentorName(x) || '—')}</td></tr></tbody></table>
-      <h3>1. สรุปการมาปฏิบัติงาน</h3><table class="rp-tbl" data-no-page><thead><tr><th>มา</th><th>มาสาย</th><th>ขาด</th><th>ลา</th><th>รอเช็ค</th></tr></thead><tbody><tr><td>${esc(att.present ?? 0)}</td><td>${esc(att.late ?? 0)}</td><td>${esc(att.absent ?? 0)}</td><td>${esc(att.leave ?? 0)}</td><td>${esc(att.pending ?? 0)}</td></tr></tbody></table>
+      <h3>1. สรุปการมาปฏิบัติงาน</h3><table class="rp-tbl" data-no-page><thead><tr><th>มา</th><th>มาสาย</th><th>ขาด</th><th>ลา</th><th>รอเช็ค</th><th>ยังไม่บันทึก</th></tr></thead><tbody><tr><td>${esc(att.present ?? 0)}</td><td>${esc(att.late ?? 0)}</td><td>${esc(att.absent ?? 0)}</td><td>${esc(att.leave ?? 0)}</td><td>${esc(att.pending ?? 0)}</td><td>${esc(unrecorded(x))}</td></tr></tbody></table>
       <h3>2. คะแนน</h3><table class="rp-tbl" data-no-page><thead><tr><th>การมาปฏิบัติงาน (50)</th><th>พฤติกรรม (20)</th><th>การประเมิน / นิเทศ (30)</th><th>รวม (100)</th></tr></thead><tbody><tr><td>${esc(partNum(sc && sc.att))}</td><td>${esc(partNum(sc && sc.ded))}</td><td>${esc(partNum(sc && sc.ev))}</td><td><b>${esc(totalNum(sc))}</b></td></tr></tbody></table>
       <h3>3. การหักคะแนน</h3>${deds.length ? `<table class="rp-tbl" data-no-page><thead><tr><th>วันที่</th><th>เหตุผล</th><th>หัก</th><th>โดย</th></tr></thead><tbody>${deds.map((d) => `<tr><td class="nowrap">${esc(fmtDate(d.at, true))}</td><td>${esc(d.reason || '')}</td><td>${esc(d.points)}</td><td>${esc(d.by_name || '')}</td></tr>`).join('')}<tr><td colspan="2"><b>รวม</b></td><td colspan="2"><b>${esc(dedTot)}</b></td></tr></tbody></table>` : '<p>ไม่มีการหักคะแนน</p>'}
       <h3>4. การประเมิน / นิเทศ</h3>${evs.length ? `<table class="rp-tbl" data-no-page><thead><tr><th>วันที่</th>${EVAL_ITEMS.map(([, t]) => `<th>${esc(t)}</th>`).join('')}<th>รวม (25)</th><th>โดย</th></tr></thead><tbody>${evs.map((e) => `<tr><td class="nowrap">${esc(dateTh(e.eval_date))}</td>${EVAL_ITEMS.map(([k]) => `<td>${esc((e.scores && e.scores[k]) ?? '—')}</td>`).join('')}<td>${esc(evalSum(e))}</td><td>${esc(e.by_name || '')}</td></tr>`).join('')}</tbody></table>` : '<p>ยังไม่มีการประเมิน</p>'}
@@ -670,9 +681,9 @@
     const x = list[0]; if (!x) return { 'สรุป': [['ไม่มีข้อมูล']] };
     const att = (scoreOfId(x.id) || {}).att || {};
     return {
-      'สรุป': [head, line(x), [], ['มา', 'มาสาย', 'ขาด', 'ลา', 'รอเช็ค'], [att.present ?? 0, att.late ?? 0, att.absent ?? 0, att.leave ?? 0, att.pending ?? 0]],
+      'สรุป': [head, line(x), [], ['มา', 'มาสาย', 'ขาด', 'ลา', 'รอเช็ค', 'ยังไม่บันทึก'], [att.present ?? 0, att.late ?? 0, att.absent ?? 0, att.leave ?? 0, att.pending ?? 0, unrecorded(x)]],
       'การลงเวลา': [['วันที่', 'ผลการเช็ค', 'มา', 'กลับ'], ...reportDays(x).map((r) => [r.k, dayStatusText(r), r.d ? timeTh(r.d.in_at) : '', r.d ? timeTh(r.d.out_at) : ''])],
-      'การหักคะแนน': [['วันที่', 'เหตุผล', 'คะแนนที่หัก', 'โดย'], ...dedsOf(x.id).filter((d) => !d.cancelled_at).map((d) => [String(d.at || '').slice(0, 10), d.reason || '', d.points, d.by_name || ''])],
+      'การหักคะแนน': [['วันที่', 'เหตุผล', 'คะแนนที่หัก', 'โดย'], ...dedsOf(x.id).filter((d) => !d.cancelled_at).map((d) => [d.at ? bkk(new Date(d.at)) : '', d.reason || '', d.points, d.by_name || ''])],
       'การประเมิน': [['วันที่', ...EVAL_ITEMS.map(([, t]) => t), 'รวม (25)', 'โดย'], ...evalsOf(x.id).filter((e) => !e.cancelled_at).map((e) => [e.eval_date, ...EVAL_ITEMS.map(([k]) => (e.scores && e.scores[k]) ?? ''), evalSum(e), e.by_name || ''])],
     };
   }
@@ -1105,5 +1116,5 @@
     'intern-void': (b) => voidDialog(b.dataset.id, b.dataset.kind),
   };
 
-  window.Intern = { page, ACTIONS, _test: { dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, _test: { dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();
