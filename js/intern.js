@@ -65,7 +65,7 @@
     const t = has ? Number(s.total) : 0, frac = Math.max(0, Math.min(1, t / 100));
     const lv = !has ? 'watch' : t >= 80 ? 'good' : t >= 60 ? 'watch' : 'risk';
     const part = (label, p, max) => `<div class="ic-part"><span>${esc(label)}</span><b>${p && p.score != null ? esc(num1(p.score)) + ' / ' + max : 'ยังไม่มี'}</b></div>`;
-    return `<div class="card ic-score"><div class="ic-score-top"><svg class="pv-ring lv-${lv}" viewBox="0 0 128 128" role="img" aria-label="คะแนนฝึกประสบการณ์ ${has ? esc(num1(t)) : 'ยังไม่มี'} จาก 100">
+    return `<div class="card ic-score" id="in-score"><div class="ic-score-top"><svg class="pv-ring lv-${lv}" viewBox="0 0 128 128" role="img" aria-label="คะแนนฝึกประสบการณ์ ${has ? esc(num1(t)) : 'ยังไม่มี'} จาก 100">
         <circle cx="64" cy="64" r="${r}" class="track"/><circle cx="64" cy="64" r="${r}" class="fill" stroke-dasharray="${(c * frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 64 64)"/>
         <text x="64" y="66" class="num">${has ? esc(num1(t)) : '—'}</text><text x="64" y="88" class="of">จาก 100</text></svg>
       <div class="ic-parts"><h3>คะแนนการฝึกประสบการณ์</h3>${part('การมาปฏิบัติงาน', s && s.att, 50)}${part('คะแนนพฤติกรรม', s && s.ded, 20)}${part('การประเมิน / นิเทศ', s && s.ev, 30)}</div></div></div>`;
