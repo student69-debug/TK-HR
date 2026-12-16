@@ -241,7 +241,9 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .hr-login .btn{height:46px}
 
 /* dialogs + confirm: glass, round */
-.scrim{background:rgba(60,0,0,.35)}
+/* the page behind a dialog is blurred so only the glass card stands out (user, 16 Dec 2026: "ปอปอัพการ์ดใส … ขอเบลอหน่อย จะได้โฟกัสแค่การ์ดปอปอัพ");
+   the scrim blurs: the card's own backdrop-filter cannot reach the page (the scrim is its backdrop root) */
+.scrim,.cf-scrim{background:rgba(60,0,0,.22);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
 .dialog{background:var(--glass-strong);border:1px solid var(--glass-rim);border-top:1px solid var(--glass-rim);border-radius:24px;box-shadow:var(--shadow-3)}
 .dialog-head{border-bottom:0}
 .dialog-head h2{color:var(--navy-900)}
@@ -265,7 +267,10 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .hr-post.urgent{background:rgba(255,235,235,.7);border-color:rgba(166,0,0,.25)}
 
 /* no blur where people ask for less transparency (and printouts stay plain) */
-@media (prefers-reduced-transparency:reduce){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.card,.sidebar,.topbar,.tabs,.tabbar{background:#fff}}
+/* Windows "Transparency effects" off (the default on some school PCs) = prefers-reduced-transparency: glass becomes solid, but the page behind
+   a dialog stays blurred (blur hides the page, it does not add see-through) and the dialog itself is solid white (16 Dec 2026) */
+@media (prefers-reduced-transparency:reduce){*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.card,.sidebar,.topbar,.tabs,.tabbar,.dialog,.cf-card,.cf-box{background:#fff}
+  .scrim,.cf-scrim{background:rgba(60,0,0,.28);-webkit-backdrop-filter:blur(14px)!important;backdrop-filter:blur(14px)!important}}
 @media print{body{background:#fff}.card{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}}
 /* phones + tablets: tables keep readable columns and scroll sideways inside their box (user's phone screenshot, 14 Dec 2026: names broke letter by letter).
    min-width on a table cell is ignored by browsers, so the table itself gets a width by its number of columns, and the first column (names) does not wrap. */
