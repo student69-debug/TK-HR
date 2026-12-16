@@ -338,7 +338,7 @@
     const label = kind === 'in' ? 'มา' : 'กลับ';
     UI.dialog({
       title: 'ยกเลิกการลงเวลา' + label + ' · ' + dateTh(d.day), submitLabel: 'ยกเลิกการลงเวลา' + label, submitClass: 'accent',
-      body: `<div class="notice warn">${icon('triangle-alert', 'i16')}<span>ยกเลิกเฉพาะการลงเวลา<b>${esc(label)}</b> ${esc(timeTh(d[kind + '_at']))} ของ <b>${esc(fullName(x))}</b> · รูป เวลา และตำแหน่งเก็บไว้ในประวัติ · ผลการเช็คของวันนี้จะถูกล้าง
+      body: `<div class="notice warn">${icon('circle-alert', 'i16')}<span>ยกเลิกเฉพาะการลงเวลา<b>${esc(label)}</b> ${esc(timeTh(d[kind + '_at']))} ของ <b>${esc(fullName(x))}</b> · รูป เวลา และตำแหน่งเก็บไว้ในประวัติ · ผลการเช็คของวันนี้จะถูกล้าง
           · ${d.day === bkk() ? `นักศึกษาลงเวลา${esc(label)}ใหม่ได้วันนี้` : 'วันที่ผ่านมาแล้ว นักศึกษาลงเวลาใหม่ไม่ได้ (บันทึก ขาด / ลา แทนได้)'}</span></div>
         <div class="field full"><label for="ic-void-note">เหตุผล</label><input class="input" id="ic-void-note" name="note" maxlength="300" placeholder="เช่น กดลงเวลากลับผิด"></div>`,
       onSubmit: async (v) => { await Store.internVoid(id, kind, v.note); App.render(); },
@@ -461,6 +461,101 @@
     if (ok) { toast(approve ? 'อนุมัติการลาแล้ว' : 'ยกเลิกคำขอลาแล้ว'); App.render(); }
   }
 
+  /* ---------------------------------------------------------------- deductions and evaluations (16 Dec 2026): the mentor / intern job records, the intern job cancels a deduction */
+  const EVAL_ITEMS = [['trait', 'ด้านคุณลักษณะความเป็นครู'], ['know', 'ด้านความรู้และวิชาการ'], ['teach', 'ด้านการจัดการเรียนรู้'], ['assess', 'ด้านการวัดและประเมินผล'], ['manage', 'ด้านการบริหารจัดการชั้นเรียน']];
+  const uid = () => (Store.profile && Store.profile.id) || null;
+  const isMentor = (x) => !!(Store.me && x && x.mentor_id === Store.me.id);
+  const canDeduct = (x) => !Store.isIntern() && !!(Store.job('intern') || isMentor(x)); // mentor of that intern or the intern job, any day
+  const canCancelDed = () => !Store.isIntern() && !!Store.job('intern');                 // the database: the intern job only
+  const canEditEval = (x, e) => !Store.isIntern() && !e.cancelled_at && !!(Store.job('intern') || (e.by_user && e.by_user === uid() && isMentor(x)));
+  const canCancelEval = (e) => !Store.isIntern() && !e.cancelled_at && !!(Store.job('intern') || (e.by_user && e.by_user === uid()));
+  const dedsOf = (id) => (Store.internDeds || []).filter((d) => d.intern_id === id);
+  const evalsOf = (id) => (Store.internEvals || []).filter((e) => e.intern_id === id);
+  const evalSum = (e) => EVAL_ITEMS.reduce((n, [k]) => n + (Number(e.scores && e.scores[k]) || 0), 0);
+  const cancelNote = (r) => `<div class="muted small">ยกเลิกโดย ${esc(r.cancelled_name || '')}${r.cancelled_at ? ' · ' + esc(fmtDate(r.cancelled_at, true)) : ''}</div>`;
+  function dedSection(x) {
+    const list = dedsOf(x.id), can = canDeduct(x), cancel = canCancelDed();
+    const total = list.filter((d) => !d.cancelled_at).reduce((n, d) => n + (Number(d.points) || 0), 0);
+    const rows = list.map((d) => `<div class="list-row ic-ded${d.cancelled_at ? ' is-cancelled' : ''}"><div class="grow"><div class="ic-lhead"><b class="ic-minus">−${esc(d.points)}</b> <span class="nowrap">${esc(fmtDate(d.at, true))}</span></div>
+        <p class="ic-lreason">${esc(d.reason || '')}</p><div class="muted small">โดย ${esc(d.by_name || '')}</div>${d.cancelled_at ? cancelNote(d) : ''}</div>
+        ${cancel && !d.cancelled_at ? `<div class="ic-lact"><button type="button" class="btn sm ghost" data-action="intern-ded-cancel" data-id="${esc(d.id)}">${icon('undo-2', 'i16')} ยกเลิก</button></div>` : ''}</div>`).join('');
+    return `<div class="card" id="in-ded"><div class="card-head"><h3>${icon('circle-minus', 'i16')} การหักคะแนน${total ? ` <span class="badge b-danger">−${esc(total)} / 20</span>` : ''}</h3>${can ? `<button type="button" class="btn sm accent" data-action="intern-ded-new" data-intern="${esc(x.id)}">${icon('plus', 'i16')} หักคะแนน</button>` : ''}</div>
+      ${rows || UI.empty('ยังไม่มีการหักคะแนน', 'circle-check')}</div>`;
+  }
+  function evalSection(x) {
+    const list = evalsOf(x.id), act = list.filter((e) => !e.cancelled_at).length, can = canDeduct(x), full = act >= 5;
+    const rows = list.map((e) => `<div class="list-row ic-eval${e.cancelled_at ? ' is-cancelled' : ''}"><div class="grow"><div class="ic-lhead"><b>${esc(dateTh(e.eval_date))}</b> <span class="badge b-info">${esc(evalSum(e))} / 25</span></div>
+        <div class="ic-evitems">${EVAL_ITEMS.map(([k, t]) => `<span>${esc(t)} <b>${esc((e.scores && e.scores[k]) ?? '—')}</b></span>`).join('')}</div>
+        ${e.note ? `<p class="ic-lreason">${esc(e.note)}</p>` : ''}
+        ${(e.photos || []).length ? `<div class="ic-lfiles">${e.photos.map((f, i) => `<button type="button" class="hr-thumb" data-action="intern-leave-file" data-path="${esc(f)}" aria-label="เปิดรูปแนบ ${i + 1}">${UI.picImg('hr-intern', f, 'alt="" loading="lazy"')}</button>`).join('')}</div>` : ''}
+        <div class="muted small">โดย ${esc(e.by_name || '')}</div>${e.cancelled_at ? cancelNote(e) : ''}</div>
+        ${canEditEval(x, e) || canCancelEval(e) ? `<div class="ic-lact">${canEditEval(x, e) ? `<button type="button" class="btn sm blue" data-action="intern-eval-edit" data-id="${esc(e.id)}">${icon('pencil', 'i16')} แก้ไข</button>` : ''}${canCancelEval(e) ? `<button type="button" class="btn sm ghost" data-action="intern-eval-cancel" data-id="${esc(e.id)}">${icon('undo-2', 'i16')} ยกเลิก</button>` : ''}</div>` : ''}</div>`).join('');
+    return `<div class="card" id="in-eval"><div class="card-head"><h3>${icon('clipboard-check', 'i16')} การประเมิน / นิเทศ <span class="badge ${act < 2 ? 'b-warning' : 'b-success'}">${esc(act)} / 5</span></h3>${can && !full ? `<button type="button" class="btn sm blue" data-action="intern-eval-new" data-intern="${esc(x.id)}">${icon('plus', 'i16')} บันทึกการประเมิน</button>` : ''}</div>
+      ${act < 2 ? `<div class="notice warn">${icon('triangle-alert', 'i16')}<span>ยังประเมินไม่ครบ 2 ครั้ง</span></div>` : ''}
+      ${can && full ? `<p class="muted small ic-pad">ประเมินครบ 5 ครั้งแล้ว · ยกเลิกครั้งที่ไม่ใช้ก่อนจึงบันทึกเพิ่มได้</p>` : ''}
+      ${rows || UI.empty('ยังไม่มีการประเมิน', 'clipboard-check')}</div>`;
+  }
+  const ptsField = () => `<div class="field full"><label>คะแนนที่หัก <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="คะแนนที่หัก">${[1, 2, 3, 4, 5].map((n) => `<label class="ic-mark absent"><input type="radio" name="points" value="${n}" required><span>${n}</span></label>`).join('')}</div></div>`;
+  function dedDialog(internId) {
+    const x = (Store.interns || []).find((y) => y.id === internId); if (!x || !canDeduct(x)) return;
+    UI.dialog({
+      title: 'หักคะแนน', submitLabel: 'บันทึกการหักคะแนน', submitClass: 'accent',
+      body: `<p class="muted small">${esc(fullName(x))} · หักได้ครั้งละ 1–5 คะแนน (คะแนนส่วนนี้เต็ม 20)</p><div class="form-grid">${ptsField()}
+        <div class="field full"><label for="dd-reason">เหตุผล <span class="req">*</span></label><textarea class="textarea" id="dd-reason" name="reason" required maxlength="300" rows="3"></textarea></div></div>`,
+      onSubmit: async (v) => {
+        const pts = Number(v.points), reason = String(v.reason || '').trim();
+        if (!(pts >= 1 && pts <= 5)) throw new Error('เลือกคะแนนที่หัก 1–5');
+        if (!reason) throw new Error('ใส่เหตุผล');
+        await Store.internDeduct(internId, pts, reason); App.render();
+      },
+    });
+  }
+  async function dedCancel(id) {
+    const d = (Store.internDeds || []).find((y) => y.id === id); if (!d || !canCancelDed()) return;
+    const ok = await UI.confirm(`ยกเลิกการหักคะแนน −${d.points} นี้? (รายการยังอยู่ในประวัติ ขีดฆ่าไว้)`, { title: 'ยกเลิกการหักคะแนน', ok: 'ยกเลิกการหัก', cancel: 'ไม่ยกเลิก', tone: 'warn',
+      run: async () => { try { await Store.internDeductCancel(id); } catch (e) { toast('ไม่สำเร็จ: ' + errText(e)); return false; } } });
+    if (ok) { toast('ยกเลิกการหักคะแนนแล้ว'); App.render(); }
+  }
+  function evalDialog(internId, editId) {
+    const x = (Store.interns || []).find((y) => y.id === internId); if (!x) return;
+    const e = editId ? (Store.internEvals || []).find((y) => y.id === editId) : null;
+    if (editId ? !(e && canEditEval(x, e)) : !canDeduct(x)) return;
+    const kept = e ? (e.photos || []).slice() : [];
+    const today = bkk();
+    const group = ([k, t]) => `<div class="field full"><label>${esc(t)} <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="${esc(t)}">${[1, 2, 3, 4, 5].map((n) => `<label class="ic-mark ok"><input type="radio" name="s_${k}" value="${n}" required${e && Number(e.scores && e.scores[k]) === n ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
+    const dlg = UI.dialog({
+      title: e ? 'แก้ไขการประเมิน' : 'บันทึกการประเมิน', submitLabel: e ? 'บันทึกการแก้ไข' : 'บันทึกการประเมิน', size: 'lg',
+      body: `<p class="muted small">${esc(fullName(x))} · ให้คะแนนแต่ละด้าน 1–5 (5 = ดีมาก)</p><div class="form-grid">
+        <div class="field"><label for="ev-date">วันที่ประเมิน <span class="req">*</span></label><input class="input" type="date" id="ev-date" name="eval_date" required${x.start_date ? ` min="${esc(x.start_date)}"` : ''} max="${esc(today)}" value="${esc(e ? e.eval_date : today)}"></div>
+        ${EVAL_ITEMS.map(group).join('')}
+        <div class="field full"><label for="ev-note">ข้อเสนอแนะ</label><textarea class="textarea" id="ev-note" name="note" maxlength="1000" rows="3">${esc(e ? e.note || '' : '')}</textarea></div>
+        <div class="field full"><label for="ev-files">รูปแนบ (ไม่เกิน 3 รูป)</label><div id="ev-kept" class="ic-lfiles"></div><input class="input lf-file" type="file" id="ev-files" name="files" accept="image/*" multiple></div></div>`,
+      onSubmit: async (v, form) => {
+        const files = Array.from(form.querySelector('#ev-files').files || []);
+        if (kept.length + files.length > 3) throw new Error('แนบรูปได้ไม่เกิน 3 รูป');
+        const scores = {};
+        for (const [k] of EVAL_ITEMS) { const n = Number(v['s_' + k]); if (!(n >= 1 && n <= 5)) throw new Error('ให้คะแนนให้ครบ 5 ด้าน'); scores[k] = n; }
+        if (!v.eval_date || v.eval_date > today || (x.start_date && v.eval_date < x.start_date)) throw new Error('วันที่ประเมินต้องอยู่ระหว่างวันเริ่มฝึกถึงวันนี้');
+        const p = { intern_id: internId, eval_date: v.eval_date, scores, note: String(v.note || '').trim(), photos: kept.slice() }; // the FULL list of photos to keep (edit)
+        if (e) p.id = e.id;
+        await Store.internEvalSave(p, files); App.render();
+      },
+    });
+    const box = dlg.form.querySelector('#ev-kept');
+    const draw = () => {
+      box.innerHTML = kept.map((f, i) => `<span class="ic-kept"><span class="hr-thumb" role="img" aria-label="รูปแนบ ${i + 1}">${UI.picImg('hr-intern', f, 'alt="" loading="lazy"')}</span><button type="button" class="ic-rm" data-rm="${i}" aria-label="เอารูปที่ ${i + 1} ออก">✕</button></span>`).join('');
+      UI.refreshIcons(); UI.hydratePhotos(box);
+    };
+    box.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-rm]'); if (b) { kept.splice(Number(b.dataset.rm), 1); draw(); } });
+    draw();
+  }
+  async function evalCancel(id) {
+    const e = (Store.internEvals || []).find((y) => y.id === id); if (!e || !canCancelEval(e)) return;
+    const ok = await UI.confirm('ยกเลิกการประเมินครั้งนี้? (รายการยังอยู่ในประวัติ ขีดฆ่าไว้ และไม่นับในคะแนน)', { title: 'ยกเลิกการประเมิน', ok: 'ยกเลิกการประเมิน', cancel: 'ไม่ยกเลิก', tone: 'warn',
+      run: async () => { try { await Store.internEvalCancel(id); } catch (er) { toast('ไม่สำเร็จ: ' + errText(er)); return false; } } });
+    if (ok) { toast('ยกเลิกการประเมินแล้ว'); App.render(); }
+  }
+
   /* ---------------------------------------------------------------- one student teacher (shared by self / mentor / officer) */
   function detailHtml(x, mode, q = {}) {
     const self = mode === 'self';
@@ -514,6 +609,8 @@
       : `<tr><td colspan="${canRev ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
     return `${head}${scoreOf(x)}${check}${ownCal(x, monthOf(q), base, canRev)}${cards}
       ${leaveSection(x, self)}
+      ${dedSection(x)}
+      ${evalSection(x)}
       <div class="card" id="in-logs"><div class="card-head"><h3>${icon('notebook-pen', 'i16')} บันทึกรายสัปดาห์</h3></div>${logRows || UI.empty('ยังไม่ถึงช่วงฝึก', 'notebook-pen')}</div>
       <div class="card" id="in-days"><div class="card-head"><h3>${icon('calendar-check', 'i16')} การลงเวลา</h3></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ผลการเช็ค</th>${canRev ? '<th><span class="sr-only">เช็ค</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
@@ -898,11 +995,16 @@
     'intern-leave-approve': (b) => leaveAct(b.dataset.id, 'approve'),
     'intern-leave-reject': (b) => leaveAct(b.dataset.id, 'reject'),
     'intern-leave-cancel': (b) => leaveAct(b.dataset.id, 'cancel'),
+    'intern-ded-new': (b) => dedDialog(b.dataset.intern),
+    'intern-ded-cancel': (b) => dedCancel(b.dataset.id),
+    'intern-eval-new': (b) => evalDialog(b.dataset.intern),
+    'intern-eval-edit': (b) => { const e = (Store.internEvals || []).find((y) => y.id === b.dataset.id); if (e) evalDialog(e.intern_id, e.id); },
+    'intern-eval-cancel': (b) => evalCancel(b.dataset.id),
     'intern-log': (b) => logDialog(b.dataset.week),
     'intern-review': (b) => reviewDialog(b.dataset.id),
     'intern-mark': (b) => markDialog(b.dataset.intern, b.dataset.day),
     'intern-void': (b) => voidDialog(b.dataset.id, b.dataset.kind),
   };
 
-  window.Intern = { page, ACTIONS, _test: { leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, _test: { dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

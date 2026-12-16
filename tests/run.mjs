@@ -126,7 +126,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
     for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
-    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t)), 'file inputs = the Excel import, the profile picture and the leave attachment only: check-in pictures come from the live camera');
+    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t) || /id="ev-files"/.test(t)), 'file inputs = the Excel import, the profile picture, the leave attachment and the evaluation photos only: check-in pictures come from the live camera');
     assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
   });
   test('intern import: pasted lines with -, | or tab, header line skipped', () => {
@@ -181,12 +181,12 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const x = { active: true, start_date: '2026-12-01', end_date: '2026-12-31' };
     assert.ok(I.expected(x, '2026-12-15') && !I.expected(x, '2026-12-13') && !I.expected({ ...x, active: false }, '2026-12-15') && !I.expected(x, '2026-11-30'));
   });
-  test('intern load: every read is sent once (hr_interns select, holidays rpc, scores rpc, leaves select)', async () => {
+  test('intern load: every read is sent once (hr_interns select, holidays rpc, scores rpc, leaves, deductions and evaluations selects)', async () => {
     const calls = {};
     const hit = (k) => { calls[k] = (calls[k] || 0) + 1; };
     // thenable builder like supabase-js: a request is sent on every .then
     const builder = (k, data) => { const b = { select: () => b, order: () => b, limit: () => b, then: (res, rej) => { hit(k); return Promise.resolve({ data, error: null }).then(res, rej); } }; return b; };
-    const sbx = { auth: { onAuthStateChange() {} }, from: (t) => builder(t, t === 'hr_interns' ? [{ id: 'i1', start_date: '2026-12-01', end_date: '2027-03-01' }] : t === 'hr_intern_leaves' ? [{ id: 'l1', intern_id: 'i1', status: 'pending' }] : []),
+    const sbx = { auth: { onAuthStateChange() {} }, from: (t) => builder(t, t === 'hr_interns' ? [{ id: 'i1', start_date: '2026-12-01', end_date: '2027-03-01' }] : t === 'hr_intern_leaves' ? [{ id: 'l1', intern_id: 'i1', status: 'pending' }] : t === 'hr_intern_deductions' ? [{ id: 'd1' }, { id: 'd2' }] : t === 'hr_intern_evals' ? [{ id: 'e1' }] : []),
       rpc: (n) => builder('rpc:' + n, n === 'hr_intern_scores' ? [{ intern_id: 'i1', score: { total: 50 } }] : n === 'hr_intern_holidays' ? [{ day: '2026-12-10', name: 'x' }] : null) };
     const sctx = { console, Intl, window: { supabase: { createClient: () => sbx } }, SA_CONFIG: { supabaseUrl: 'u', supabaseKey: 'k' }, location: { hash: '', search: '' },
       localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout, clearTimeout };
@@ -196,6 +196,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     await St.loadInterns(true);
     assert.equal(calls.hr_interns, 1); assert.equal(calls['rpc:hr_intern_holidays'], 1); assert.equal(calls['rpc:hr_intern_scores'], 1);
     assert.equal(calls.hr_intern_days, 1); assert.equal(calls.hr_intern_logs, 1); assert.equal(calls.hr_intern_leaves, 1); assert.equal(St.internLeaves.length, 1);
+    assert.equal(calls.hr_intern_deductions, 1); assert.equal(calls.hr_intern_evals, 1); assert.equal(St.internDeds.length, 2); assert.equal(St.internEvals.length, 1);
     // more than 3 files: refused before anything is uploaded
     St.intern = { id: 'i1' }; sctx.window.UI = { shrinkImage: async (f) => f };
     await assert.rejects(() => St.internLeaveSave({ kind: 'sick' }, [{}, {}, {}, {}]), /ไม่เกิน 3 ไฟล์/);
@@ -258,6 +259,64 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(store.includes("`${this.intern.id}/leave-${t0 + i}.${pdf ? 'pdf' : 'jpg'}`") && mig.includes('leave-[0-9]{10,14}'), 'upload path matches the storage rule');
     assert.ok(mig.includes('revoke all on function public.hr_intern_leave_save(jsonb) from public, anon') && mig.includes("'approve', 'reject', 'cancel'"));
     assert.ok(src.includes("q.leave !== '1'") && src.includes("href({ leave: 1 })"), 'pending-leave card filters the list');
+  });
+  test('intern deductions and evaluations (16 Dec 2026): dialogs, list, rights, full photo list on edit, page / store / database agree', async () => {
+    const St = ictx.Store, U = ictx.UI, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const x = { id: 'i1', first_name: 'ก', last_name: 'ข', active: true, mentor_id: 'm1', start_date: '2026-11-01', end_date: '2027-03-01' };
+    let cfg = null, clickCb = null; const saved = {}, form = { querySelector: () => ({ addEventListener: (ev, cb) => { if (ev === 'click') clickCb = cb; }, files: [], set innerHTML(v) { saved.kept = v; } }) };
+    U.dialog = (c) => { cfg = c; return { form }; }; U.empty = (t) => 'EMPTY ' + t; U.refreshIcons = () => {}; U.hydratePhotos = () => {};
+    St.interns = [x]; St.me = { id: 'm1' }; St.profile = { id: 'u1' }; St.job = () => false; St.isIntern = () => false;
+    St.internDeds = [{ id: 'd"1', intern_id: 'i1', points: 3, reason: 'สาย <b>มาก</b>', by_name: 'ครู<x>', at: '2026-12-10T03:00:00Z' },
+      { id: 'd2', intern_id: 'i1', points: 2, reason: 'ผิด', by_name: 'ก', at: '2026-12-09T03:00:00Z', cancelled_at: '2026-12-10T03:00:00Z', cancelled_name: 'ผู้ยกเลิก<i>' }];
+    St.internEvals = [{ id: 'e1', intern_id: 'i1', eval_date: '2026-12-05', scores: { trait: 4, know: 5, teach: 3, assess: 4, manage: 4 }, note: 'ดี <u>มาก</u>', photos: ['i1/eval-1765790000000.jpg', 'i1/eval-1765790000001.jpg'], by_user: 'u1', by_name: 'ครู<y>', at: '2026-12-06T03:00:00Z' },
+      { id: 'e2', intern_id: 'i1', eval_date: '2026-12-01', scores: { trait: 1, know: 1, teach: 1, assess: 1, manage: 1 }, photos: [], by_user: 'u2', by_name: 'ก', at: '2026-12-02T03:00:00Z', cancelled_at: '2026-12-03T03:00:00Z', cancelled_name: 'ข' }];
+    // lists: escaped, struck through, n / 5 + warning below 2 active, buttons per right
+    let d = I.dedSection(x), e = I.evalSection(x);
+    assert.ok(d.includes('id="in-ded"') && d.includes('สาย &#60;b&#62;มาก&#60;/b&#62;') && !d.includes('<b>มาก') && d.includes('ครู&#60;x&#62;') && d.includes('is-cancelled') && d.includes('ผู้ยกเลิก&#60;i&#62;') && d.includes('−3 / 20'), 'deductions escaped, cancelled shown');
+    assert.ok(e.includes('id="in-eval"') && e.includes('>1 / 5<') && e.includes('ยังประเมินไม่ครบ 2 ครั้ง') && e.includes('20 / 25') && e.includes('ดี &#60;u&#62;มาก') && e.includes('ครู&#60;y&#62;') && e.includes('is-cancelled') && e.includes('data-pic="hr-intern:i1/eval-1765790000001.jpg"'), 'evaluations');
+    assert.ok(d.includes('intern-ded-new') && !d.includes('intern-ded-cancel'), 'mentor deducts, cannot cancel a deduction');
+    assert.ok(e.includes('intern-eval-new') && e.includes('intern-eval-edit') && e.includes('data-action="intern-eval-cancel" data-id="e1"') && !e.includes('data-action="intern-eval-edit" data-id="e2"') && !e.includes('data-action="intern-eval-cancel" data-id="e2"'), 'recorder edits / cancels own, not the cancelled one');
+    St.profile = { id: 'u9' }; e = I.evalSection(x); assert.ok(!e.includes('intern-eval-edit') && !e.includes('intern-eval-cancel') && e.includes('intern-eval-new'), 'another mentor-of-intern: no edit / cancel of someone else\'s evaluation');
+    St.profile = { id: 'u1' }; St.me = { id: 'other' }; e = I.evalSection(x); d = I.dedSection(x);
+    assert.ok(!e.includes('intern-eval-new') && !e.includes('intern-eval-edit') && e.includes('data-action="intern-eval-cancel" data-id="e1"') && !d.includes('intern-ded-new'), 'no longer the mentor: cannot add or edit (database), recorder may still cancel');
+    St.job = (k) => k === 'intern'; e = I.evalSection(x); d = I.dedSection(x);
+    assert.ok(e.includes('intern-eval-edit" data-id="e1"') && e.includes('intern-eval-cancel" data-id="e1"') && d.includes('data-action="intern-ded-cancel" data-id="d&#34;1"') && !d.includes('data-id="d2"><'), 'job: edit / cancel everything active, cancel a deduction');
+    assert.ok(!d.includes('intern-ded-cancel" data-id="d2"'), 'a cancelled deduction has no cancel button');
+    St.job = () => false; St.isIntern = () => true; St.me = null;
+    d = I.dedSection(x); e = I.evalSection(x); assert.ok(!/intern-(ded|eval)-(new|edit|cancel)/.test(d + e) && d.includes('สาย') && e.includes('20 / 25'), 'student teacher: read only');
+    St.isIntern = () => false; St.me = { id: 'm1' };
+    // five active: no new button
+    const five = Array.from({ length: 5 }, (_, i) => ({ id: 'v' + i, intern_id: 'i1', eval_date: '2026-12-05', scores: { trait: 5, know: 5, teach: 5, assess: 5, manage: 5 }, photos: [], by_user: 'u1', by_name: 'ก', at: '2026-12-06T03:00:00Z' }));
+    St.internEvals = five; e = I.evalSection(x); assert.ok(!e.includes('intern-eval-new') && e.includes('5 / 5') && !e.includes('ยังประเมินไม่ครบ'), 'six refused: button gone at 5');
+    St.internEvals = [];
+    // deduction dialog: points 1-5 radios (required), reason required, max 300
+    ictx.window.Intern.ACTIONS['intern-ded-new']({ dataset: { intern: 'i1' } });
+    const b = cfg.body;
+    assert.equal((b.match(/name="points" value="[1-5]" required/g) || []).length, 5, 'points 1-5 required'); assert.ok(b.includes('name="reason" required maxlength="300"'));
+    const calls = []; St.internDeduct = async (...a) => { calls.push(a); }; ictx.window.App = ictx.App = { render() {} };
+    await assert.rejects(() => cfg.onSubmit({ points: '', reason: 'x' }), /1–5/); await assert.rejects(() => cfg.onSubmit({ points: '6', reason: 'x' }), /1–5/); await assert.rejects(() => cfg.onSubmit({ points: '2', reason: '  ' }), /เหตุผล/);
+    await cfg.onSubmit({ points: '4', reason: ' สาย ' }); assert.deepEqual(calls[0], ['i1', 4, 'สาย']);
+    // evaluation dialog: 5 groups of radios 1-5 required, date bounds, photos
+    ictx.window.Intern.ACTIONS['intern-eval-new']({ dataset: { intern: 'i1' } });
+    const eb = cfg.body;
+    for (const [k, t] of I.EVAL_ITEMS) { assert.equal((eb.match(new RegExp('name="s_' + k + '" value="[1-5]" required', 'g')) || []).length, 5, k); assert.ok(eb.includes(t)); }
+    assert.ok(eb.includes('min="2026-11-01" max="' + today + '"') && eb.includes('maxlength="1000"') && eb.includes('type="file"') && eb.includes('accept="image/*"') && eb.includes('multiple'));
+    const all = { s_trait: '5', s_know: '4', s_teach: '3', s_assess: '2', s_manage: '1', eval_date: today, note: ' ดี ' }, sent = []; St.internEvalSave = async (p, f) => { sent.push([p, f]); };
+    await assert.rejects(() => cfg.onSubmit({ ...all, s_manage: '' }, form), /ครบ 5 ด้าน/); await assert.rejects(() => cfg.onSubmit({ ...all, eval_date: '2026-10-01' }, form), /วันที่ประเมิน/); await assert.rejects(() => cfg.onSubmit({ ...all, eval_date: '2999-01-01' }, form), /วันที่ประเมิน/);
+    await cfg.onSubmit(all, form); assert.deepEqual(JSON.parse(JSON.stringify(sent[0][0])), { intern_id: 'i1', eval_date: today, scores: { trait: 5, know: 4, teach: 3, assess: 2, manage: 1 }, note: 'ดี', photos: [] });
+    // edit: prefilled, full photo list sent, a removed photo is left out
+    St.internEvals = [{ id: 'e1', intern_id: 'i1', eval_date: '2026-12-05', scores: { trait: 4, know: 5, teach: 3, assess: 4, manage: 4 }, note: 'ดี', photos: ['i1/eval-1765790000000.jpg', 'i1/eval-1765790000001.jpg'], by_user: 'u1', by_name: 'ก', at: '2026-12-06T03:00:00Z' }];
+    ictx.window.Intern.ACTIONS['intern-eval-edit']({ dataset: { id: 'e1' } });
+    assert.ok(cfg.body.includes('name="s_know" value="5" required checked') && cfg.body.includes('value="2026-12-05"') && saved.kept.includes('i1/eval-1765790000001.jpg') && saved.kept.includes('data-rm="1"'));
+    await cfg.onSubmit({ ...all, eval_date: '2026-12-05' }, form); assert.equal(sent[1][0].id, 'e1'); assert.deepEqual(Array.from(sent[1][0].photos), ['i1/eval-1765790000000.jpg', 'i1/eval-1765790000001.jpg'], 'the full list');
+    clickCb({ target: { closest: () => ({ dataset: { rm: '0' } }) } }); await cfg.onSubmit({ ...all, eval_date: '2026-12-05' }, form); assert.deepEqual(Array.from(sent[2][0].photos), ['i1/eval-1765790000001.jpg'], 'removed one left out');
+    St.profile = { id: 'u9' }; cfg = null; ictx.window.Intern.ACTIONS['intern-eval-edit']({ dataset: { id: 'e1' } }); assert.equal(cfg, null, 'not the recorder: no dialog');
+    St.internEvals = []; St.internDeds = [];
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261216210000_hr_intern_score.sql', import.meta.url), 'utf8');
+    assert.ok(store.includes("sb.rpc('hr_intern_deduct', { p_intern: intern, p_points: points, p_reason: reason })") && store.includes("sb.rpc('hr_intern_deduct_cancel', { p_id: id })") && store.includes("sb.rpc('hr_intern_eval_save', { p: { ...p, photos: kept.concat(paths) } })") && store.includes("sb.rpc('hr_intern_eval_cancel', { p_id: id })"));
+    assert.ok(store.includes("`${p.intern_id}/eval-${t0 + i}.jpg`") && mig.includes("'/eval-[0-9]{10,14}\\.jpg$'") && mig.includes('revoke all on function public.hr_intern_eval_save(jsonb) from public, anon') && mig.includes('revoke all on function public.hr_intern_deduct(uuid, int, text) from public, anon'), 'path + rpc names match the database');
+    assert.ok(src.includes('${evalSection(x)}') && src.includes('${dedSection(x)}'));
   });
   test('intern day status (16 Dec 2026): มา / มาสาย / ขาด / ลา, rules match the database, cancel one side', () => {
     assert.deepEqual(Object.keys(I.STATUS), ['present', 'late', 'absent', 'leave']);
