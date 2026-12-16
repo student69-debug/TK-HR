@@ -169,12 +169,13 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(mig.includes("e ->> 'mentor'"));
   });
   test('intern calendar (16 Dec 2026): month grid, weekends, only marked days are buttons, bad month = this month', () => {
-    const h = I.calHtml('2026-12', '#/intern?', (k) => (k === '2026-12-15' ? { cls: 'ok', inner: '<i></i>', label: 'ม"า', attrs: 'data-action="intern-day-view" data-id="d1"' } : {}), 'L');
-    assert.equal((h.match(/ic-cal-cell/g) || []).length, 31);
-    assert.equal((h.match(/dv-cell blank/g) || []).length, 2); // 1 Dec 2026 = Tuesday
-    assert.equal((h.match(/<button type="button" class="dv-cell/g) || []).length, 1);
-    assert.ok(h.includes('ok" data-action="intern-day-view"') && h.includes('aria-label="') && !h.includes('ม"า'), 'label escaped');
-    assert.ok(/ic-cal-cell we/.test(h) && h.includes('m=2026-11') && h.includes('m=2027-01'));
+    const h = I.calHtml('2026-12', '#/intern?', (k) => (k === '2026-12-15' ? { cls: 'ok', sub: '3 <คน>', label: 'ม"า', attrs: 'data-action="intern-day-view" data-id="d1"' } : {}), 'L', 'ปฏิทิน<x>');
+    assert.equal((h.match(/class="ic-day[ "]/g) || []).length, 33); // 31 days + 2 blanks
+    assert.equal((h.match(/ic-day blank/g) || []).length, 2); // 1 Dec 2026 = Tuesday
+    assert.equal((h.match(/<button type="button" class="ic-day/g) || []).length, 1);
+    assert.ok(h.includes('ic-day has ok') && h.includes('aria-label="') && !h.includes('ม"า') && !h.includes('<คน>') && !h.includes('<x>'), 'label, count and title escaped');
+    assert.ok(/ic-day( has \w+)? we/.test(h) && h.includes('m=2026-11') && h.includes('m=2027-01'));
+    assert.equal((h.match(/ic-wd we/g) || []).length, 2, 'Sunday and Saturday names marked');
     assert.equal(I.monthOf({ m: '2026-13' }).length, 7); assert.equal(I.monthOf({ m: '2026-02' }), '2026-02');
     assert.equal(I.shiftM('2026-01', -1), '2025-12');
     const x = { active: true, start_date: '2026-12-01', end_date: '2026-12-31' };

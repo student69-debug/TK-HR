@@ -200,51 +200,53 @@
   const shiftM = (m, n) => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
   const thMonth = (m) => new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(m + '-01T00:00:00Z'));
   const weekend = (k) => [0, 6].includes(new Date(k + 'T00:00:00Z').getUTCDay());
-  // cell(k) → { cls, inner, label, attrs } · attrs set = the day is a button
-  function calHtml(m, base, cell, legend) {
+  // calendar in the style the user sent (16 Dec 2026): title left, month + arrows right, weekend names red,
+  // a day with something to show = a coloured box with the number and "n คน"; other days = the plain number
+  // cell(k) → { cls: 'ok'|'wait'|'none', sub, sub2, label, attrs } · attrs set = the day is a button
+  function calHtml(m, base, cell, legend, title) {
     const today = bkk();
     const first = new Date(m + '-01T00:00:00Z');
     const n = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-    const cells = '<span class="dv-cell blank" aria-hidden="true"></span>'.repeat(first.getUTCDay()) + Array.from({ length: n }, (_, i) => {
+    const cells = '<span class="ic-day blank" aria-hidden="true"></span>'.repeat(first.getUTCDay()) + Array.from({ length: n }, (_, i) => {
       const k = m + '-' + String(i + 1).padStart(2, '0'), c = cell(k) || {};
-      const cls = `dv-cell ic-cal-cell${k === today ? ' today' : ''}${weekend(k) ? ' we' : ''}${c.cls ? ' ' + c.cls : ''}`;
-      const inner = `<span>${i + 1}</span>${c.inner || ''}`;
+      const cls = `ic-day${c.cls ? ' has ' + c.cls : ''}${k === today ? ' today' : ''}${weekend(k) ? ' we' : ''}`;
+      const inner = `<b>${i + 1}</b>${c.sub ? `<small>${esc(c.sub)}</small>` : ''}${c.sub2 ? `<small class="ic-sub2">${esc(c.sub2)}</small>` : ''}`;
       return c.attrs ? `<button type="button" class="${cls}" ${c.attrs} aria-label="${esc(dateTh(k) + (c.label ? ' · ' + c.label : ''))}">${inner}</button>`
         : `<span class="${cls}"${c.label ? ` title="${esc(c.label)}"` : ''}>${inner}</span>`;
     }).join('');
-    return `<div class="dv-cal-head"><a class="icon-btn" href="${esc(base + 'm=' + shiftM(m, -1))}" aria-label="เดือนก่อน">${icon('chevron-left')}</a>
-        <h3>${esc(thMonth(m))}</h3><a class="icon-btn" href="${esc(base + 'm=' + shiftM(m, 1))}" aria-label="เดือนถัดไป">${icon('chevron-right')}</a></div>
-      <div class="dv-grid">${WD.map((w) => `<span class="dv-wd">${w}</span>`).join('')}${cells}</div>
-      ${legend ? `<div class="ic-legend">${legend}</div>` : ''}
-      ${m !== today.slice(0, 7) ? `<a class="btn sm ghost dv-today" href="${esc(base + 'm=' + today.slice(0, 7))}">${icon('calendar-check', 'i16')} เดือนปัจจุบัน</a>` : ''}`;
+    return `<div class="ic-head"><h3>${esc(title || '')}</h3><div class="ic-nav"><a class="icon-btn" href="${esc(base + 'm=' + shiftM(m, -1))}" aria-label="เดือนก่อน">${icon('chevron-left')}</a>
+        <b>${esc(thMonth(m))}</b><a class="icon-btn" href="${esc(base + 'm=' + shiftM(m, 1))}" aria-label="เดือนถัดไป">${icon('chevron-right')}</a></div></div>
+      <div class="ic-grid">${WD.map((w, i) => `<span class="ic-wd${i === 0 || i === 6 ? ' we' : ''}">${w}</span>`).join('')}${cells}</div>
+      <div class="ic-foot">${legend ? `<div class="ic-legend">${legend}</div>` : ''}
+      ${m !== today.slice(0, 7) ? `<a class="btn sm ghost" href="${esc(base + 'm=' + today.slice(0, 7))}">${icon('calendar-check', 'i16')} เดือนปัจจุบัน</a>` : ''}</div>`;
   }
   const dot = (k) => `<i class="ic-dot ${k}"></i>`;
   // one student teacher's own days (self page and the staff detail page)
   function ownCal(x, m, base) {
     const byDay = new Map(days(x.id).map((d) => [d.day, d]));
-    return `<div class="card dv-cal ic-cal" id="in-cal"><div class="card-head"><h3>${icon('calendar-days', 'i16')} ปฏิทินการลงเวลา</h3></div>
+    return `<div class="card ic-cal" id="in-cal">
       ${calHtml(m, base + 'go=in-cal&', (k) => {
         const d = byDay.get(k);
         if (!d) return {};
         const ok = !!d.ok_at;
-        return { cls: ok ? 'ok' : 'wait', label: ok ? 'มาแล้ว · ครูพี่เลี้ยงเช็คแล้ว' : 'มาแล้ว · รอครูพี่เลี้ยงเช็ค', inner: dot(ok ? 'ok' : 'wait'), attrs: `data-action="intern-day-view" data-id="${esc(d.id)}"` };
-      }, `<span>${dot('ok')}ครูพี่เลี้ยงเช็คแล้ว</span><span>${dot('wait')}รอครูพี่เลี้ยงเช็ค</span><span>${dot('none')}ยังไม่ลงเวลา</span>`)}
-      <p class="muted small">กดวันที่มีสีเพื่อดูเวลา รูป และตำแหน่งที่ลงไว้</p></div>`;
+        return { cls: ok ? 'ok' : 'wait', sub: ok ? 'เช็คแล้ว' : 'รอเช็ค', label: ok ? 'มาแล้ว · ครูพี่เลี้ยงเช็คแล้ว' : 'มาแล้ว · รอครูพี่เลี้ยงเช็ค', attrs: `data-action="intern-day-view" data-id="${esc(d.id)}"` };
+      }, `<span>${dot('ok')}มาแล้ว · ครูพี่เลี้ยงเช็คแล้ว</span><span>${dot('wait')}มาแล้ว · รอครูพี่เลี้ยงเช็ค</span><span>${dot('blank')}ยังไม่ลงเวลา</span>`, 'ปฏิทินการลงเวลา')}</div>`;
   }
   // who is expected on a day: active, inside their training period, a weekday up to today
   const expected = (x, k) => x.active && inPeriod(x, k) && !weekend(k) && k <= bkk();
+  // staff view: green = everyone who came that day is checked by the mentor / admin · yellow = someone still waiting
+  // · grey = students were due but nobody checked in
   function staffCal(list, m) {
     const ids = new Set(list.map((x) => x.id)), byDay = new Map();
     (Store.internDays || []).forEach((d) => { if (!ids.has(d.intern_id) || d.day.slice(0, 7) !== m) return; const a = byDay.get(d.day) || { ok: 0, wait: 0, ids: new Set() }; a[d.ok_at ? 'ok' : 'wait']++; a.ids.add(d.intern_id); byDay.set(d.day, a); });
-    return `<div class="card dv-cal ic-cal" id="in-cal"><div class="card-head"><h3>${icon('calendar-days', 'i16')} ปฏิทินการมาฝึก</h3></div>
+    return `<div class="card ic-cal" id="in-cal">
       ${calHtml(m, '#/intern?', (k) => {
         const a = byDay.get(k) || { ok: 0, wait: 0, ids: new Set() };
-        const none = list.filter((x) => expected(x, k) && !a.ids.has(x.id)).length;
-        if (!a.ok && !a.wait && !none) return {};
-        const inner = `<span class="ic-ns">${a.ok ? `<i class="ic-n ok">${a.ok}</i>` : ''}${a.wait ? `<i class="ic-n wait">${a.wait}</i>` : ''}${!a.ok && !a.wait && none ? `<i class="ic-n none">${none}</i>` : ''}</span>`;
-        return { cls: a.wait ? 'wait' : a.ok ? 'ok' : '', inner, label: `มา ${a.ok + a.wait} คน (พี่เลี้ยงเช็คแล้ว ${a.ok} · รอเช็ค ${a.wait}) · ยังไม่ลงเวลา ${none} คน`, attrs: `data-action="intern-cal-day" data-day="${esc(k)}"` };
-      }, `<span>${dot('ok')}มาแล้ว · พี่เลี้ยงเช็คแล้ว</span><span>${dot('wait')}มาแล้ว · รอพี่เลี้ยงเช็ค</span><span>${dot('none')}ยังไม่ลงเวลา</span>`)}
-      <p class="muted small">ตัวเลขในช่อง = จำนวนนักศึกษา · กดวันที่เพื่อดูว่าใครมาบ้าง</p></div>`;
+        const came = a.ok + a.wait, none = list.filter((x) => expected(x, k) && !a.ids.has(x.id)).length;
+        if (!came && !none) return {};
+        return { cls: a.wait ? 'wait' : came ? 'ok' : 'none', sub: came + ' คน', sub2: a.wait ? 'รอเช็ค ' + a.wait : '',
+          label: `มา ${came} คน (เช็คแล้ว ${a.ok} · รอเช็ค ${a.wait}) · ยังไม่ลงเวลา ${none} คน`, attrs: `data-action="intern-cal-day" data-day="${esc(k)}"` };
+      }, `<span>${dot('ok')}เช็คครบทุกคนแล้ว</span><span>${dot('wait')}ครูพี่เลี้ยง / แอดมินยังเช็คไม่ครบ</span><span>${dot('none')}ยังไม่มีใครลงเวลา</span>`, 'ปฏิทินการฝึกประสบการณ์')}</div>`;
   }
   // one day, every student teacher the reader may see
   function calDayDialog(k) {
