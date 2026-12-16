@@ -326,7 +326,9 @@
         check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: 'image/jpeg' }));
         q.image = path;
       }
-      const id = check(await sb.rpc('hr_intern_news_save', { p: q }));
+      let id;
+      try { id = check(await sb.rpc('hr_intern_news_save', { p: q })); }
+      catch (e) { if (file && q.image) { try { await sb.storage.from('hr-intern').remove([q.image]); } catch (_) { /* best effort */ } } throw e; } // drop the picture this call uploaded
       await this.loadInterns(true);
       return id;
     },

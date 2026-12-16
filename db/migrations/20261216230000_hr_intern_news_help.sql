@@ -191,6 +191,7 @@ end $$;
 revoke all on function public.hr_intern_help_reply(uuid, text, boolean) from public, anon;
 grant execute on function public.hr_intern_help_reply(uuid, text, boolean) to authenticated;
 
+-- Not idempotent: must run after 20261216200000_hr_intern_leave.sql (re-running that older file would restore the old url).
 -- ---------------------------------------------------------------- leave decision push opens the student's ปฏิทิน view (the leave card moved there with the app redesign)
 do $$
 declare v_src text := pg_get_functiondef('public.hr_intern_leave_act(uuid,text,text)'::regprocedure); v_new text;

@@ -93,7 +93,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     for (const t of ['logs(', 'waiting(', 'intern-log', 'intern-review', 'internLogs', 'บันทึกรายสัปดาห์', 'บันทึกที่ส่ง', 'รอตรวจ', 'weekLabel', 'logDialog', 'reviewDialog', "'intern-checkin'"]) assert.ok(!src.includes(t), 'intern.js still has ' + t);
     for (const t of ['hr_intern_logs', 'internLogs', 'internLogSave', 'internReview', 'hr_intern_log_save', 'hr_intern_review']) assert.ok(!store.includes(t), 'store.js still has ' + t);
     assert.equal(I.weeks, undefined); assert.equal(I.monday, undefined);
-    assert.ok(src.includes("stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', '#/intern?tab=help', tab === 'help')"), 'staff card for help messages');
+    assert.ok(src.includes("stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'รอคำตอบ', '#/intern?tab=help', tab === 'help')"), 'staff card for help messages');
     assert.ok(!src.includes('<th>บันทึก</th>') && !/q\.wait|wait: 1|name="wait"/.test(src), 'no log column / wait filter');
   });
   test('intern self views (16 Dec 2026): one screen per tab, score dialog, no weekly logs', () => {
@@ -525,6 +525,12 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     }
     assert.ok(store.includes("`news/${Date.now()}.jpg`") && mig.includes("'^news/[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload(path, blob, { contentType: 'image/jpeg' })"));
+    // review fixes (17 Dec 2026): failed save drops its own upload; waiting count; closed message; chosen tab in view; patch order note
+    assert.ok(store.includes("await sb.storage.from('hr-intern').remove([q.image])"), 'a failed save removes the picture it uploaded');
+    assert.ok(src.includes("h.status === 'new' && !h.reply_at") && src.includes("'amber', 'รอคำตอบ'"), 'staff count = messages still waiting for an answer');
+    assert.ok(src.includes("done = closed || v.done === 'on'") && src.includes('if (!reply && closed) return;') && !src.includes(' checked disabled'), 'closed message: no disabled tick, empty reply sends nothing');
+    assert.ok(src.includes("document.querySelector('.tabs .on')") && src.includes("inline: 'nearest'"), 'chosen staff tab scrolled into view');
+    assert.ok(/Not idempotent: must run after 20261216200000_hr_intern_leave\.sql/.test(mig), 'leave_act patch documents its order');
     assert.ok(mig.includes('between 1 and 120') && mig.includes('<= 3000') && mig.includes('> 1000') && mig.includes('>= 5'));
     assert.ok(src.includes('maxlength="120"') && src.includes('maxlength="3000"') && (src.match(/maxlength="1000"/g) || []).length >= 2, 'form limits mirror the database');
     assert.ok(mig.includes("'''#/intern?v=cal&go=in-leave'', ''hr-intern-leave'''") && mig.includes("'leave push url patch did not apply'"), 'leave push opens the ปฏิทิน view');

@@ -822,15 +822,17 @@
   function replyDialog(id) {
     const h = (Store.internHelp || []).find((y) => y.id === id); if (!h) return;
     const x = (Store.interns || []).find((y) => y.id === h.intern_id);
+    const closed = h.status === 'done';
     if (!canReply(x)) { toast('ตอบได้เฉพาะครูพี่เลี้ยงของนักศึกษาคนนี้ หรือผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ'); return; }
     UI.dialog({
       title: 'ตอบข้อความนักศึกษา', submitLabel: 'บันทึกคำตอบ',
       body: `<div class="ih-qbox"><div class="ih-msg-top">${kindBadge(h.kind)}${stBadgeH(h)}<span class="muted small">${esc(x ? fullName(x) : 'นักศึกษา')} · ${esc(fmtDate(h.at, true))}</span></div><p>${lines(h.message)}</p></div>
         ${h.reply ? `<div class="ih-reply">${icon('message-square-reply', 'i16')}<div><b>คำตอบเดิมจาก ${esc(h.reply_by_name || 'ครู')} · ${esc(fmtDate(h.reply_at, true))}</b><p>${lines(h.reply)}</p></div></div>` : ''}
         <div class="field full"><label for="ih-rep">${h.reply ? 'คำตอบใหม่ (แทนคำตอบเดิม)' : 'คำตอบ'}</label><textarea class="textarea" id="ih-rep" name="reply" rows="4" maxlength="1000" placeholder="พิมพ์คำตอบ (ไม่เกิน 1000 ตัวอักษร)"></textarea></div>
-        <label class="check full"><input type="checkbox" name="done"${h.status === 'done' ? ' checked disabled' : ''}> ปิดเรื่อง (ดำเนินการเสร็จแล้ว)</label>`,
+        ${closed ? `<p class="muted small full">${icon('check-circle-2', 'i16')} ปิดเรื่องแล้ว · พิมพ์คำตอบใหม่ได้ถ้าต้องการแก้คำตอบ</p>` : '<label class="check full"><input type="checkbox" name="done"> ปิดเรื่อง (ดำเนินการเสร็จแล้ว)</label>'}`,
       onSubmit: async (v) => {
-        const reply = String(v.reply || '').trim(), done = v.done === 'on';
+        const reply = String(v.reply || '').trim(), done = closed || v.done === 'on';
+        if (!reply && closed) return; // a closed message with no new answer: nothing to send
         if (!reply && !done) throw new Error('พิมพ์คำตอบ หรือติ๊ก "ปิดเรื่อง"');
         await Store.internHelpReply(h.id, reply, done);
         App.render();
@@ -1038,13 +1040,13 @@
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
     const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
-    const helpNew = (Store.internHelp || []).filter((h) => h.status === 'new').length;
+    const helpNew = (Store.internHelp || []).filter((h) => h.status === 'new' && !h.reply_at).length; // still waiting for an answer
     const pendLeave = all.reduce((n, x) => n + (canDecideLeave(x) ? leavesOf(x.id).filter((l) => l.status === 'pending').length : 0), 0);
     const cards = `<div class="grid g6">
       ${stat('users', reads ? 'นักศึกษาฝึกประสบการณ์' : 'นักศึกษาในความดูแล', active.length, 'คน', '', 'ที่ยังฝึกอยู่', '#/intern?tab=list', tab === 'list' && !q.acc && !q.today && !q.pend && q.active !== 'no')}
       ${stat('calendar-check', 'มาฝึกวันนี้', active.filter((x) => days(x.id).some((d) => d.day === today && d.in_at)).length, 'คน', 'green', dateTh(today), href({ today: 1 }), q.today === '1')}
       ${stat('camera', 'รอเช็คการลงเวลา', pend, 'วัน', 'amber', 'ดูรูปและตำแหน่งแล้วเลือกผลการเช็ค', href({ pend: 1 }), q.pend === '1')}
-      ${stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', '#/intern?tab=help', tab === 'help')}
+      ${stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'รอคำตอบ', '#/intern?tab=help', tab === 'help')}
       ${stat('calendar-x', 'ใบลารออนุมัติ', pendLeave, 'ใบ', 'amber', 'นักศึกษาขอลา', href({ leave: 1 }), q.leave === '1')}
       ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}</div>`;
     const actions = off ? `<button class="btn primary" data-action="intern-new">${icon('user-plus', 'i16')} เพิ่มนักศึกษา</button>
@@ -1078,7 +1080,8 @@
           : `<tr><td colspan="7">${UI.empty(all.length ? 'ไม่พบตามเงื่อนไข' : off ? 'ยังไม่มีนักศึกษา · กด "เพิ่มนักศึกษา"' : 'ยังไม่มีนักศึกษาในความดูแลของคุณ', 'school')}</td></tr>`}
         </tbody></table></div></div>`) + `
         ${off && tab === 'list' ? '<p class="muted small">นักศึกษาที่ลบแล้วอยู่ในแท็บ "ที่ลบไว้ (30 วัน)" ของทะเบียนบุคลากร · ประวัติการแก้ไขอยู่ในแท็บ "ประวัติการเปลี่ยนแปลง"</p>' : ''}`,
-      after: () => { if (tab === 'list' || tab === 'report' || tab === 'help') App.bindFilter('#/intern'); if (tab === 'news') extErr(document.getElementById('content')); },
+      after: () => { const on = document.querySelector('.tabs .on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'nearest', block: 'nearest' }); // phones: the chosen tab stays visible
+        if (tab === 'list' || tab === 'report' || tab === 'help') App.bindFilter('#/intern'); if (tab === 'news') extErr(document.getElementById('content')); },
     };
   }
 
