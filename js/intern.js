@@ -54,6 +54,23 @@
   const flagBadge = (f, dist) => (f ? `<span class="badge ${(FLAG[f] || FLAG.nogeo)[0]}">${esc((FLAG[f] || FLAG.nogeo)[1])}${dist != null && f !== 'nogeo' ? ' · ' + esc(Number(dist).toLocaleString('th-TH')) + ' ม.' : ''}</span>` : '');
   const mapUrl = (lat, lng) => (lat != null && lng != null && isFinite(lat) && isFinite(lng) ? `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}` : '');
   const canReview = (x) => !Store.isIntern() && (Store.job('intern') || x.mentor_id === (Store.me && Store.me.id));
+  // who may decide (mark / unmark / void) a given day: nobody on a future day; the intern job any day up to today; a mentor only today (the database refuses the rest)
+  const NOTE_TODAY = 'ครูพี่เลี้ยงเช็คได้เฉพาะวันนี้';
+  const canDecide = (x, day) => !Store.isIntern() && day <= bkk() && (Store.job('intern') ? true : !!(Store.me && x.mentor_id === Store.me.id) && day === bkk());
+  const isHoliday = (k) => { const h = (Store.internHolidays || []).find((y) => y.day === k); return h ? (h.name || 'วันหยุด') : null; };
+  const num1 = (v) => String(Math.round(Number(v) * 10) / 10);
+  // score ring (Student Life's .pv-ring) with the total out of 100 and the three parts; a part with nothing yet shows ยังไม่มี
+  function scoreRing(s) {
+    const r = 52, c = 2 * Math.PI * r, has = s && s.total != null;
+    const t = has ? Number(s.total) : 0, frac = Math.max(0, Math.min(1, t / 100));
+    const lv = !has ? 'watch' : t >= 80 ? 'good' : t >= 60 ? 'watch' : 'risk';
+    const part = (label, p, max) => `<div class="ic-part"><span>${esc(label)}</span><b>${p && p.score != null ? esc(num1(p.score)) + ' / ' + max : 'ยังไม่มี'}</b></div>`;
+    return `<div class="card ic-score"><div class="ic-score-top"><svg class="pv-ring lv-${lv}" viewBox="0 0 128 128" role="img" aria-label="คะแนนฝึกประสบการณ์ ${has ? esc(num1(t)) : 'ยังไม่มี'} จาก 100">
+        <circle cx="64" cy="64" r="${r}" class="track"/><circle cx="64" cy="64" r="${r}" class="fill" stroke-dasharray="${(c * frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 64 64)"/>
+        <text x="64" y="66" class="num">${has ? esc(num1(t)) : '—'}</text><text x="64" y="88" class="of">จาก 100</text></svg>
+      <div class="ic-parts"><h3>คะแนนการฝึกประสบการณ์</h3>${part('การมาปฏิบัติงาน', s && s.att, 50)}${part('คะแนนพฤติกรรม', s && s.ded, 20)}${part('การประเมิน / นิเทศ', s && s.ev, 30)}</div></div></div>`;
+  }
+  const scoreOf = (x) => scoreRing((Store.internScores && Store.internScores.get(x.id)) || null);
   // one cell of the day table: time + picture + place
   const dayCell = (d, k) => (!d[k + '_at'] ? '—' : `<div class="ic-cell"><span class="nowrap">${esc(timeTh(d[k + '_at']))}</span>
       ${d[k + '_photo'] ? `<button type="button" class="hr-thumb" data-action="intern-day-view" data-id="${esc(d.id)}" aria-label="ดูรูปและตำแหน่ง">${UI.picImg('hr-intern', d[k + '_photo'], 'alt="" loading="lazy"')}</button>` : ''}
@@ -242,14 +259,16 @@
     return `<div class="card ic-cal" id="in-cal">
       ${calHtml(m, base + 'go=in-cal&', (k) => {
         const d = byDay.get(k);
-        if (!d) return rev && expected(x, k) ? { cls: 'wait', sub: 'ไม่ลงเวลา', label: 'ยังไม่ลงเวลา · กดเพื่อบันทึก ขาด / ลา', attrs: `data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(k)}"` } : {};
+        if (!d && isHoliday(k)) return holCell(k);
+        if (!d) return rev && canDecide(x, k) && expected(x, k) ? { cls: 'wait', sub: 'ไม่ลงเวลา', label: 'ยังไม่ลงเวลา · กดเพื่อบันทึก ขาด / ลา', attrs: `data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(k)}"` } : {};
         const st = STATUS[d.status];
         return { cls: st ? st[2] : 'wait', sub: st ? st[1] : 'รอเช็ค', label: st ? 'ครูพี่เลี้ยงเช็คแล้ว · ' + st[1] : 'รอครูพี่เลี้ยงเช็ค',
-          attrs: d.in_at || d.out_at ? `data-action="intern-day-view" data-id="${esc(d.id)}"` : `data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(k)}"` };
+          attrs: d.in_at || d.out_at ? `data-action="intern-day-view" data-id="${esc(d.id)}"` : !canDecide(x, k) ? undefined : `data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(k)}"` };
       }, `<span>${dot('ok')}มา</span><span>${dot('late')}มาสาย</span><span>${dot('absent')}ขาด</span><span>${dot('leave')}ลา</span><span>${dot('wait')}รอครูพี่เลี้ยงเช็ค</span>`, 'ปฏิทินการลงเวลา')}</div>`;
   }
   // who is expected on a day: active, inside their training period, a weekday up to today
-  const expected = (x, k) => x.active && inPeriod(x, k) && !weekend(k) && k <= bkk();
+  const expected = (x, k) => x.active && inPeriod(x, k) && !weekend(k) && k <= bkk() && !isHoliday(k);
+  const holCell = (k) => ({ cls: 'hol', sub: isHoliday(k), label: 'วันหยุด · ' + isHoliday(k) });
   // staff view: green = everyone who came that day is checked by the mentor / admin · yellow = someone still waiting
   // · grey = students were due but nobody checked in
   function staffCal(list, m) {
@@ -259,6 +278,7 @@
       ${calHtml(m, '#/intern?', (k) => {
         const a = byDay.get(k) || { came: 0, und: 0, ids: new Set() };
         const none = list.filter((x) => expected(x, k) && !a.ids.has(x.id)).length, und = a.und + none;
+        if (!a.ids.size && isHoliday(k)) return holCell(k);
         if (!a.ids.size && !none) return {};
         return { cls: und ? 'wait' : 'ok', sub: a.came + ' คน', sub2: und ? 'รอเช็ค ' + und : '',
           label: `มา ${a.came} คน · ${und ? 'ยังเช็คไม่ครบ ' + und + ' คน' : 'เช็คครบทุกคนแล้ว'}`, attrs: `data-action="intern-cal-day" data-day="${esc(k)}"` };
@@ -272,7 +292,7 @@
       .sort((a, b) => rank(a.d) - rank(b.d) || fullName(a.x).localeCompare(fullName(b.x), 'th'));
     const n = (f) => rows.filter(f).length;
     const act = (x, d) => {
-      const can = canReview(x);
+      const can = canReview(x) && canDecide(x, k);
       if (d && (d.in_at || d.out_at)) return `<button type="button" class="btn sm ${!d.status && can ? 'green' : 'ghost'}" data-action="intern-day-view" data-id="${esc(d.id)}">${!d.status && can ? 'ตรวจ / เช็ค' : 'ดูรูป / ตำแหน่ง'}</button>`;
       return can ? `<button type="button" class="btn sm ${d ? 'ghost' : 'amber'}" data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(k)}">${d ? 'แก้ผลการเช็ค' : 'บันทึก ขาด / ลา'}</button>` : '';
     };
@@ -291,6 +311,7 @@
   function markDialog(internId, k) {
     const x = (Store.interns || []).find((y) => y.id === internId);
     if (!x || !canReview(x)) return;
+    if (!canDecide(x, k)) { toast(NOTE_TODAY); return; }
     const d = (Store.internDays || []).find((y) => y.intern_id === internId && y.day === k);
     if (d && (d.in_at || d.out_at)) { dayDialog(d.id); return; }
     const dlg = UI.dialog({
@@ -313,6 +334,7 @@
     if (!d) return;
     const x = (Store.interns || []).find((y) => y.id === d.intern_id) || {};
     if (!canReview(x)) return;
+    if (!canDecide(x, d.day)) { toast(NOTE_TODAY); return; }
     const label = kind === 'in' ? 'มา' : 'กลับ';
     UI.dialog({
       title: 'ยกเลิกการลงเวลา' + label + ' · ' + dateTh(d.day), submitLabel: 'ยกเลิกการลงเวลา' + label, submitClass: 'accent',
@@ -404,10 +426,10 @@
     }).join('');
     const dayRows = ds.length ? ds.map((d) => `<tr><td class="nowrap">${esc(dateTh(d.day))}</td><td>${dayCell(d, 'in')}</td><td>${dayCell(d, 'out')}</td>
         <td>${stBadge(d)}${d.status ? ` <span class="muted small">${esc(d.ok_name || '')}</span>` : ''}${d.note ? `<div class="muted small hr-cellw">${esc(d.note)}</div>` : ''}</td>
-        ${canRev ? `<td>${d.in_at || d.out_at ? `<button class="btn sm ${d.status ? 'ghost' : 'green'}" data-action="intern-day-view" data-id="${esc(d.id)}">${d.status ? 'ดูรูป / ตำแหน่ง' : 'ตรวจ / เช็ค'}</button>`
-          : `<button class="btn sm ghost" data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(d.day)}">แก้ผลการเช็ค</button>`}</td>` : ''}</tr>`).join('')
+        ${canRev ? `<td>${d.in_at || d.out_at ? `<button class="btn sm ${d.status ? 'ghost' : 'green'}" data-action="intern-day-view" data-id="${esc(d.id)}">${d.status || !canDecide(x, d.day) ? 'ดูรูป / ตำแหน่ง' : 'ตรวจ / เช็ค'}</button>`
+          : canDecide(x, d.day) ? `<button class="btn sm ghost" data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(d.day)}">แก้ผลการเช็ค</button>` : ''}</td>` : ''}</tr>`).join('')
       : `<tr><td colspan="${canRev ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
-    return `${head}${check}${ownCal(x, monthOf(q), base, canRev)}${cards}
+    return `${head}${scoreOf(x)}${check}${ownCal(x, monthOf(q), base, canRev)}${cards}
       <div class="card" id="in-logs"><div class="card-head"><h3>${icon('notebook-pen', 'i16')} บันทึกรายสัปดาห์</h3></div>${logRows || UI.empty('ยังไม่ถึงช่วงฝึก', 'notebook-pen')}</div>
       <div class="card" id="in-days"><div class="card-head"><h3>${icon('calendar-check', 'i16')} การลงเวลา</h3></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ผลการเช็ค</th>${canRev ? '<th><span class="sr-only">เช็ค</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
@@ -589,7 +611,7 @@
     const d = (Store.internDays || []).find((y) => y.id === id);
     if (!d) return;
     const x = (Store.interns || []).find((y) => y.id === d.intern_id) || Store.intern || {};
-    const can = canReview(x);
+    const can = canReview(x) && canDecide(x, d.day), mentorLate = canReview(x) && !can && d.day <= bkk();
     const side = (k, label) => {
       if (!d[k + '_at']) return `<div class="ic-side"><b>${esc(label)}</b><p class="muted small">ยังไม่ลงเวลา</p></div>`;
       const url = mapUrl(d[k + '_lat'], d[k + '_lng']);
@@ -604,7 +626,7 @@
     const vs = Array.isArray(d.voided) ? d.voided : [];
     const voided = vs.length ? `<details class="ic-voided"><summary>ยกเลิกการลงเวลาแล้ว ${vs.length} ครั้ง</summary><ul>${vs.map((v) => `<li>${v.kind === 'in' ? 'มา' : 'กลับ'} ${esc(timeTh(v.at))} · ยกเลิกโดย ${esc(v.name || '')} · ${esc(fmtDate(v.when, true))}${v.note ? ' · ' + esc(v.note) : ''}</li>`).join('')}</ul></details>` : '';
     const result = d.status ? `<div class="ic-markfoot"><span class="muted small">ผลการเช็ค ${stBadge(d)}${d.note ? ' · ' + esc(d.note) : ''} · โดย ${esc(d.ok_name || '')} · ${esc(fmtDate(d.ok_at, true))}</span>
-        ${can ? `<button type="button" class="btn sm ghost" data-unmark>${icon('undo-2', 'i16')} ยกเลิกผลการเช็ค</button>` : ''}</div>` : (can ? '' : '<p class="muted small">รอครูพี่เลี้ยงเช็ค</p>');
+        ${can ? `<button type="button" class="btn sm ghost" data-unmark>${icon('undo-2', 'i16')} ยกเลิกผลการเช็ค</button>` : ''}</div>` : (can ? '' : mentorLate ? `<p class="muted small">${esc(NOTE_TODAY)}</p>` : '<p class="muted small">รอครูพี่เลี้ยงเช็ค</p>');
     const dlg = UI.dialog({
       title: 'การลงเวลา · ' + (fullName(x) || 'นักศึกษา') + ' · ' + dateTh(d.day), size: 'lg', cancelLabel: 'ปิด',
       submitLabel: 'บันทึกผลการเช็ค', submitClass: 'green',
@@ -791,5 +813,5 @@
     'intern-void': (b) => voidDialog(b.dataset.id, b.dataset.kind),
   };
 
-  window.Intern = { page, ACTIONS, _test: { calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, _test: { canDecide, scoreRing, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

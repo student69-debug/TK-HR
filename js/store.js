@@ -191,16 +191,34 @@
        RLS decides: officers / approvers get every intern, a mentor only their own, a student teacher only themself. */
     intern: null,     // the signed-in student teacher's own row (hr_intern_me) or null
     interns: null, internDays: null, internLogs: null,
+    internHolidays: [],       // [{day, name}] school holidays over the interns' periods (hr_intern_holidays)
+    internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
     async internMe() { this.intern = check(await sb.rpc('hr_intern_me')); return this.intern; },
     isIntern() { return !!this.intern; },
     async loadInterns(fresh) {
       if (this.interns && !fresh) return this.interns;
-      const [a, b, c] = await Promise.all([
-        sb.from('hr_interns').select(INTERN_COLS).order('first_name').limit(1000),
+      const bkk = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+      const addD = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+      const ia = sb.from('hr_interns').select(INTERN_COLS).order('first_name').limit(1000);
+      // holidays: ONE call per load over min(start_date)..max(end_date) of the loaded interns (fallback today ± 400 days, span ≤ 400 days = the database limit);
+      // a failed call = no holidays, the page keeps working
+      const holP = Promise.resolve(ia).then(async (r) => {
+        const list = (r && r.data) || [], t = bkk();
+        const st = list.map((x) => x.start_date).filter(Boolean).sort(), en = list.map((x) => x.end_date).filter(Boolean).sort();
+        let from = st[0] || addD(t, -400), to = en[en.length - 1] || addD(t, 400);
+        if (to < from) to = from;
+        if ((new Date(to) - new Date(from)) / 864e5 > 399) to = addD(from, 399);
+        try { const h = await sb.rpc('hr_intern_holidays', { p_from: from, p_to: to }); return h && !h.error && Array.isArray(h.data) ? h.data : []; } catch (e) { return []; }
+      });
+      const scP = Promise.resolve(sb.rpc('hr_intern_scores')).then((r) => new Map(((r && !r.error && r.data) || []).map((o) => [o.intern_id, o.score])), () => new Map());
+      const [a, b, c, hol, sc] = await Promise.all([
+        ia,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
         sb.from('hr_intern_logs').select('id,intern_id,week_start,taught,problems,learned,submitted_at,review_note,review_name,review_at').order('week_start', { ascending: false }).limit(5000),
+        holP, scP,
       ]);
       this.interns = check(a); this.internDays = check(b); this.internLogs = check(c);
+      this.internHolidays = hol; this.internScores = sc;
       return this.interns;
     },
     // many student teachers at once (hr_intern_import: intern job, ≤ 200 a call, one transaction per call)

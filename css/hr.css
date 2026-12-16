@@ -563,3 +563,16 @@ a.dv-cell:hover{background:#fff;border-color:#f0c9c9}
 .ic-today > div{display:flex;flex-direction:column;gap:4px}
 .ic-site{gap:12px;flex-wrap:wrap}
 @media (max-width:640px){.ic-two{grid-template-columns:minmax(0,1fr)}.ic-map{height:260px}.ic-site .btn{min-height:44px}}
+
+/* intern score ring + holidays on the calendar (16 Dec 2026). .pv-ring comes from styles.css (copied from Student Life). */
+.ic-score{padding:14px 16px}
+.ic-score-top{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.ic-score .pv-ring{width:132px;height:132px;flex:none}
+.ic-score .pv-ring .num{font:600 34px Kanit,sans-serif}
+.ic-score .pv-ring.lv-good .fill{stroke:#15803d}.ic-score .pv-ring.lv-watch .fill{stroke:#d97706}.ic-score .pv-ring.lv-risk .fill{stroke:#A60000}
+.ic-parts{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.ic-parts h3{margin:0 0 2px;font-size:16px}
+.ic-part{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line,#E3E7EF);padding:4px 0;min-width:0}
+.ic-part span{min-width:0;overflow-wrap:anywhere}.ic-part b{white-space:nowrap}
+.ic-day.hol{background:#f1f5f9;border-color:#e2e8f0;color:#94a3b8}.ic-day.hol small{color:#64748b;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.2}
+@media (max-width:640px){.ic-score .pv-ring{width:108px;height:108px}.ic-score-top{gap:12px}}

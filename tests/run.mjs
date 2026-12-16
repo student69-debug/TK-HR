@@ -181,6 +181,31 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const x = { active: true, start_date: '2026-12-01', end_date: '2026-12-31' };
     assert.ok(I.expected(x, '2026-12-15') && !I.expected(x, '2026-12-13') && !I.expected({ ...x, active: false }, '2026-12-15') && !I.expected(x, '2026-11-30'));
   });
+  test('intern rights, holidays and score ring (16 Dec 2026)', () => {
+    const St = ictx.Store, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const yest = new Date(today + 'T00:00:00Z'); yest.setUTCDate(yest.getUTCDate() - 1); const y = yest.toISOString().slice(0, 10);
+    const tom = new Date(today + 'T00:00:00Z'); tom.setUTCDate(tom.getUTCDate() + 1); const t2 = tom.toISOString().slice(0, 10);
+    const x = { id: 'i1', active: true, mentor_id: 'm1', start_date: '2026-12-01', end_date: '2027-12-31' };
+    St.me = { id: 'm1' }; St.job = () => false;
+    assert.ok(I.canDecide(x, today) && !I.canDecide(x, y) && !I.canDecide(x, t2), 'mentor: today only');
+    assert.ok(!I.canDecide({ ...x, mentor_id: 'other' }, today), 'not a mentee');
+    St.job = (k) => k === 'intern';
+    assert.ok(I.canDecide(x, y) && I.canDecide({ ...x, mentor_id: 'other' }, today) && !I.canDecide(x, t2), 'job: any day up to today, never a future day');
+    St.job = () => false; St.isIntern = () => true;
+    assert.ok(!I.canDecide(x, today), 'a student teacher never decides'); St.isIntern = () => false;
+    St.internHolidays = [{ day: '2026-12-10', name: 'วัน<หยุด>' }]; St.internDays = [];
+    assert.equal(I.isHoliday('2026-12-10'), 'วัน<หยุด>'); assert.equal(I.isHoliday('2026-12-11'), null);
+    assert.ok(!I.expected(x, '2026-12-10'), 'no "not checked in" on a holiday');
+    St.job = () => true;
+    const h = I.ownCal(x, '2026-12', '#/intern?', true);
+    assert.ok(h.includes('ic-day has hol') && h.includes('วัน&#60;หยุด&#62;') && !h.includes('วัน<หยุด>'), 'holiday cell, escaped');
+    const cell = h.match(/<span class="ic-day has hol[^>]*>[\s\S]*?<\/span>/)[0];
+    assert.ok(!cell.includes('<button') && !cell.includes('has wait'), 'holiday: no button, not yellow');
+    St.job = () => false; St.internHolidays = [];
+    const r = I.scoreRing({ total: 76.42, att: { score: 40.2 }, ded: { score: 17 }, ev: { score: null } });
+    assert.ok(r.includes('76.4') && r.includes('การมาปฏิบัติงาน') && r.includes('คะแนนพฤติกรรม') && r.includes('การประเมิน / นิเทศ') && r.includes('40.2 / 50') && r.includes('17 / 20') && r.includes('ยังไม่มี'));
+    const n = I.scoreRing(null); assert.ok(n.includes('>—<') && n.includes('ยังไม่มี'));
+  });
   test('intern day status (16 Dec 2026): มา / มาสาย / ขาด / ลา, rules match the database, cancel one side', () => {
     assert.deepEqual(Object.keys(I.STATUS), ['present', 'late', 'absent', 'leave']);
     assert.ok(I.stBadge(null).includes('ยังไม่ลงเวลา') && I.stBadge({ in_at: 'x' }).includes('รอเช็ค') && I.stBadge({ status: 'late', in_at: 'x' }).includes('มาสาย') && I.stBadge({ status: 'leave' }).includes('ลา'));
