@@ -609,7 +609,7 @@
     const max = 20 + (s && s.att && s.att.score != null ? 50 : 0) + (s && s.ev && s.ev.score != null ? 30 : 0), pct = has ? t / max : 0;
     const lv = !has ? 'watch' : pct >= 0.8 ? 'good' : pct >= 0.6 ? 'watch' : 'risk';
     const part = (label, p, mx) => `<span class="ih-part"><span>${esc(label)}</span><b>${p && p.score != null ? esc(num1(p.score)) + '<small>/' + mx + '</small>' : '—'}</b></span>`;
-    return `<button type="button" class="ih-ring" data-action="intern-score" aria-label="ดูคะแนนและรายการหักคะแนน">
+    return `<button type="button" class="ih-ring" data-action="intern-score" aria-label="${has ? 'คะแนน ' + esc(num1(t)) + ' จาก 100' : 'ยังไม่มีคะแนน'} · ดูคะแนนและรายการหักคะแนน">
         <svg class="pv-ring lv-${lv}" viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="${r}" class="track"/><circle cx="56" cy="56" r="${r}" class="fill" stroke-dasharray="${(c * frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 56 56)"/>
           <text x="56" y="58" class="num">${has ? esc(num1(t)) : '—'}</text><text x="56" y="78" class="of">จาก 100</text></svg>
         <span class="ih-parts"><b class="ih-ptitle">คะแนนการฝึก</b>${part('การมาปฏิบัติงาน', s && s.att, 50)}${part('คะแนนพฤติกรรม', s && s.ded, 20)}${part('การประเมิน / นิเทศ', s && s.ev, 30)}
@@ -634,10 +634,6 @@
         ${chip('phone', 'ติดต่อ', contact || '—', true)}</div>
       ${heroRing(sc)}</section>`;
   }
-  // placeholder of the help card; Task 4 adds the own-messages list
-  const helpCard = (x) => `<div class="card" id="in-help"><div class="card-head"><h3>${icon('life-buoy', 'i16')} ขอความช่วยเหลือ / ข้อเสนอแนะ</h3></div>
-      <p class="muted small ih-pad">ติดปัญหาการฝึก หรืออยากเสนอแนะอะไร ส่งถึงครูพี่เลี้ยงและผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ · คำตอบขึ้นที่กระดิ่งมุมขวาบน</p>
-      <div class="ih-helpbtn"><button class="btn primary" data-action="intern-help">${icon('message-circle-question', 'i16')} ขอความช่วยเหลือ / ข้อเสนอแนะ</button></div></div>`;
   // today's arrival / departure (big buttons; the camera starts from them)
   function todayCard(x) {
     const today = bkk(), td = days(x.id).find((d) => d.day === today);
@@ -647,6 +643,7 @@
           <button class="btn accent hr-big" data-action="intern-out"${!td || !td.in_at || td.out_at ? ' disabled' : ''}>${icon('log-out', 'i20')}<span>ลงเวลากลับ<small>${td && td.out_at ? esc(timeTh(td.out_at)) : 'ยังไม่ลงเวลา'}</small></span></button></div>
           ${td && (td.in_photo || td.out_photo) ? `<div class="ic-today">${td.in_at ? `<div><span class="muted small">มา</span>${dayCell(td, 'in')}</div>` : ''}${td.out_at ? `<div><span class="muted small">กลับ</span>${dayCell(td, 'out')}</div>` : ''}</div>` : ''}
           <p class="muted small hr-pad">กดแล้วถ่ายรูปตัวเองจากกล้องสด และเปิดตำแหน่ง (GPS) · ระบบตรวจว่าอยู่ในพื้นที่โรงเรียน · ลงได้วันละครั้ง · ลืมลงเวลาให้แจ้งครูพี่เลี้ยง</p>`
+        : x.active === false ? `<div class="notice">${icon('info', 'i16')}<span>สิ้นสุดการฝึกแล้ว · ลงเวลาไม่ได้อีก</span></div>`
         : `<div class="notice">${icon('info', 'i16')}<span>วันนี้อยู่นอกช่วงฝึกประสบการณ์ (${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))})</span></div>`}</div>`;
   }
   // history filter from the address: from / to yyyy-mm-dd (default = this month up to today; bad dates ignored, reversed range swapped), k = in | out | ''
@@ -685,6 +682,231 @@
   function scoreDialog() {
     const x = Store.intern; if (!x) return;
     UI.dialog({ title: 'คะแนนของฉัน', cancelLabel: 'ปิด', body: `<div class="ih-score">${scoreOf(x)}${dedSection(x)}</div>` });
+  }
+
+  /* ---------------------------------------------------------------- help / suggestion messages + announcements (16 Dec 2026)
+     Student teachers send ขอความช่วยเหลือ / ข้อเสนอแนะ; the mentor or the intern job replies (database: hr_intern_help_reply).
+     The intern job posts announcements; student teachers read them (and the replies) behind the bell. Every value goes through esc(). */
+  const HELP_KIND = { help: ['b-orange', 'ขอความช่วยเหลือ'], suggest: ['b-info', 'ข้อเสนอแนะ'] };
+  const kindBadge = (k) => { const v = HELP_KIND[k] || HELP_KIND.help; return `<span class="badge ${v[0]}">${esc(v[1])}</span>`; };
+  const helpSt = (h) => (h.status === 'done' ? ['b-neutral', 'ปิดเรื่องแล้ว'] : h.reply_at ? ['b-success', 'ตอบแล้ว'] : ['b-warning', 'รอคำตอบ']);
+  const stBadgeH = (h) => { const v = helpSt(h); return `<span class="badge ${v[0]}">${esc(v[1])}</span>`; };
+  const lines = (t) => esc(t || '').replace(/\n/g, '<br>');
+  const byAtDesc = (a, b) => String(b.at || '').localeCompare(String(a.at || ''));
+  const helpOf = (id) => (Store.internHelp || []).filter((h) => h.intern_id === id).sort(byAtDesc);
+  const newsShown = () => (Store.internNews || []).filter((n) => !n.hidden_at).sort(byAtDesc);
+  const canReply = (x) => !Store.isIntern() && !!(Store.job('intern') || (x && Store.me && x.mentor_id === Store.me.id));
+  const isHttps = (u) => typeof u === 'string' && /^https:\/\/[^\s"'<>\\]+$/.test(u);
+  // an announcement picture: a stored file (signed link) or an https link (hidden when it fails, see bindPics); anything else = no picture
+  const newsPic = (img, cls) => (!img ? '' : /^news\/\d{10,14}\.jpg$/.test(img) ? UI.picImg('hr-intern', img, `class="${cls}" alt="" loading="lazy"`)
+    : isHttps(img) ? `<img class="${cls}" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-ext>` : '');
+  const extErr = (root) => { if (root) root.querySelectorAll('img[data-ext]').forEach((i) => { if (i.complete && !i.naturalWidth && i.src) i.hidden = true; else i.addEventListener('error', () => { i.hidden = true; }, { once: true }); }); };
+  const bindPics = (root) => { if (!root) return; extErr(root); UI.hydratePhotos(root); };
+  const helpCard = (x) => {
+    const mine = helpOf(x.id).slice(0, 5);
+    return `<div class="card" id="in-help"><div class="card-head"><h3>${icon('life-buoy', 'i16')} ขอความช่วยเหลือ / ข้อเสนอแนะ</h3></div>
+      <p class="muted small ih-pad">ติดปัญหาการฝึก หรืออยากเสนอแนะอะไร ส่งถึงครูพี่เลี้ยงและผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ · คำตอบขึ้นที่กระดิ่งมุมขวาบน</p>
+      <div class="ih-helpbtn"><button class="btn primary" data-action="intern-help">${icon('message-circle-question', 'i16')} ขอความช่วยเหลือ / ข้อเสนอแนะ</button></div>
+      ${mine.length ? `<div class="ih-msgs"><h4 class="ih-msgs-h">ข้อความล่าสุดของฉัน</h4>${mine.map((h) => `<div class="ih-msg">
+        <div class="ih-msg-top">${kindBadge(h.kind)}${stBadgeH(h)}<span class="muted small">${esc(fmtDate(h.at, true))}</span></div>
+        <p class="ih-msg-t">${lines(h.message)}</p>
+        ${h.reply ? `<div class="ih-reply">${icon('message-square-reply', 'i16')}<div><b>คำตอบจาก ${esc(h.reply_by_name || 'ครู')}</b><p>${lines(h.reply)}</p></div></div>` : ''}</div>`).join('')}</div>`
+        : '<p class="muted small ih-pad">ยังไม่เคยส่งข้อความ</p>'}</div>`;
+  };
+  function helpDialog() {
+    if (!Store.isIntern()) return;
+    UI.dialog({
+      title: 'ขอความช่วยเหลือ / ข้อเสนอแนะ', submitLabel: 'ส่งข้อความ',
+      body: `<div class="notice">${icon('send', 'i16')}<span>ข้อความถึงครูพี่เลี้ยงและผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ · คำตอบขึ้นที่กระดิ่งมุมขวาบน</span></div>
+        <div class="field full"><label>ประเภท <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="ประเภทข้อความ">
+          ${Object.entries(HELP_KIND).map(([k, v], i) => `<label class="ic-mark ${k === 'help' ? 'late' : 'leave'}"><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'} required><span>${esc(v[1])}</span></label>`).join('')}</div></div>
+        <div class="field full"><label for="ih-msg">ข้อความ <span class="req">*</span></label><textarea class="textarea" id="ih-msg" name="message" rows="5" maxlength="1000" required placeholder="เล่าปัญหาหรือข้อเสนอแนะ (ไม่เกิน 1000 ตัวอักษร)"></textarea>
+          <span class="help ih-left" aria-live="polite">เหลือ 1000 ตัวอักษร · ส่งได้วันละไม่เกิน 5 เรื่อง</span></div>`,
+      onSubmit: async (v) => {
+        if (!String(v.message || '').trim()) throw new Error('พิมพ์ข้อความ');
+        await Store.internHelpSend(v.kind, v.message.trim());
+        toast('ส่งข้อความแล้ว');
+        App.render();
+      },
+    });
+    const ta = document.getElementById('ih-msg'), left = document.querySelector('.ih-left');
+    if (ta && left) ta.addEventListener('input', () => { left.textContent = `เหลือ ${1000 - ta.value.length} ตัวอักษร · ส่งได้วันละไม่เกิน 5 เรื่อง`; });
+  }
+
+  /* the student teacher's bell: visible announcements + replies to own messages, newest first. Seen per device in localStorage
+     hr-bell-seen:<account> = { 'n:<id>': updated_at, 'h:<id>': reply_at }; no storage (private mode / blocked) = everything counts, nothing throws */
+  const bellKey = () => 'hr-bell-seen:' + ((Store.profile && Store.profile.id) || 'me');
+  function seenGet() {
+    try { const v = JSON.parse(localStorage.getItem(bellKey()) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+  }
+  function bellItems() {
+    const me = Store.intern && Store.intern.id;
+    const news = newsShown().map((n) => ({ key: 'n:' + n.id, val: n.updated_at || n.at || '', at: n.at || '', kind: 'news', x: n }));
+    const replies = (me ? helpOf(me) : []).filter((h) => h.reply_at).map((h) => ({ key: 'h:' + h.id, val: h.reply_at, at: h.reply_at, kind: 'help', x: h }));
+    return news.concat(replies).sort(byAtDesc);
+  }
+  const bellCount = () => { const s = seenGet(); return bellItems().filter((i) => s[i.key] !== i.val).length; };
+  function markSeen(items = bellItems()) {
+    try { const s = {}; items.forEach((i) => { s[i.key] = i.val; }); localStorage.setItem(bellKey(), JSON.stringify(s)); } catch (e) { /* storage blocked: the count stays */ }
+  }
+  function updateBell() {
+    if (typeof document === 'undefined') return;
+    const n = Store.isIntern() ? bellCount() : 0;
+    document.querySelectorAll('.hr-ibell .bell-n').forEach((b) => { b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; });
+    document.querySelectorAll('.hr-ibell').forEach((b) => b.setAttribute('aria-label', n ? `การแจ้งเตือน · ใหม่ ${n} รายการ` : 'การแจ้งเตือน'));
+  }
+  const clip = (t, n) => { const s = String(t || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
+  function bellHtml(items, seen) {
+    if (!items.length) return `<div class="ib-empty">${icon('bell-off', 'i28')}<b>ยังไม่มีการแจ้งเตือน</b><span class="muted small">ประกาศจากงานฝึกประสบการณ์และคำตอบของครูจะขึ้นที่นี่</span></div>`;
+    return `<div class="ib-list">${items.map((i) => {
+      const fresh = seen[i.key] !== i.val;
+      if (i.kind === 'news') {
+        const n = i.x, pic = newsPic(n.image, 'ib-img');
+        return `<button type="button" class="ib-card${fresh ? ' new' : ''}" data-bn="${esc(n.id)}">
+          ${pic ? `<span class="ib-pic">${pic}</span>` : `<span class="ib-ic">${icon('megaphone', 'i20')}</span>`}
+          <span class="ib-txt"><span class="ib-kick">ประกาศ${fresh ? ' · ใหม่' : ''}</span><b class="ib-title">${esc(n.title)}</b>
+            ${n.body ? `<span class="ib-body">${esc(clip(n.body, 160))}</span>` : ''}<span class="ib-date">${esc(fmtDate(n.at, true))}</span></span></button>`;
+      }
+      const h = i.x;
+      return `<div class="ib-card reply${fresh ? ' new' : ''}"><span class="ib-ic">${icon('message-square-reply', 'i20')}</span>
+        <span class="ib-txt"><span class="ib-kick">คำตอบ${fresh ? ' · ใหม่' : ''}</span>
+          <span class="ib-mine"><small>ข้อความของคุณ:</small> ${esc(clip(h.message, 160))}</span>
+          <span class="ib-ans"><b>คำตอบจาก ${esc(h.reply_by_name || 'ครู')}:</b> ${lines(h.reply)}</span>
+          <span class="ib-date">${esc(fmtDate(h.reply_at, true))}</span></span></div>`;
+    }).join('')}</div>`;
+  }
+  // one announcement in full: picture, text with line breaks, an https link only
+  const newsFull = (n) => `<div class="ib-full">${newsPic(n.image, 'ib-fullimg')}<h3>${esc(n.title)}</h3>
+      <p class="muted small">${esc(fmtDate(n.at, true))}${n.by_name ? ' · ' + esc(n.by_name) : ''}</p>
+      ${n.body ? `<div class="ib-fullbody">${lines(n.body)}</div>` : ''}
+      ${isHttps(n.link) ? `<p><a class="btn primary" href="${esc(n.link)}" target="_blank" rel="noopener">${icon('external-link', 'i16')} เปิดลิงก์</a></p>` : ''}</div>`;
+  function bellDialog() {
+    if (!Store.isIntern()) return;
+    const items = bellItems(), seen = seenGet();
+    const d = UI.dialog({ title: 'การแจ้งเตือน', cancelLabel: 'ปิด', body: bellHtml(items, seen) });
+    markSeen(items);
+    updateBell();
+    bindPics(d.form);
+    d.form.querySelectorAll('[data-bn]').forEach((b) => b.addEventListener('click', () => newsDialog(b.dataset.bn)));
+  }
+  function newsDialog(id) {
+    const n = (Store.internNews || []).find((y) => y.id === id && !y.hidden_at);
+    if (!n) return;
+    const d = UI.dialog({ title: 'ประกาศ', body: newsFull(n),
+      footer: `<button type="button" class="btn ghost" data-back>${icon('arrow-left', 'i16')} การแจ้งเตือนทั้งหมด</button><button type="button" class="btn primary" data-close>ปิด</button>` });
+    bindPics(d.form);
+    const back = d.form.querySelector('[data-back]');
+    if (back) back.addEventListener('click', bellDialog);
+    d.form.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', updateBell));
+  }
+
+  /* staff: ข้อความจากนักศึกษา (rows come from RLS: own mentees, everyone for readers) and ประกาศ (intern job) */
+  const HELP_FILTER = [['', 'ทุกสถานะ'], ['wait', 'รอคำตอบ'], ['replied', 'ตอบแล้ว'], ['done', 'ปิดเรื่องแล้ว']];
+  function helpTab(all, q) {
+    const f = HELP_FILTER.some(([k]) => k === q.hs) ? q.hs : '';
+    const key = (h) => (h.status === 'done' ? 'done' : h.reply_at ? 'replied' : 'wait');
+    const rows = (Store.internHelp || []).filter((h) => !f || key(h) === f)
+      .sort((a, b) => (key(a) === 'wait' ? 0 : 1) - (key(b) === 'wait' ? 0 : 1) || byAtDesc(a, b));  // waiting first, then newest
+    const who = (id) => all.find((y) => y.id === id);
+    return `<div class="card" id="in-helps"><form class="toolbar" data-filter><input type="hidden" name="tab" value="help">
+        <select class="select" name="hs" aria-label="สถานะ">${opts(HELP_FILTER, f)}</select><span class="muted small">พบ ${rows.length} เรื่อง</span></form>
+      <div class="tbl-wrap"><table class="tbl ih-helptbl"><thead><tr><th>นักศึกษา</th><th>ประเภท</th><th>ข้อความ</th><th>วันที่</th><th>สถานะ</th><th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>
+      ${rows.length ? rows.map((h) => { const x = who(h.intern_id);
+        return `<tr><td>${x ? `<a href="#/intern?id=${esc(x.id)}"><b>${esc(fullName(x))}</b></a>` : '<span class="muted">นักศึกษา</span>'}</td><td>${kindBadge(h.kind)}</td>
+          <td><div class="hr-cellw">${lines(h.message)}${h.reply ? `<div class="ih-reply sm">${icon('message-square-reply', 'i16')}<div><b>${esc(h.reply_by_name || 'ครู')}</b><p>${lines(h.reply)}</p></div></div>` : ''}</div></td>
+          <td class="nowrap">${esc(fmtDate(h.at, true))}</td><td>${stBadgeH(h)}</td>
+          <td>${canReply(x) ? `<button class="btn sm ${h.status === 'done' ? 'ghost' : 'primary'}" data-action="intern-help-reply" data-id="${esc(h.id)}">${icon('reply', 'i16')} ${h.reply_at || h.status === 'done' ? 'ดู / ตอบ' : 'ตอบ'}</button>` : ''}</td></tr>`; }).join('')
+        : `<tr><td colspan="6">${UI.empty(f ? 'ไม่พบตามเงื่อนไข' : 'ยังไม่มีข้อความจากนักศึกษา', 'message-circle')}</td></tr>`}
+      </tbody></table></div></div>`;
+  }
+  function replyDialog(id) {
+    const h = (Store.internHelp || []).find((y) => y.id === id); if (!h) return;
+    const x = (Store.interns || []).find((y) => y.id === h.intern_id);
+    if (!canReply(x)) { toast('ตอบได้เฉพาะครูพี่เลี้ยงของนักศึกษาคนนี้ หรือผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ'); return; }
+    UI.dialog({
+      title: 'ตอบข้อความนักศึกษา', submitLabel: 'บันทึกคำตอบ',
+      body: `<div class="ih-qbox"><div class="ih-msg-top">${kindBadge(h.kind)}${stBadgeH(h)}<span class="muted small">${esc(x ? fullName(x) : 'นักศึกษา')} · ${esc(fmtDate(h.at, true))}</span></div><p>${lines(h.message)}</p></div>
+        ${h.reply ? `<div class="ih-reply">${icon('message-square-reply', 'i16')}<div><b>คำตอบเดิมจาก ${esc(h.reply_by_name || 'ครู')} · ${esc(fmtDate(h.reply_at, true))}</b><p>${lines(h.reply)}</p></div></div>` : ''}
+        <div class="field full"><label for="ih-rep">${h.reply ? 'คำตอบใหม่ (แทนคำตอบเดิม)' : 'คำตอบ'}</label><textarea class="textarea" id="ih-rep" name="reply" rows="4" maxlength="1000" placeholder="พิมพ์คำตอบ (ไม่เกิน 1000 ตัวอักษร)"></textarea></div>
+        <label class="check full"><input type="checkbox" name="done"${h.status === 'done' ? ' checked disabled' : ''}> ปิดเรื่อง (ดำเนินการเสร็จแล้ว)</label>`,
+      onSubmit: async (v) => {
+        const reply = String(v.reply || '').trim(), done = v.done === 'on';
+        if (!reply && !done) throw new Error('พิมพ์คำตอบ หรือติ๊ก "ปิดเรื่อง"');
+        await Store.internHelpReply(h.id, reply, done);
+        App.render();
+      },
+    });
+  }
+  function newsTab() {
+    const list = newsShown();
+    return `<div class="card" id="in-news"><div class="card-head"><h3>${icon('megaphone', 'i16')} ประกาศถึงนักศึกษาฝึกประสบการณ์</h3>
+        <button class="btn primary sm" data-action="intern-news-new">${icon('plus', 'i16')} เพิ่มประกาศ</button></div>
+      <p class="muted small ih-pad">นักศึกษาเห็นประกาศเมื่อกดกระดิ่งมุมขวาบน · ลบแล้วนักศึกษาจะไม่เห็นอีก</p>
+      ${list.length ? `<div class="in-news">${list.map((n) => { const pic = newsPic(n.image, 'in-news-img');
+        return `<div class="in-news-item">${pic ? `<span class="in-news-pic">${pic}</span>` : `<span class="in-news-pic none">${icon('megaphone', 'i28')}</span>`}
+          <div class="in-news-txt"><b>${esc(n.title)}</b><span class="muted small">${esc(fmtDate(n.at, true))}${n.by_name ? ' · ' + esc(n.by_name) : ''}${n.updated_at && n.at && n.updated_at > n.at ? ' · แก้ไขแล้ว' : ''}</span>
+            ${n.body ? `<p>${esc(clip(n.body, 200))}</p>` : ''}${isHttps(n.link) ? `<a class="small" href="${esc(n.link)}" target="_blank" rel="noopener">${icon('external-link', 'i16')} ลิงก์เพิ่มเติม</a>` : ''}</div>
+          <div class="row-acts"><button class="icon-btn" data-action="intern-news-edit" data-id="${esc(n.id)}" title="แก้ไข" aria-label="แก้ไขประกาศ ${esc(n.title)}">${icon('pencil')}</button>
+            <button class="icon-btn" data-action="intern-news-hide" data-id="${esc(n.id)}" title="ลบ" aria-label="ลบประกาศ ${esc(n.title)}">${icon('trash-2')}</button></div></div>`; }).join('')}</div>`
+        : `<div class="ih-pad">${UI.empty('ยังไม่มีประกาศ · กด "เพิ่มประกาศ"', 'megaphone')}</div>`}</div>`;
+  }
+  function newsEditDialog(id) {
+    if (!Store.job('intern')) { toast('เฉพาะผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ'); return; }
+    const n = id ? (Store.internNews || []).find((y) => y.id === id && !y.hidden_at) : null;
+    if (id && !n) return;
+    const stored = n && /^news\//.test(n.image || '') ? n.image : '';
+    const mode = !n || !n.image ? 'none' : stored ? 'upload' : 'url';
+    const d = UI.dialog({
+      title: n ? 'แก้ไขประกาศ' : 'เพิ่มประกาศ', size: 'lg', submitLabel: n ? 'บันทึกประกาศ' : 'ประกาศ',
+      body: `<div class="form-grid">
+        <div class="field full"><label for="nw-title">หัวข้อ <span class="req">*</span></label><input class="input" id="nw-title" name="title" maxlength="120" required value="${esc((n && n.title) || '')}"></div>
+        <div class="field full"><label for="nw-body">เนื้อหา</label><textarea class="textarea" id="nw-body" name="body" rows="6" maxlength="3000">${esc((n && n.body) || '')}</textarea></div>
+        <div class="field full"><label>ภาพประกอบ</label><div class="ic-marks" role="radiogroup" aria-label="ภาพประกอบ">
+          ${[['upload', 'อัปโหลดรูป'], ['url', 'ลิงก์รูปภาพ'], ['none', 'ไม่มีรูป']].map(([k, t]) => `<label class="ic-mark ok"><input type="radio" name="imode" value="${k}"${mode === k ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></div>
+        <div class="field full" data-im="upload"><label for="nw-file">ไฟล์รูป${stored ? ' (ไม่เลือก = ใช้รูปเดิม)' : ''}</label><input class="input" type="file" id="nw-file" accept="image/*">
+          <div class="nw-prev">${stored ? UI.picImg('hr-intern', stored, 'alt="รูปเดิม"') : ''}</div></div>
+        <div class="field full" data-im="url"><label for="nw-url">ลิงก์รูปภาพ (https://)</label><input class="input" type="url" id="nw-url" name="image_url" maxlength="600" placeholder="https://…" value="${esc(n && !stored && n.image ? n.image : '')}">
+          <div class="nw-prev" data-url-prev></div></div>
+        <div class="field full"><label for="nw-link">ลิงก์เพิ่มเติม (ไม่บังคับ)</label><input class="input" type="url" id="nw-link" name="link" maxlength="600" placeholder="https://…" value="${esc((n && n.link) || '')}"></div>
+      </div>`,
+      onSubmit: async (v, form) => {
+        const p = { title: String(v.title || '').trim(), body: String(v.body || '').trim(), link: String(v.link || '').trim(), image: '' };
+        if (!p.title) throw new Error('ใส่หัวข้อ');
+        if (p.link && !isHttps(p.link)) throw new Error('ลิงก์ต้องขึ้นต้นด้วย https://');
+        let file = null;
+        if (v.imode === 'upload') { file = form.querySelector('#nw-file').files[0] || null; if (!file && !stored) throw new Error('เลือกไฟล์รูป หรือเลือก "ไม่มีรูป"'); if (!file) p.image = stored; }
+        if (v.imode === 'url') { p.image = String(v.image_url || '').trim(); if (!isHttps(p.image)) throw new Error('ลิงก์รูปต้องขึ้นต้นด้วย https://'); }
+        if (n) { p.id = n.id; p.seen = n.updated_at; }
+        try { await Store.internNewsSave(p, file); } catch (e) {
+          if (e && e.code === '40001') { toast('มีคนแก้ประกาศนี้ก่อน · โหลดใหม่แล้วลองอีกครั้ง'); await Store.loadInterns(true).catch(() => null); d.close(); App.render(); return false; }
+          throw e;
+        }
+        App.render();
+      },
+    });
+    const f = d.form;
+    const show = () => { const m = (f.querySelector('input[name="imode"]:checked') || {}).value || 'none'; f.querySelectorAll('[data-im]').forEach((el) => { el.hidden = el.dataset.im !== m; }); };
+    f.querySelectorAll('input[name="imode"]').forEach((r) => r.addEventListener('change', show));
+    show();
+    const prevBox = f.querySelector('[data-im="upload"] .nw-prev');
+    f.querySelector('#nw-file').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!/^image\//.test(file.type || '')) { toast('แนบได้เฉพาะรูปภาพ'); e.target.value = ''; return; }
+      const img = document.createElement('img'); img.alt = 'รูปที่เลือก'; img.src = URL.createObjectURL(file);
+      prevBox.replaceChildren(img);
+    });
+    const urlIn = f.querySelector('#nw-url'), urlPrev = f.querySelector('[data-url-prev]');
+    const urlShow = () => { const u = urlIn.value.trim(); urlPrev.replaceChildren(); if (!isHttps(u)) return; const img = document.createElement('img'); img.alt = 'ตัวอย่างรูป'; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => { img.hidden = true; }); img.src = u; urlPrev.appendChild(img); };
+    urlIn.addEventListener('change', urlShow); urlShow();
+    UI.hydratePhotos(f);
+  }
+  async function newsHide(id) {
+    const n = (Store.internNews || []).find((y) => y.id === id && !y.hidden_at); if (!n) return;
+    if (!(await UI.confirm(`ลบประกาศ "${n.title}"? นักศึกษาจะไม่เห็นประกาศนี้อีก`, { title: 'ลบประกาศ', ok: 'ลบ', tone: 'danger' }))) return;
+    await Store.internNewsHide(id);
+    toast('ลบประกาศแล้ว');
+    App.render();
   }
 
   /* ---------------------------------------------------------------- reports (16 Dec 2026): one student teacher / everyone / one university; the same numbers as the score ring (Store.internScores) */
@@ -797,7 +1019,7 @@
       const x = (Store.interns || []).find((y) => y.id === Store.intern.id) || Store.intern;
       x.mentor_name = Store.intern.mentor_name;
       const v = viewOf(q);
-      return { title: viewTitle(v), html: selfView(x, v, q), after: v === 'checkin' ? () => App.bindFilter('#/intern') : undefined };
+      return { title: viewTitle(v), html: selfView(x, v, q), after: () => { updateBell(); if (v === 'checkin') App.bindFilter('#/intern'); } };
     }
     const reads = Store.internReader(), off = Store.job('intern');
     await Promise.all([Store.loadInterns(), reads ? Store.loadPeople() : null, off ? Store.loadInternSite() : null]);
@@ -814,14 +1036,15 @@
       && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.today !== '1' || days(x.id).some((d) => d.day === today && d.in_at)) && (q.pend !== '1' || days(x.id).some((d) => !d.status)) && (q.leave !== '1' || leavesOf(x.id).some((l) => l.status === 'pending')));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
-    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
+    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
+    const helpNew = (Store.internHelp || []).filter((h) => h.status === 'new').length;
     const pendLeave = all.reduce((n, x) => n + (canDecideLeave(x) ? leavesOf(x.id).filter((l) => l.status === 'pending').length : 0), 0);
     const cards = `<div class="grid g6">
       ${stat('users', reads ? 'นักศึกษาฝึกประสบการณ์' : 'นักศึกษาในความดูแล', active.length, 'คน', '', 'ที่ยังฝึกอยู่', '#/intern?tab=list', tab === 'list' && !q.acc && !q.today && !q.pend && q.active !== 'no')}
       ${stat('calendar-check', 'มาฝึกวันนี้', active.filter((x) => days(x.id).some((d) => d.day === today && d.in_at)).length, 'คน', 'green', dateTh(today), href({ today: 1 }), q.today === '1')}
       ${stat('camera', 'รอเช็คการลงเวลา', pend, 'วัน', 'amber', 'ดูรูปและตำแหน่งแล้วเลือกผลการเช็ค', href({ pend: 1 }), q.pend === '1')}
-      ${stat('message-circle-question', 'ข้อความจากนักศึกษา', 0, 'เรื่อง', 'amber', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', '#/intern?tab=help')}
+      ${stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', '#/intern?tab=help', tab === 'help')}
       ${stat('calendar-x', 'ใบลารออนุมัติ', pendLeave, 'ใบ', 'amber', 'นักศึกษาขอลา', href({ leave: 1 }), q.leave === '1')}
       ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}</div>`;
     const actions = off ? `<button class="btn primary" data-action="intern-new">${icon('user-plus', 'i16')} เพิ่มนักศึกษา</button>
@@ -836,8 +1059,8 @@
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}</div>`
-        + (tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
+      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button>${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button>` : ''}</div>`
+        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
@@ -855,7 +1078,7 @@
           : `<tr><td colspan="7">${UI.empty(all.length ? 'ไม่พบตามเงื่อนไข' : off ? 'ยังไม่มีนักศึกษา · กด "เพิ่มนักศึกษา"' : 'ยังไม่มีนักศึกษาในความดูแลของคุณ', 'school')}</td></tr>`}
         </tbody></table></div></div>`) + `
         ${off && tab === 'list' ? '<p class="muted small">นักศึกษาที่ลบแล้วอยู่ในแท็บ "ที่ลบไว้ (30 วัน)" ของทะเบียนบุคลากร · ประวัติการแก้ไขอยู่ในแท็บ "ประวัติการเปลี่ยนแปลง"</p>' : ''}`,
-      after: () => { if (tab === 'list' || tab === 'report') App.bindFilter('#/intern'); },
+      after: () => { if (tab === 'list' || tab === 'report' || tab === 'help') App.bindFilter('#/intern'); if (tab === 'news') extErr(document.getElementById('content')); },
     };
   }
 
@@ -1142,7 +1365,13 @@
     'intern-eval-cancel': (b) => evalCancel(b.dataset.id),
     'intern-mark': (b) => markDialog(b.dataset.intern, b.dataset.day),
     'intern-void': (b) => voidDialog(b.dataset.id, b.dataset.kind),
+    'intern-bell': () => bellDialog(),
+    'intern-help': () => helpDialog(),
+    'intern-help-reply': (b) => replyDialog(b.dataset.id),
+    'intern-news-new': () => newsEditDialog(null),
+    'intern-news-edit': (b) => newsEditDialog(b.dataset.id),
+    'intern-news-hide': (b) => newsHide(b.dataset.id),
   };
 
-  window.Intern = { page, ACTIONS, viewOf, _test: { selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, _test: { bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

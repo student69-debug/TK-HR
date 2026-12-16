@@ -55,16 +55,6 @@
 .btn.hr-big{height:auto;min-height:72px;justify-content:flex-start;gap:12px;padding:12px 16px;font-size:18px;text-align:left}
 .btn.hr-big span{display:grid;gap:2px}
 .btn.hr-big small{font:400 13px var(--font-body);opacity:.85}
-.hr-week{border-top:1px solid var(--ink-100)}
-.hr-week>summary{display:flex;align-items:center;gap:10px;padding:12px 20px;cursor:pointer;list-style:none;min-height:44px}
-.hr-week>summary::-webkit-details-marker{display:none}
-.hr-week>summary::before{content:'›';font-size:20px;color:var(--ink-400);transition:transform .15s}
-.hr-week[open]>summary::before{transform:rotate(90deg)}
-.hr-log{display:grid;gap:10px;padding:0 20px 12px}
-.hr-log p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.dialog .hr-log{padding:0 0 12px}
-.hr-review{background:var(--navy-50,#eef0fb);border-radius:var(--radius-md,10px);padding:10px 12px}
-.hr-week-act{display:flex;justify-content:flex-end;padding:0 20px 14px}
 /* phone / tablet bottom bar: as many equal columns as visible items (a hidden item used to leave an empty column = the bar sat to the left; user, 16 Dec 2026)
    student teachers: หน้าแรก · ปฏิทิน · round ลงเวลา · รูปของฉัน · ออก; staff: หน้าแรก · บุคลากร · round เมนู · ของฉัน · ออก */
 .tabbar{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
@@ -154,7 +144,6 @@ button.ic-day:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(16,24,
 }
 @media (max-width:640px){
   .hr-check-row{grid-template-columns:minmax(0,1fr)}
-  .hr-week-act .btn{height:44px;width:100%}
 }
 
 /* home: the 5 modules (js/modules.js) */
@@ -349,7 +338,7 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .hr-auth{background:transparent}
 .hr-auth-card{background:var(--glass-strong)}
 .hr-auth-card h2,.hr-auth-brand b,.hr-mod>b{color:var(--navy-900)}
-.hr-mod,.hr-post,.hr-fame,.hr-day,.hr-week,.hr-log{background:rgba(255,255,255,.5);border-color:var(--glass-rim)}
+.hr-mod,.hr-post,.hr-fame,.hr-day{background:rgba(255,255,255,.5);border-color:var(--glass-rim)}
 .hr-post.urgent{background:rgba(255,235,235,.7);border-color:rgba(166,0,0,.25)}
 
 /* no blur where people ask for less transparency (and printouts stay plain) */
@@ -704,3 +693,73 @@ body.intern-mode .tabbar [data-action="logout"],body.intern-mode .tabbar a[data-
 @media (max-width:360px){.ih-chips{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.ih-ring{transition:none}.ih-ring:hover{transform:none}}
 @media (prefers-reduced-transparency:reduce){.ih-chip{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,255,255,.16)}}
+
+/* ---- student-teacher bell, help messages, announcements (16 Dec 2026): red #A60000 glass cards ---- */
+.ib-list{display:grid;gap:10px}
+.ib-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;width:100%;padding:12px;border-radius:18px;text-align:left;font:inherit;color:inherit;
+  background:rgba(255,255,255,.72);border:1px solid rgba(166,0,0,.12);box-shadow:0 4px 14px rgba(120,0,0,.06);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+button.ib-card{cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
+button.ib-card:hover{transform:translateY(-1px);box-shadow:0 10px 24px rgba(120,0,0,.12);border-color:rgba(166,0,0,.3)}
+button.ib-card:focus-visible{outline:2px solid #A60000;outline-offset:2px}
+.ib-card.new{background:linear-gradient(135deg,rgba(255,244,244,.95),rgba(255,255,255,.85));border-color:rgba(166,0,0,.38);box-shadow:0 8px 22px rgba(166,0,0,.12)}
+.ib-ic{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:#fff;background:linear-gradient(135deg,#D42A2A,#A60000 58%,#7A0000);box-shadow:0 6px 14px rgba(166,0,0,.25)}
+.ib-card.reply .ib-ic{background:linear-gradient(135deg,#2f9e5a,#15803d)}
+.ib-pic{display:block;width:64px;height:64px;border-radius:14px;overflow:hidden;background:linear-gradient(145deg,#5b0d14,#A60000 55%,#d8484b)}
+.ib-pic .ib-img{width:100%;height:100%;object-fit:cover;display:block}
+.ib-pic .ib-img:not([src]){visibility:hidden}
+.ib-txt{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.ib-kick{font:600 12px var(--font-display);color:#A60000;letter-spacing:.2px}
+.ib-card.reply .ib-kick{color:#15803d}
+.ib-title{font:500 15.5px/1.35 var(--font-display);color:var(--ink-900,#1f2a37)}
+.ib-card.new .ib-title{font-weight:700}
+.ib-card.new .ib-title::after{content:'';display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:#e11d2e;vertical-align:middle}
+.ib-body{font-size:13.5px;color:var(--ink-600,#4b5563);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ib-mine{font-size:13.5px;color:var(--ink-600,#4b5563)}
+.ib-mine small{color:var(--ink-500,#6b7280)}
+.ib-ans{font-size:14px;background:rgba(21,128,61,.07);border-radius:10px;padding:6px 10px}
+.ib-date{font-size:12px;color:var(--ink-500,#6b7280)}
+.ib-empty{display:grid;justify-items:center;gap:6px;padding:28px 12px;text-align:center;color:var(--ink-500,#6b7280)}
+.ib-empty svg{color:#A60000;opacity:.7}
+.ib-full{display:grid;gap:8px;overflow-wrap:anywhere}
+.ib-full h3{margin:4px 0 0;font:600 19px/1.35 var(--font-display);color:#7A0000}
+.ib-full p{margin:0}
+.ib-fullimg{width:100%;max-height:60vh;object-fit:contain;border-radius:16px;background:#f6f1f1;display:block}
+.ib-fullimg:not([src]){display:none}
+.ib-fullbody{font-size:15px;line-height:1.65}
+/* own messages on the home view */
+.ih-msgs{display:grid;gap:10px;padding:0 20px 18px}
+.ih-msgs-h{margin:2px 0 0;font:600 14px var(--font-display);color:var(--ink-700,#374151)}
+.ih-msg{display:grid;gap:6px;padding:12px;border-radius:14px;background:rgba(255,255,255,.6);border:1px solid rgba(166,0,0,.1);overflow-wrap:anywhere}
+.ih-msg-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ih-msg-t{margin:0}
+.ih-reply{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:12px;background:rgba(21,128,61,.07);color:var(--ink-800,#1f2937);overflow-wrap:anywhere}
+.ih-reply svg{color:#15803d;flex:none;margin-top:2px}
+.ih-reply p{margin:2px 0 0}
+.ih-reply.sm{margin-top:6px;font-size:13px}
+.ih-qbox{display:grid;gap:6px;padding:12px;border-radius:14px;background:rgba(255,244,244,.8);border:1px solid rgba(166,0,0,.14);margin-bottom:12px;overflow-wrap:anywhere}
+.ih-qbox p{margin:0}
+.dialog .ih-reply{margin-bottom:12px}
+/* staff: announcements */
+.in-news{display:grid;gap:10px;padding:0 20px 18px}
+.in-news-item{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px;border-radius:16px;background:rgba(255,255,255,.6);border:1px solid var(--glass-rim,rgba(255,255,255,.7))}
+.in-news-pic{display:grid;place-items:center;width:72px;height:72px;border-radius:14px;overflow:hidden;background:linear-gradient(145deg,#5b0d14,#A60000 55%,#d8484b);color:#fff}
+.in-news-pic .in-news-img{width:100%;height:100%;object-fit:cover;display:block}
+.in-news-pic .in-news-img:not([src]){visibility:hidden}
+.in-news-txt{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.in-news-txt p{margin:2px 0 0;font-size:14px;color:var(--ink-600,#4b5563)}
+.in-news-txt a{display:inline-flex;align-items:center;gap:4px;color:#A60000}
+.nw-prev img{max-width:100%;max-height:220px;margin-top:8px;border-radius:12px;display:block}
+.nw-prev img:not([src]){display:none}
+.ih-helptbl .hr-cellw{max-width:420px}
+.ih-helptbl td:nth-child(4){white-space:nowrap}
+@media (max-width:640px){
+  .in-news{padding:0 14px 14px}
+  .in-news-item{grid-template-columns:56px minmax(0,1fr);}
+  .in-news-pic{width:56px;height:56px}
+  .in-news-item .row-acts{grid-column:1/-1;justify-content:flex-end}
+  .in-news-item .row-acts .icon-btn{width:44px;height:44px}
+  .ih-msgs{padding:0 14px 14px}
+  .ib-pic{width:56px;height:56px}
+}
+@media (prefers-reduced-motion:reduce){button.ib-card{transition:none}button.ib-card:hover{transform:none}}
+@media (prefers-reduced-transparency:reduce){.ib-card{-webkit-backdrop-filter:none;backdrop-filter:none;background:#fff}.ib-card.new{background:#fff6f6}}

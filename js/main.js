@@ -61,8 +61,8 @@
     const cur = path.split('/')[1] || '';
     const key = curKey(cur, q);
     const nav = document.getElementById('nav');
-    // student teacher: one screen per view (16 Dec 2026); unknown v = home (the same rule as Intern.viewOf), used for the sidebar AND the bar
-    const iv = Store.isIntern() ? (['checkin', 'cal', 'eval'].includes(q.v) ? q.v : 'home') : null;
+    // student teacher: one screen per view (16 Dec 2026); unknown v = home (Intern.viewOf = the one rule), used for the sidebar AND the bar
+    const iv = Store.isIntern() ? Intern.viewOf(q) : null;
     if (iv) {
       nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'house', 'หน้าแรก', iv === 'home') + navLink('#/intern?v=checkin', 'scan-face', 'ลงเวลา', iv === 'checkin') +
         navLink('#/intern?v=cal', 'calendar-days', 'ปฏิทิน', iv === 'cal') + navLink('#/intern?v=eval', 'clipboard-check', 'นิเทศ', iv === 'eval');

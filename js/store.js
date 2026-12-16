@@ -53,6 +53,8 @@
   const LEAVE_COLS = 'id,intern_id,kind,start_date,end_date,reason,files,status,decide_name,decide_at,decide_note,by_name,created_at';
   const DED_COLS = 'id,intern_id,points,reason,by_name,at,cancelled_at,cancelled_name';
   const EVAL_COLS = 'id,intern_id,eval_date,scores,note,photos,by_user,by_name,at,cancelled_at,cancelled_name';
+  const NEWS_COLS = 'id,title,body,image,link,by_name,at,updated_at,hidden_at';
+  const HELP_COLS = 'id,intern_id,kind,message,status,reply,reply_by_name,reply_at,at';
 
   const REC_COLS = 'id,kind,user_id,person_id,title,d1,d2,num,status,data,files,decide_name,decide_at,decide_note,by_name,created_at,updated_at';
 
@@ -198,6 +200,7 @@
     internHolidays: [],       // [{day, name}] school holidays over the interns' periods (hr_intern_holidays)
     internLeaves: [],         // leave requests of the interns the reader may see (hr_intern_leaves, RLS decides)
     internDeds: [], internEvals: [], // deductions / evaluations of the interns the reader may see (cancelled ones included, shown struck through)
+    internNews: [], internHelp: [], // announcements of the intern job (staff also get hidden ones) / help messages (RLS: own, mentees, readers); [] while the tables do not exist
     internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
     async internMe() { this.intern = check(await sb.rpc('hr_intern_me')); return this.intern; },
     isIntern() { return !!this.intern; },
@@ -221,13 +224,18 @@
       const leP = Promise.resolve(sb.from('hr_intern_leaves').select(LEAVE_COLS).order('start_date', { ascending: false }).limit(2000)).then((r) => ((r && !r.error && r.data) || []), () => []);
       const deP = Promise.resolve(sb.from('hr_intern_deductions').select(DED_COLS).order('at', { ascending: false }).limit(5000)).then((r) => ((r && !r.error && r.data) || []), () => []);
       const evP = Promise.resolve(sb.from('hr_intern_evals').select(EVAL_COLS).order('eval_date', { ascending: false }).limit(5000)).then((r) => ((r && !r.error && r.data) || []), () => []);
-      const [a, b, hol, sc, lv, de, ev] = await Promise.all([
+      // announcements + help messages (16 Dec 2026): a missing table (migration not applied yet) or a failed request = empty list, the page keeps working
+      const soft = (mk) => { try { return Promise.resolve(mk()).then((r) => ((r && !r.error && r.data) || []), () => []); } catch (e) { return Promise.resolve([]); } };
+      const nwP = soft(() => sb.from('hr_intern_news').select(NEWS_COLS).order('at', { ascending: false }).limit(200));
+      const hpP = soft(() => sb.from('hr_intern_help').select(HELP_COLS).order('at', { ascending: false }).limit(2000));
+      const [a, b, hol, sc, lv, de, ev, nw, hp] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
-        holP, scP, leP, deP, evP,
+        holP, scP, leP, deP, evP, nwP, hpP,
       ]);
       this.interns = check(a); this.internDays = check(b);  // weekly logs are no longer read (16 Dec 2026: the school has none; the table stays)
       this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv; this.internDeds = de; this.internEvals = ev;
+      this.internNews = nw; this.internHelp = hp;
       return this.interns;
     },
     // many student teachers at once (hr_intern_import: intern job, ≤ 200 a call, one transaction per call)
@@ -308,6 +316,24 @@
       this.interns = null;
       return id;
     },
+    // announcements (intern job): a new picture is shrunk to 1280 px JPEG and uploaded FIRST as news/<ms>.jpg, then the row is saved with its path; p = {id?, seen?, title, body, image, link}
+    async internNewsSave(p, file) {
+      const q = { ...p };
+      if (file) {
+        if (!/^image\//.test(file.type || '')) throw new Error('แนบได้เฉพาะรูปภาพ');
+        const blob = await window.UI.shrinkImage(file, 1280, 0.82);
+        const path = `news/${Date.now()}.jpg`;
+        check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: 'image/jpeg' }));
+        q.image = path;
+      }
+      const id = check(await sb.rpc('hr_intern_news_save', { p: q }));
+      await this.loadInterns(true);
+      return id;
+    },
+    async internNewsHide(id) { check(await sb.rpc('hr_intern_news_hide', { p_id: id })); await this.loadInterns(true); },
+    // help / suggestion from the student teacher (5 a Bangkok day) and the reply of the mentor / intern job (done = close it)
+    async internHelpSend(kind, message) { const id = check(await sb.rpc('hr_intern_help_send', { p_kind: kind, p_message: message })); await this.loadInterns(true); return id; },
+    async internHelpReply(id, reply, done) { check(await sb.rpc('hr_intern_help_reply', { p_id: id, p_reply: reply || null, p_done: !!done })); await this.loadInterns(true); },
     async internEvalCancel(id) { check(await sb.rpc('hr_intern_eval_cancel', { p_id: id })); this.interns = null; },
     // the mentor / intern job's decision for a day: present | late | absent | leave, '' = take it back (16 Dec 2026)
     async internMark(intern, day, status, note) { check(await sb.rpc('hr_intern_mark', { p_intern: intern, p_day: day, p: { status: status || '', note: note || '' } })); this.interns = null; },

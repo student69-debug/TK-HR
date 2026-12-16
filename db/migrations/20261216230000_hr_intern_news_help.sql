@@ -190,3 +190,12 @@ begin
 end $$;
 revoke all on function public.hr_intern_help_reply(uuid, text, boolean) from public, anon;
 grant execute on function public.hr_intern_help_reply(uuid, text, boolean) to authenticated;
+
+-- ---------------------------------------------------------------- leave decision push opens the student's ปฏิทิน view (the leave card moved there with the app redesign)
+do $$
+declare v_src text := pg_get_functiondef('public.hr_intern_leave_act(uuid,text,text)'::regprocedure); v_new text;
+begin
+  v_new := replace(v_src, '''#/intern'', ''hr-intern-leave''', '''#/intern?v=cal&go=in-leave'', ''hr-intern-leave''');
+  if v_new = v_src then raise exception 'leave push url patch did not apply'; end if;
+  execute v_new;
+end $$;

@@ -330,6 +330,14 @@ begin
     ok := ok + 1; r := r || E'\nPASS 10i mentor who is also a job holder gets exactly ONE notice (de-dup); another intern-job holder gets one';
   else bad := bad + 1; r := r || E'\nFAIL 10i mentor delta ' || (x3 - x1) || ', job holder delta ' || (n - x2) || ', job2 found = ' || (v_job2 is not null); end if;
 
+  -- ======================================================= leave decision push points at the ปฏิทิน view
+  t := pg_get_functiondef('public.hr_intern_leave_act(uuid,text,text)'::regprocedure);
+  if position('''#/intern?v=cal&go=in-leave'', ''hr-intern-leave''' in t) > 0 and position('''#/intern'', ''hr-intern-leave''' in t) = 0
+     and (select prosecdef and 'search_path=""' = any(proconfig) from pg_proc where oid = 'public.hr_intern_leave_act(uuid,text,text)'::regprocedure)
+     and not has_function_privilege('anon', 'public.hr_intern_leave_act(uuid,text,text)', 'execute') then
+    ok := ok + 1; r := r || E'\nPASS 20 leave decision push opens #/intern?v=cal&go=in-leave (still definer, search_path empty, no anon)';
+  else bad := bad + 1; r := r || E'\nFAIL 20 leave decision push url'; end if;
+
   -- ======================================================= catalog
   if (select count(*) = 4 and bool_and(p.prosecdef and 'search_path=""' = any(p.proconfig)) from pg_proc p
       where p.oid in ('public.hr_intern_news_save(jsonb)'::regprocedure, 'public.hr_intern_news_hide(uuid)'::regprocedure,

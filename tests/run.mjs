@@ -93,7 +93,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     for (const t of ['logs(', 'waiting(', 'intern-log', 'intern-review', 'internLogs', 'บันทึกรายสัปดาห์', 'บันทึกที่ส่ง', 'รอตรวจ', 'weekLabel', 'logDialog', 'reviewDialog', "'intern-checkin'"]) assert.ok(!src.includes(t), 'intern.js still has ' + t);
     for (const t of ['hr_intern_logs', 'internLogs', 'internLogSave', 'internReview', 'hr_intern_log_save', 'hr_intern_review']) assert.ok(!store.includes(t), 'store.js still has ' + t);
     assert.equal(I.weeks, undefined); assert.equal(I.monday, undefined);
-    assert.ok(src.includes("stat('message-circle-question', 'ข้อความจากนักศึกษา', 0, 'เรื่อง', 'amber', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', '#/intern?tab=help')"), 'staff card for help messages');
+    assert.ok(src.includes("stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', '#/intern?tab=help', tab === 'help')"), 'staff card for help messages');
     assert.ok(!src.includes('<th>บันทึก</th>') && !/q\.wait|wait: 1|name="wait"/.test(src), 'no log column / wait filter');
   });
   test('intern self views (16 Dec 2026): one screen per tab, score dialog, no weekly logs', () => {
@@ -222,7 +222,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
     for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
-    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t) || /id="ev-files"/.test(t)), 'file inputs = the Excel import, the profile picture, the leave attachment and the evaluation photos only: check-in pictures come from the live camera');
+    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t) || /id="ev-files"/.test(t) || /id="nw-file"/.test(t)), 'file inputs = the Excel import, the profile picture, the leave attachment, the evaluation photos and the announcement picture only: check-in pictures come from the live camera');
     assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
   });
   test('intern import: pasted lines with -, | or tab, header line skipped', () => {
@@ -463,6 +463,127 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     for (const t of ['href="#/intern?v=checkin"', 'data-action="intern-photo"', 'href="#/intern?v=cal"']) assert.ok(html.includes(t), t);
     assert.equal((html.match(/class="[^"]*tb-intern/g) || []).length, 5);  // home, ปฏิทิน, ลงเวลา, รูปของฉัน, นิเทศ
   });
+  // ---- bell, announcements, help messages (Task 4, 16 Dec 2026)
+  const t4Store = (St, over = {}) => Object.assign(St, { isIntern: () => false, intern: null, job: () => false, me: { id: 'm1' }, profile: { id: 'u1' }, people: [], internHolidays: [], internDays: [], internLeaves: [], internDeds: [], internEvals: [],
+    internScores: new Map(), internNews: [], internHelp: [], interns: [], internSite: null, internReader: () => false,
+    loadInterns: async () => St.interns, loadPeople: async () => [], loadInternSite: async () => null }, over);
+  test('intern bell (16 Dec 2026): announcements + replies, seen per device, no storage', () => {
+    const St = ictx.Store, U = ictx.UI; U.empty = (t) => '<div class="empty">' + t + '</div>';
+    const mem = {}; ictx.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+    const x = { id: 'i1', first_name: 'ก', active: true };
+    t4Store(St, { isIntern: () => true, intern: x, interns: [x],
+      internNews: [{ id: 'n1', title: 'ประกาศ <script>alert(1)</script>', body: 'เนื้อหา "q" <img src=x onerror=alert(1)>', image: 'news/1765800000001.jpg', link: 'https://example.com/a', by_name: 'ครู<b>', at: '2026-12-15T02:00:00Z', updated_at: '2026-12-15T02:00:00Z', hidden_at: null },
+        { id: 'n2', title: 'สอง', body: '', image: 'https://example.com/p.jpg', link: null, by_name: 'ครู', at: '2026-12-14T02:00:00Z', updated_at: '2026-12-14T02:00:00Z', hidden_at: null },
+        { id: 'n3', title: 'ซ่อน', body: '', image: null, link: null, by_name: 'ครู', at: '2026-12-16T02:00:00Z', updated_at: '2026-12-16T02:00:00Z', hidden_at: '2026-12-16T03:00:00Z' }],
+      internHelp: [{ id: 'h1', intern_id: 'i1', kind: 'help', message: 'ช่วย <i>หน่อย</i>', status: 'new', reply: 'ได้ <script>x</script>', reply_by_name: 'พี่<u>', reply_at: '2026-12-16T04:00:00Z', at: '2026-12-16T01:00:00Z' },
+        { id: 'h2', intern_id: 'i1', kind: 'suggest', message: 'ยังไม่ตอบ', status: 'new', reply: null, reply_by_name: null, reply_at: null, at: '2026-12-16T01:30:00Z' }] });
+    assert.equal(I.bellItems().length, 3, 'two visible announcements + one reply; the hidden one and the unanswered message are left out');
+    assert.equal(I.bellItems()[0].key, 'h:h1', 'newest first');
+    assert.equal(I.bellCount(), 3);
+    I.markSeen();
+    assert.equal(I.bellCount(), 0);
+    assert.ok(mem['hr-bell-seen:u1'] && JSON.parse(mem['hr-bell-seen:u1'])['n:n1'] === '2026-12-15T02:00:00Z', 'stored per account');
+    St.internNews[0] = { ...St.internNews[0], updated_at: '2026-12-16T05:00:00Z' };
+    assert.equal(I.bellCount(), 1, 'an edited announcement counts again');
+    St.profile = { id: 'u2' }; assert.equal(I.bellCount(), 3, 'another account on the same device starts unseen'); St.profile = { id: 'u1' };
+    // storage that throws (private mode / blocked): no error, everything unseen
+    ictx.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+    assert.equal(I.bellCount(), 3); assert.doesNotThrow(() => I.markSeen());
+    delete ictx.localStorage; assert.equal(I.bellCount(), 3); assert.doesNotThrow(() => I.markSeen());
+    // the dialog's HTML escapes everything and shows the picture by kind
+    const h = I.bellHtml(I.bellItems(), {});
+    for (const bad of ['<script', '<img src=x', 'ครู<b>', 'พี่<u>', '<i>หน่อย']) assert.ok(!h.includes(bad), 'raw ' + bad);
+    assert.ok(h.includes('ประกาศ &#60;script&#62;') && h.includes('data-pic="hr-intern:news/1765800000001.jpg"') && h.includes('src="https://example.com/p.jpg"') && h.includes('referrerpolicy="no-referrer"'));
+    assert.ok(h.includes('ข้อความของคุณ') && h.includes('คำตอบจาก พี่&#60;u&#62;') && h.includes('class="ib-card new'));
+    assert.ok(I.bellHtml([], {}).includes('ยังไม่มีการแจ้งเตือน'));
+    const full = I.newsFull(St.internNews[0]);
+    assert.ok(!full.includes('<script') && full.includes('href="https://example.com/a"') && full.includes('target="_blank"') && full.includes('rel="noopener"') && full.includes('เปิดลิงก์'));
+    assert.ok(!I.newsFull({ ...St.internNews[0], link: 'javascript:alert(1)', image: 'javascript:alert(2)' }).includes('javascript:'), 'non-https never becomes a link or picture');
+    // a brand-new student teacher: no news, no messages
+    t4Store(St, { isIntern: () => true, intern: { id: 'n0' } });
+    assert.equal(I.bellCount(), 0); assert.ok(!/undefined|NaN|\bnull\b/.test(I.bellHtml(I.bellItems(), {})));
+    const hc = I.helpCard({ id: 'n0', active: true }); assert.ok(!/undefined|NaN|\bnull\b/.test(hc) && hc.includes('data-action="intern-help"'));
+    t4Store(St);
+  });
+  test('intern help card: own 5 newest messages with status and reply, escaped', () => {
+    const St = ictx.Store;
+    const rows = Array.from({ length: 7 }, (_, i) => ({ id: 'h' + i, intern_id: 'i1', kind: i % 2 ? 'suggest' : 'help', message: 'ข้อ<' + i + '>', status: i === 0 ? 'done' : 'new', reply: i === 3 ? 'ตอบ<b>' : null, reply_by_name: i === 3 ? 'ครู' : null, reply_at: i === 3 ? '2026-12-16T05:00:00Z' : null, at: '2026-12-1' + i + 'T01:00:00Z' }));
+    t4Store(St, { isIntern: () => true, intern: { id: 'i1' }, internHelp: rows.concat([{ id: 'zz', intern_id: 'other', kind: 'help', message: 'ของคนอื่น', status: 'new', at: '2026-12-19T01:00:00Z' }]) });
+    const h = I.helpCard({ id: 'i1', active: true });
+    assert.equal((h.match(/class="ih-msg"/g) || []).length, 5, '5 newest own');
+    assert.ok(!h.includes('ของคนอื่น') && !h.includes('ข้อ<') && h.includes('ข้อ&#60;6&#62;') && !h.includes('ข้อ&#60;0&#62;'));
+    assert.ok(h.includes('ตอบแล้ว') && h.includes('รอคำตอบ') && h.includes('ตอบ&#60;b&#62;') && h.includes('ข้อเสนอแนะ') && h.includes('ขอความช่วยเหลือ'));
+    t4Store(St, { isIntern: () => true, intern: { id: 'i1' }, internHelp: [rows[0]] });
+    assert.ok(I.helpCard({ id: 'i1', active: true }).includes('ปิดเรื่องแล้ว'));
+    t4Store(St);
+  });
+  test('intern announcements + help: page, store and database agree', async () => {
+    const mig = fs.readFileSync(new URL('../db/migrations/20261216230000_hr_intern_news_help.sql', import.meta.url), 'utf8');
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    for (const n of ['hr_intern_news_save', 'hr_intern_news_hide', 'hr_intern_help_send', 'hr_intern_help_reply']) {
+      assert.ok(store.includes("sb.rpc('" + n + "'"), 'store calls ' + n); assert.ok(mig.includes('function public.' + n + '('), 'migration has ' + n);
+    }
+    assert.ok(store.includes("`news/${Date.now()}.jpg`") && mig.includes("'^news/[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
+    assert.ok(store.includes("sb.storage.from('hr-intern').upload(path, blob, { contentType: 'image/jpeg' })"));
+    assert.ok(mig.includes('between 1 and 120') && mig.includes('<= 3000') && mig.includes('> 1000') && mig.includes('>= 5'));
+    assert.ok(src.includes('maxlength="120"') && src.includes('maxlength="3000"') && (src.match(/maxlength="1000"/g) || []).length >= 2, 'form limits mirror the database');
+    assert.ok(mig.includes("'''#/intern?v=cal&go=in-leave'', ''hr-intern-leave'''") && mig.includes("'leave push url patch did not apply'"), 'leave push opens the ปฏิทิน view');
+    // staff tabs: help for any staff reader of the page (mentor too), news only for the intern job
+    const St = ictx.Store, U = ictx.UI; U.empty = (t) => '<div class="empty">' + t + '</div>';
+    const xs = [{ id: 'i1', first_name: 'นศ<b>', last_name: 'ก', active: true, mentor_id: 'm1' }, { id: 'i2', first_name: 'นศสอง', active: true, mentor_id: 'other' }];
+    const help = [{ id: 'h1', intern_id: 'i1', kind: 'help', message: 'ช่วย<x>', status: 'new', reply: null, at: '2026-12-16T01:00:00Z' },
+      { id: 'h2', intern_id: 'i2', kind: 'suggest', message: 'เสนอ', status: 'done', reply: 'ตอบ<y>', reply_by_name: 'ครู', reply_at: '2026-12-16T02:00:00Z', at: '2026-12-15T01:00:00Z' }];
+    const news = [{ id: 'n1', title: 'หัว<z>', body: 'ข', image: null, link: null, by_name: 'ผู้<p>', at: '2026-12-15T02:00:00Z', updated_at: '2026-12-15T02:00:00Z', hidden_at: null },
+      { id: 'n2', title: 'ที่ซ่อน', body: '', image: null, link: null, by_name: 'x', at: '2026-12-15T02:00:00Z', updated_at: '2026-12-15T02:00:00Z', hidden_at: '2026-12-16T02:00:00Z' }];
+    ictx.URLSearchParams = URLSearchParams; ictx.document = { getElementById: () => null };
+    const page = ictx.window.Intern.page;
+    t4Store(St, { interns: xs, internHelp: help, internNews: news });  // a mentor of i1 (no job, no reader)
+    let p = await page({ tab: 'help' });
+    assert.ok(p.html.includes('data-href="#/intern?tab=help"') && !p.html.includes('data-href="#/intern?tab=news"'), 'mentor: help tab, no news tab');
+    assert.ok(p.html.includes('ข้อความจากนักศึกษา (1)') && p.html.includes('ช่วย&#60;x&#62;') && !p.html.includes('ช่วย<x>') && p.html.includes('นศ&#60;b&#62;') && p.html.includes('ตอบ&#60;y&#62;'));
+    assert.equal((p.html.match(/data-action="intern-help-reply"/g) || []).length, 1, 'reply only on the own mentee row');
+    p = await page({ tab: 'news' });
+    assert.ok(!p.html.includes('intern-news-new'), 'a mentor never gets the news tab');
+    t4Store(St, { interns: xs, internHelp: help, internNews: news, job: (k) => k === 'intern', internReader: () => true });
+    p = await page({ tab: 'help' });
+    assert.equal((p.html.match(/data-action="intern-help-reply"/g) || []).length, 2, 'the intern job replies to everyone');
+    p = await page({ tab: 'news' });
+    assert.ok(p.html.includes('data-href="#/intern?tab=news"') && p.html.includes('data-action="intern-news-new"') && p.html.includes('หัว&#60;z&#62;') && !p.html.includes('หัว<z>') && !p.html.includes('ที่ซ่อน'), 'job: news tab, hidden ones left out');
+    assert.ok(p.html.includes('data-action="intern-news-edit"') && p.html.includes('data-action="intern-news-hide"'));
+    t4Store(St, { interns: xs, job: (k) => k === 'intern' });
+    p = await page({ tab: 'news' }); assert.ok(p.html.includes('ยังไม่มีประกาศ'));
+    p = await page({ tab: 'help' }); assert.ok(p.html.includes('ยังไม่มีข้อความจากนักศึกษา') && p.html.includes('ข้อความจากนักศึกษา (0)'));
+    // the staff card counts the new messages
+    t4Store(St, { interns: xs, internHelp: help });
+    p = await page({});
+    assert.ok(/ข้อความจากนักศึกษา<\/div><div class="val">1</.test(p.html), 'staff card = new messages');
+    // a student teacher never gets a staff tab
+    t4Store(St, { isIntern: () => true, intern: xs[0], interns: xs, internHelp: help, internNews: news, job: () => true });
+    p = await page({ tab: 'help' });
+    assert.ok(!p.html.includes('intern-help-reply') && !p.html.includes('intern-news-new') && !p.html.includes('data-href="#/intern?tab='), 'students: own app only');
+    t4Store(St);
+  });
+  test('intern store: news and help each read once; missing tables = empty lists, the load still works', async () => {
+    const calls = {};
+    const builder = (k, res) => { const b = { select: () => b, order: () => b, limit: () => b, then: (ok, no) => { calls[k] = (calls[k] || 0) + 1; return Promise.resolve(res).then(ok, no); } }; return b; };
+    const missing = { data: null, error: { message: 'relation does not exist', code: '42P01' } };
+    let tables = { hr_intern_news: missing, hr_intern_help: missing };
+    const sbx = { auth: { onAuthStateChange() {} }, from: (t) => builder(t, tables[t] || { data: t === 'hr_interns' ? [{ id: 'i1' }] : [], error: null }), rpc: (n) => builder('rpc:' + n, { data: [], error: null }) };
+    const sctx = { console, Intl, window: { supabase: { createClient: () => sbx } }, SA_CONFIG: { supabaseUrl: 'u', supabaseKey: 'k' }, location: { hash: '', search: '' },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout, clearTimeout };
+    vm.createContext(sctx); vm.runInContext(store, sctx);
+    const St = sctx.window.Store;
+    await St.loadInterns(true);
+    assert.equal(calls.hr_intern_news, 1); assert.equal(calls.hr_intern_help, 1);
+    assert.equal(St.internNews.length, 0); assert.equal(St.internHelp.length, 0); assert.equal(St.interns.length, 1);
+    tables = { hr_intern_news: { data: [{ id: 'n1' }], error: null }, hr_intern_help: { data: [{ id: 'h1' }, { id: 'h2' }], error: null } };
+    await St.loadInterns(true);
+    assert.equal(calls.hr_intern_news, 2); assert.equal(St.internNews.length, 1); assert.equal(St.internHelp.length, 2);
+    // a thrown request (network) is caught too
+    sbx.from = (t) => (t === 'hr_intern_news' || t === 'hr_intern_help' ? { select: () => { throw new Error('offline'); } } : builder(t, { data: t === 'hr_interns' ? [{ id: 'i1' }] : [], error: null }));
+    await St.loadInterns(true);
+    assert.equal(St.internNews.length, 0); assert.equal(St.internHelp.length, 0);
+  });
   test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
     assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));
     assert.ok(main.includes('Intern.page(q)') && main.includes('Intern.ACTIONS') && main.includes("['pending', 'intern'].includes(p.role) && await Store.internMe()"));
@@ -682,7 +803,7 @@ test('intern app shell (16 Dec 2026): header emblem, bottom bar views, password 
   assert.ok(/e\.detail === 0/.test(main) && /'mousedown'[^\n]*preventDefault/.test(main), 'eye: keyboard keeps focus on the eye, mouse keeps the caret in the field');
   assert.ok(/body\.intern-mode \.topbar \.hr-ibell,body\.intern-mode \.topbar \.hr-logout\{width:44px;height:44px\}/.test(css), 'header buttons 44 px on phones');
   assert.ok(/\.pw-eye\{[^}]*width:44px[^}]*height:44px/.test(css) || /\.pw-eye\{[^}]*height:44px[^}]*width:44px/.test(css), 'eye hit area 44px');
-  assert.ok(main.includes('data-tv') && !main.includes("q.v || 'home'") && (main.match(/\['checkin', 'cal', 'eval'\]\.includes\(q\.v\)/g) || []).length === 1, 'bar and sidebar mark the same normalised view');
+  assert.ok(main.includes('data-tv') && !main.includes("q.v || 'home'") && main.includes('const iv = Store.isIntern() ? Intern.viewOf(q) : null;') && !/'checkin', 'cal', 'eval'/.test(main), 'bar and sidebar mark the view by the one rule (Intern.viewOf)');
   for (const [href, label] of [['#/intern', 'หน้าแรก'], ['#/intern?v=checkin', 'ลงเวลา'], ['#/intern?v=cal', 'ปฏิทิน'], ['#/intern?v=eval', 'นิเทศ']]) assert.ok(main.includes(href) && main.includes(label), 'sidebar ' + label);
 });
 await chain;
