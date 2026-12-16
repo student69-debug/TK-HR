@@ -597,3 +597,10 @@ a.dv-cell:hover{background:#fff;border-color:#f0c9c9}
 .ic-rm{position:absolute;top:-8px;right:-8px;width:44px;height:44px;margin:-10px;border:0;background:none;cursor:pointer;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px;font-size:0}
 .ic-rm::before{content:"✕";font:700 12px/20px Kanit,sans-serif;width:20px;height:20px;text-align:center;border-radius:50%;background:#b91c1c;color:#fff}
 @media (max-width:640px){#in-ded .card-head .btn,#in-eval .card-head .btn{min-height:44px}.ic-ded .ic-lact,.ic-eval .ic-lact{width:100%}.ic-ded .ic-lact .btn,.ic-eval .ic-lact .btn{min-height:44px;flex:1 1 120px}}
+
+/* internship reports (16 Dec 2026): A4 sheet; on phones the preview keeps paper width and scrolls inside its own box */
+@page rpt{size:A4 portrait;margin:12mm}
+.rp-a4{page:rpt}
+.rp-preview .rp-a4{min-width:640px}
+.rp-a4 .rp-tbl tr{break-inside:avoid}
+.rp-a4 .rp-tbl th{background:#f4f5f8}

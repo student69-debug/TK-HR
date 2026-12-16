@@ -100,6 +100,33 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.equal(I.inPeriod({ start_date: '2026-12-15' }, '2026-12-14'), false);
     assert.equal(I.termText({ year: 2569, term: 2 }), '2/2569');
   });
+  test('intern report: all / uni tables, one student sheet, same numbers as the score, everything escaped', () => {
+    const S = ictx.Store;
+    S.internHolidays = [{ day: '2026-12-10', name: 'หยุด<b>' }];
+    S.internScores = new Map([['a', { att: { present: 5, late: 1, absent: 1, leave: 2, pending: 1, score: 40.25 }, ded: { points: 3, score: 17 }, ev: { count: 2, score: 25.5 }, total: 82.75 }], ['b', { att: { score: null }, ded: { points: 0, score: 20 }, ev: { count: 0, score: null }, total: 20 }]]);
+    S.internDays = [{ intern_id: 'a', day: '2026-12-09', in_at: '2026-12-09T02:00:00Z', out_at: null, status: 'present' }, { intern_id: 'a', day: '2026-12-11', in_at: '2026-12-11T02:00:00Z', out_at: '2026-12-11T09:00:00Z', status: null }];
+    S.internLogs = [{ intern_id: 'a', review_at: '2026-12-12' }, { intern_id: 'a', review_at: null }];
+    S.internDeds = [{ intern_id: 'a', points: 3, reason: '<i>สาย</i>', at: '2026-12-09T03:00:00Z', by_name: 'ครู<b>', cancelled_at: null }, { intern_id: 'a', points: 5, reason: 'ยกเลิกแล้ว', at: '2026-12-09T03:00:00Z', cancelled_at: '2026-12-10T00:00:00Z' }];
+    S.internEvals = [{ intern_id: 'a', eval_date: '2026-12-09', scores: { trait: 5, know: 4, teach: 4, assess: 3, manage: 5 }, by_name: 'พี่เลี้ยง', cancelled_at: null }];
+    S.people = []; S.internLeaves = [];
+    const xs = [{ id: 'a', first_name: '<b>กข</b>', last_name: 'ค', university: 'ม<u>ก</u>', start_date: '2026-12-07', end_date: '2026-12-31', active: true }, { id: 'b', first_name: 'ขข', university: 'มข', active: true }, { id: 'c', first_name: 'คค', university: 'ม<u>ก</u>', active: true }];
+    const all = I.reportHtml('all', xs);
+    assert.equal((all.match(/<tr><td>\d+<\/td>/g) || []).length, 3, 'one row per student');
+    assert.ok(all.includes('40.3') || all.includes('40.2'), 'attendance part') ; assert.ok(all.includes('82.8') || all.includes('82.7'), 'total');
+    assert.ok(all.includes('<td>—</td><td>20</td><td>—</td><td><b>20</b>'), 'missing part shown as a dash, not 0');
+    const uni = I.reportHtml('uni', xs.filter((x) => x.university === 'ม<u>ก</u>'));
+    assert.equal((uni.match(/<tr><td>\d+<\/td>/g) || []).length, 2); assert.ok(!uni.includes('ขข'));
+    const one = I.reportHtml('one', [xs[0]]);
+    assert.ok(one.includes('ครูพี่เลี้ยง') && one.includes('ผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ'), 'two signature lines');
+    assert.ok(one.includes('<td>5</td><td>1</td><td>1</td><td>2</td><td>1</td>'), 'counts from the score');
+    assert.ok(one.includes('ธันวาคม') && one.includes('หยุด&#60;b&#62;') && one.includes('ส่งแล้ว 2 สัปดาห์') && one.includes('ตรวจแล้ว 1 สัปดาห์'));
+    assert.ok(one.includes('&#60;i&#62;สาย') && !one.includes('ยกเลิกแล้ว') && one.includes('ยังประเมินไม่ครบ 2 ครั้ง'));
+    for (const h of [all, uni, one]) assert.ok(!/<(b|u|i)>[^<]*(กข|ก<|สาย|พี่)/.test(h.replace(/<b>(\d|—)/g, '')) && !h.includes('<b>กข') && !h.includes('<u>ก') && !h.includes('<i>สาย') && !h.includes('ครู<b>'), 'hostile text escaped');
+    const sh = I.reportSheets('one', [xs[0]]);
+    assert.deepEqual(Object.keys(sh), ['สรุป', 'การลงเวลา', 'การหักคะแนน', 'การประเมิน']);
+    assert.equal(sh['การหักคะแนน'].length, 2); assert.equal(sh['การลงเวลา'].find((r) => r[0] === '2026-12-10')[1], 'วันหยุด · หยุด<b>');
+    assert.equal(Object.keys(I.reportSheets('all', xs)).length, 1); assert.equal(I.reportSheets('all', xs)['คะแนน'].length, 4);
+  });
   test('intern: every database value in intern.js goes through esc()', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
     const raw = src.match(/\$\{(?:x|l|d)\.(?:first_name|last_name|nick|university|major|supervisor|subjects|email|taught|problems|learned|review_note|review_name|ok_name)\}/g);

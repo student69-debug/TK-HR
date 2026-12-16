@@ -616,6 +616,103 @@
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ผลการเช็ค</th>${canRev ? '<th><span class="sr-only">เช็ค</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
   }
 
+  /* ---------------------------------------------------------------- reports (16 Dec 2026): one student teacher / everyone / one university; the same numbers as the score ring (Store.internScores) */
+  const scoreOfId = (id) => (Store.internScores && Store.internScores.get(id)) || null;
+  const partNum = (p) => (p && p.score != null ? num1(p.score) : '—');
+  const totalNum = (s) => (s && s.total != null ? num1(s.total) : '—');
+  // every date of the period (up to today) that is a weekday, plus any date that has a record
+  function reportDays(x, today = bkk()) {
+    const have = new Map(days(x.id).map((d) => [d.day, d])), set = new Set(have.keys());
+    if (x.start_date) {
+      const end = x.end_date && x.end_date < today ? x.end_date : today;
+      for (let k = x.start_date, i = 0; k <= end && i < 400; k = addDays(k, 1), i++) if (!weekend(k)) set.add(k);
+    }
+    return [...set].sort().map((k) => ({ k, d: have.get(k) || null, hol: isHoliday(k) }));
+  }
+  const dayStatusText = (r) => (r.d ? (r.d.status && STATUS[r.d.status] ? STATUS[r.d.status][1] : 'รอเช็ค') : r.hol ? 'วันหยุด · ' + r.hol : 'ไม่ได้ลงเวลา');
+  const monthTh = (m) => new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(m + '-01T00:00:00Z'));
+  const reportHead = (title) => `<div class="rp-head"><div><b>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</b><div class="small">กลุ่มบริหารงานบุคคล · งานฝึกประสบการณ์วิชาชีพ</div></div><span class="rp-secret">เอกสารลับ</span></div><h2>${esc(title)}</h2>`;
+  const rpSigns = () => `<div class="rp-sign"><div>ลงชื่อ ................................................<br>(................................................)<br>ครูพี่เลี้ยง</div><div>ลงชื่อ ................................................<br>(................................................)<br>ผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ</div></div>`;
+  function reportOne(x) {
+    const sc = scoreOfId(x.id), att = (sc && sc.att) || {}, rows = reportDays(x);
+    const months = [...new Set(rows.map((r) => r.k.slice(0, 7)))];
+    const mt = months.map((m) => `<h3>${esc(monthTh(m))}</h3><table class="rp-tbl" data-no-page><thead><tr><th>วันที่</th><th>ผลการเช็ค</th><th>มา</th><th>กลับ</th></tr></thead><tbody>${rows.filter((r) => r.k.startsWith(m)).map((r) => `<tr><td class="nowrap">${esc(WD[new Date(r.k + 'T00:00:00Z').getUTCDay()])} ${esc(dateTh(r.k))}</td><td>${esc(dayStatusText(r))}</td><td>${esc(r.d ? timeTh(r.d.in_at) : '—')}</td><td>${esc(r.d ? timeTh(r.d.out_at) : '—')}</td></tr>`).join('')}</tbody></table>`).join('');
+    const deds = dedsOf(x.id).filter((d) => !d.cancelled_at), evs = evalsOf(x.id).filter((e) => !e.cancelled_at);
+    const dedTot = deds.reduce((n, d) => n + (Number(d.points) || 0), 0);
+    const lg = logs(x.id);
+    return `<div class="rp ir rp-a4">${reportHead('รายงานการฝึกประสบการณ์วิชาชีพรายบุคคล')}
+      <table class="rp-kv" data-no-page><tbody><tr><th>ชื่อ - สกุล</th><td>${esc(fullName(x))}</td></tr><tr><th>มหาวิทยาลัย / สาขา</th><td>${esc([x.university, x.major].filter(Boolean).join(' · ') || '—')}</td></tr>
+        <tr><th>ช่วงฝึก</th><td>${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))}${termText(x) ? ' · ภาคเรียน ' + esc(termText(x)) : ''}</td></tr><tr><th>ครูพี่เลี้ยง</th><td>${esc(mentorName(x) || '—')}</td></tr></tbody></table>
+      <h3>1. สรุปการมาปฏิบัติงาน</h3><table class="rp-tbl" data-no-page><thead><tr><th>มา</th><th>มาสาย</th><th>ขาด</th><th>ลา</th><th>รอเช็ค</th></tr></thead><tbody><tr><td>${esc(att.present ?? 0)}</td><td>${esc(att.late ?? 0)}</td><td>${esc(att.absent ?? 0)}</td><td>${esc(att.leave ?? 0)}</td><td>${esc(att.pending ?? 0)}</td></tr></tbody></table>
+      <h3>2. คะแนน</h3><table class="rp-tbl" data-no-page><thead><tr><th>การมาปฏิบัติงาน (50)</th><th>พฤติกรรม (20)</th><th>การประเมิน / นิเทศ (30)</th><th>รวม (100)</th></tr></thead><tbody><tr><td>${esc(partNum(sc && sc.att))}</td><td>${esc(partNum(sc && sc.ded))}</td><td>${esc(partNum(sc && sc.ev))}</td><td><b>${esc(totalNum(sc))}</b></td></tr></tbody></table>
+      <h3>3. การหักคะแนน</h3>${deds.length ? `<table class="rp-tbl" data-no-page><thead><tr><th>วันที่</th><th>เหตุผล</th><th>หัก</th><th>โดย</th></tr></thead><tbody>${deds.map((d) => `<tr><td class="nowrap">${esc(fmtDate(d.at, true))}</td><td>${esc(d.reason || '')}</td><td>${esc(d.points)}</td><td>${esc(d.by_name || '')}</td></tr>`).join('')}<tr><td colspan="2"><b>รวม</b></td><td colspan="2"><b>${esc(dedTot)}</b></td></tr></tbody></table>` : '<p>ไม่มีการหักคะแนน</p>'}
+      <h3>4. การประเมิน / นิเทศ</h3>${evs.length ? `<table class="rp-tbl" data-no-page><thead><tr><th>วันที่</th>${EVAL_ITEMS.map(([, t]) => `<th>${esc(t)}</th>`).join('')}<th>รวม (25)</th><th>โดย</th></tr></thead><tbody>${evs.map((e) => `<tr><td class="nowrap">${esc(dateTh(e.eval_date))}</td>${EVAL_ITEMS.map(([k]) => `<td>${esc((e.scores && e.scores[k]) ?? '—')}</td>`).join('')}<td>${esc(evalSum(e))}</td><td>${esc(e.by_name || '')}</td></tr>`).join('')}</tbody></table>` : '<p>ยังไม่มีการประเมิน</p>'}
+      ${evs.length < 2 ? '<p><b>ยังประเมินไม่ครบ 2 ครั้ง</b></p>' : ''}
+      <h3>5. บันทึกการฝึกประจำสัปดาห์</h3><p>ส่งแล้ว ${esc(lg.length)} สัปดาห์ · ครูพี่เลี้ยงตรวจแล้ว ${esc(lg.filter((l) => l.review_at).length)} สัปดาห์</p>
+      <h3>6. รายละเอียดการลงเวลา</h3>${mt || '<p>ยังไม่มีข้อมูล</p>'}${rpSigns()}</div>`;
+  }
+  function reportTable(list, title) {
+    return `<div class="rp ir rp-a4">${reportHead(title)}<p>จำนวน ${esc(list.length)} คน</p><table class="rp-tbl" data-no-page><thead><tr><th>ที่</th><th>ชื่อ - สกุล</th><th>มหาวิทยาลัย</th><th>การมา (50)</th><th>พฤติกรรม (20)</th><th>ประเมิน (30)</th><th>รวม (100)</th></tr></thead><tbody>
+      ${list.map((x, i) => { const sc = scoreOfId(x.id); return `<tr><td>${i + 1}</td><td>${esc(fullName(x))}</td><td>${esc(x.university || '—')}</td><td>${esc(partNum(sc && sc.att))}</td><td>${esc(partNum(sc && sc.ded))}</td><td>${esc(partNum(sc && sc.ev))}</td><td><b>${esc(totalNum(sc))}</b></td></tr>`; }).join('') || '<tr><td colspan="7">ไม่มีข้อมูล</td></tr>'}</tbody></table>${rpSigns()}</div>`;
+  }
+  function reportHtml(type, list) {
+    list = list || [];
+    if (type === 'one') return list[0] ? reportOne(list[0]) : `<div class="rp ir rp-a4">${reportHead('รายงานการฝึกประสบการณ์วิชาชีพรายบุคคล')}<p>เลือกนักศึกษาก่อน</p></div>`;
+    const u = type === 'uni' && list[0] ? ' · ' + (list[0].university || '') : '';
+    return reportTable(list, (type === 'uni' ? 'รายงานคะแนนการฝึกประสบการณ์วิชาชีพ ตามมหาวิทยาลัย' : 'รายงานคะแนนการฝึกประสบการณ์วิชาชีพ ทั้งหมด') + u);
+  }
+  // sheets for Excel as arrays of rows (pure, tested); reportXlsx writes them
+  function reportSheets(type, list) {
+    list = list || [];
+    const head = ['ชื่อ - สกุล', 'มหาวิทยาลัย', 'สาขา', 'การมาปฏิบัติงาน (50)', 'พฤติกรรม (20)', 'การประเมิน (30)', 'รวม (100)'];
+    const line = (x) => { const s = scoreOfId(x.id); return [fullName(x), x.university || '', x.major || '', partNum(s && s.att), partNum(s && s.ded), partNum(s && s.ev), totalNum(s)]; };
+    if (type !== 'one') return { 'คะแนน': [head, ...list.map(line)] };
+    const x = list[0]; if (!x) return { 'สรุป': [['ไม่มีข้อมูล']] };
+    const att = (scoreOfId(x.id) || {}).att || {};
+    return {
+      'สรุป': [head, line(x), [], ['มา', 'มาสาย', 'ขาด', 'ลา', 'รอเช็ค'], [att.present ?? 0, att.late ?? 0, att.absent ?? 0, att.leave ?? 0, att.pending ?? 0]],
+      'การลงเวลา': [['วันที่', 'ผลการเช็ค', 'มา', 'กลับ'], ...reportDays(x).map((r) => [r.k, dayStatusText(r), r.d ? timeTh(r.d.in_at) : '', r.d ? timeTh(r.d.out_at) : ''])],
+      'การหักคะแนน': [['วันที่', 'เหตุผล', 'คะแนนที่หัก', 'โดย'], ...dedsOf(x.id).filter((d) => !d.cancelled_at).map((d) => [String(d.at || '').slice(0, 10), d.reason || '', d.points, d.by_name || ''])],
+      'การประเมิน': [['วันที่', ...EVAL_ITEMS.map(([, t]) => t), 'รวม (25)', 'โดย'], ...evalsOf(x.id).filter((e) => !e.cancelled_at).map((e) => [e.eval_date, ...EVAL_ITEMS.map(([k]) => (e.scores && e.scores[k]) ?? ''), evalSum(e), e.by_name || ''])],
+    };
+  }
+  async function reportXlsx(type, list) {
+    const X = await UI.loadXlsx(), wb = X.utils.book_new(), sh = reportSheets(type, list);
+    Object.entries(sh).forEach(([n, aoa]) => X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(aoa), n));
+    X.writeFile(wb, `รายงานฝึกประสบการณ์-${bkk()}.xlsx`);
+  }
+  // print only the sheet: copy it into #print-sheet (styles.css hides everything else while body.printing-sheet)
+  function printSheet(html) {
+    let el = document.getElementById('print-sheet');
+    if (!el) { el = document.createElement('div'); el.id = 'print-sheet'; document.body.appendChild(el); }
+    el.innerHTML = html;
+    document.body.classList.add('printing-sheet');
+    const done = () => { document.body.classList.remove('printing-sheet'); el.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+  }
+  let lastReport = { type: 'one', list: [] };
+  const reportList = (all, q) => {
+    const type = ['one', 'all', 'uni'].includes(q.rt) ? q.rt : 'one';
+    const unis = [...new Set(all.map((x) => x.university).filter(Boolean))].sort();
+    const rid = q.rid && all.some((x) => x.id === q.rid) ? q.rid : (all[0] && all[0].id) || '';
+    const ru = q.ru && unis.includes(q.ru) ? q.ru : unis[0] || '';
+    const list = type === 'one' ? all.filter((x) => x.id === rid) : type === 'uni' ? all.filter((x) => x.university === ru) : all;
+    return { type, unis, rid, ru, list };
+  };
+  function reportTab(all, q) {
+    const r = reportList(all, q);
+    lastReport = { type: r.type, list: r.list };
+    return `<div class="card no-print"><form class="toolbar" data-filter>
+        <select class="select" name="rt" aria-label="ประเภทรายงาน">${opts([['one', 'รายบุคคล'], ['all', 'ทั้งหมด'], ['uni', 'ตามมหาวิทยาลัย']], r.type)}</select>
+        ${r.type === 'one' ? `<select class="select" name="rid" aria-label="นักศึกษา">${opts(all.map((x) => [x.id, fullName(x)]), r.rid)}</select>` : ''}
+        ${r.type === 'uni' ? `<select class="select" name="ru" aria-label="มหาวิทยาลัย">${opts(r.unis.map((u) => [u, u]), r.ru)}</select>` : ''}
+        <input type="hidden" name="tab" value="report">
+        <button type="button" class="btn primary" data-action="intern-report-print">${icon('printer', 'i16')} พิมพ์</button>
+        <button type="button" class="btn green" data-action="intern-report-xlsx">${icon('file-down', 'i16')} ส่งออก Excel</button></form></div>
+      <div class="rp-preview">${reportHtml(r.type, r.list)}</div>`;
+  }
+
   /* ---------------------------------------------------------------- pages */
   async function page(q) {
     if (Store.isIntern()) {
@@ -639,7 +736,7 @@
       && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.wait !== '1' || waiting(x.id)) && (q.today !== '1' || days(x.id).some((d) => d.day === today && d.in_at)) && (q.pend !== '1' || days(x.id).some((d) => !d.status)) && (q.leave !== '1' || leavesOf(x.id).some((l) => l.status === 'pending')));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
-    const tab = q.tab === 'list' || ['acc', 'wait', 'today', 'pend', 'leave', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
+    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'list' || ['acc', 'wait', 'today', 'pend', 'leave', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
     const pendLeave = all.reduce((n, x) => n + (canDecideLeave(x) ? leavesOf(x.id).filter((l) => l.status === 'pending').length : 0), 0);
     const cards = `<div class="grid g6">
@@ -661,8 +758,8 @@
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button></div>`
-        + (tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
+      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}</div>`
+        + (tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
@@ -681,7 +778,7 @@
           : `<tr><td colspan="8">${UI.empty(all.length ? 'ไม่พบตามเงื่อนไข' : off ? 'ยังไม่มีนักศึกษา · กด "เพิ่มนักศึกษา"' : 'ยังไม่มีนักศึกษาในความดูแลของคุณ', 'school')}</td></tr>`}
         </tbody></table></div></div>`) + `
         ${off && tab === 'list' ? '<p class="muted small">นักศึกษาที่ลบแล้วอยู่ในแท็บ "ที่ลบไว้ (30 วัน)" ของทะเบียนบุคลากร · ประวัติการแก้ไขอยู่ในแท็บ "ประวัติการเปลี่ยนแปลง"</p>' : ''}`,
-      after: () => { if (tab === 'list') App.bindFilter('#/intern'); },
+      after: () => { if (tab === 'list' || tab === 'report') App.bindFilter('#/intern'); },
     };
   }
 
@@ -975,6 +1072,8 @@
         run: (pw) => Store.deleteIntern(x.id, pw), onDone: (r) => { if (r === 'ok') { toast('ลบแล้ว · กู้คืนได้ภายใน 30 วัน'); App.go('#/intern'); } else toast('ลบไม่สำเร็จ: ' + r); } });
     },
     'intern-export': () => exportXlsx(),
+    'intern-report-print': () => printSheet(reportHtml(lastReport.type, lastReport.list)),
+    'intern-report-xlsx': () => reportXlsx(lastReport.type, lastReport.list).catch((e) => toast('ส่งออกไม่สำเร็จ: ' + errText(e))),
     'intern-import': () => importDialog(),
     'intern-in': () => checkDialog('in'),
     'intern-out': () => checkDialog('out'),
@@ -1006,5 +1105,5 @@
     'intern-void': (b) => voidDialog(b.dataset.id, b.dataset.kind),
   };
 
-  window.Intern = { page, ACTIONS, _test: { dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, _test: { dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();
