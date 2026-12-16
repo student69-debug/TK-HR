@@ -595,6 +595,7 @@ a.dv-cell:hover{background:#fff;border-color:#f0c9c9}
 .ic-pad{padding:0 16px 8px;margin:0}
 #in-eval .notice{margin:0 16px 8px}
 .ic-kept{position:relative;display:inline-block}
+.ic-kept>.hr-thumb{display:block}
 .ic-rm{position:absolute;top:-8px;right:-8px;width:44px;height:44px;margin:-10px;border:0;background:none;cursor:pointer;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px;font-size:0}
 .ic-rm::before{content:"✕";font:700 12px/20px Kanit,sans-serif;width:20px;height:20px;text-align:center;border-radius:50%;background:#b91c1c;color:#fff}
 @media (max-width:640px){#in-ded .card-head .btn,#in-eval .card-head .btn{min-height:44px}.ic-ded .ic-lact,.ic-eval .ic-lact{width:100%}.ic-ded .ic-lact .btn,.ic-eval .ic-lact .btn{min-height:44px;flex:1 1 120px}}

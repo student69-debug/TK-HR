@@ -402,7 +402,8 @@
       const st = LEAVE_ST[l.status] || ['b-neutral', l.status];
       const act = l.status === 'pending' ? (can ? `<button type="button" class="btn sm green" data-action="intern-leave-approve" data-id="${esc(l.id)}">${icon('check', 'i16')} อนุมัติ</button>
           <button type="button" class="btn sm amber" data-action="intern-leave-reject" data-id="${esc(l.id)}">${icon('x', 'i16')} ไม่อนุมัติ</button>`
-        : self ? `<button type="button" class="btn sm ghost" data-action="intern-leave-cancel" data-id="${esc(l.id)}">${icon('undo-2', 'i16')} ยกเลิกคำขอ</button>` : '') : '';
+        : self ? `<button type="button" class="btn sm blue" data-action="intern-leave-edit" data-id="${esc(l.id)}">${icon('pencil', 'i16')} แก้ไข</button>
+          <button type="button" class="btn sm ghost" data-action="intern-leave-cancel" data-id="${esc(l.id)}">${icon('undo-2', 'i16')} ยกเลิกคำขอ</button>` : '') : '';
       return `<div class="list-row ic-leave"><div class="grow"><div class="ic-lhead"><b>${esc(LEAVE_KIND[l.kind] || l.kind)}</b> <span class="nowrap">${esc(leaveRange(l))}</span> <span class="badge ${st[0]}">${esc(st[1])}</span></div>
           <p class="ic-lreason">${esc(l.reason || '')}</p>${leaveFilesHtml(l)}
           ${l.decide_name ? `<div class="muted small">${esc(l.decide_name)}${l.decide_at ? ' · ' + esc(fmtDate(l.decide_at, true)) : ''}${l.decide_note ? ' · ' + esc(l.decide_note) : ''}</div>` : ''}</div>
@@ -411,28 +412,41 @@
     return `<div class="card" id="in-leave"><div class="card-head"><h3>${icon('calendar-x', 'i16')} การลา</h3>${self && x.active ? `<button type="button" class="btn sm blue" data-action="intern-leave-new">${icon('plus', 'i16')} ขอลา</button>` : ''}</div>
       ${rows || UI.empty('ยังไม่มีคำขอลา', 'calendar-x')}</div>`;
   }
-  function leaveDialog() {
+  // editId = an own pending request (the database refuses any other): same form, prefilled; kept files can be removed (the FULL list is sent)
+  function leaveDialog(editId) {
     const x = Store.intern; if (!x) return;
+    const l = editId ? (Store.internLeaves || []).find((y) => y.id === editId && y.status === 'pending') : null;
+    if (editId && !l) { toast('แก้ไขได้เฉพาะคำขอที่ยังรออนุมัติ'); return; }
+    const kept = l ? (l.files || []).slice() : [];
     const b = leaveBounds(x);
     const dlg = UI.dialog({
-      title: 'ขอลา', submitLabel: 'ส่งคำขอลา', size: 'lg',
+      title: l ? 'แก้ไขคำขอลา' : 'ขอลา', submitLabel: l ? 'บันทึกการแก้ไข' : 'ส่งคำขอลา', size: 'lg',
       body: `<div class="notice">${icon('info', 'i16')}<span>ขอย้อนหลังได้ไม่เกิน 7 วัน ล่วงหน้าไม่เกิน 30 วัน (ในช่วงฝึก ${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))}) · ครูพี่เลี้ยงอนุมัติแล้ววันลาจะถูกบันทึกเป็น "ลา"</span></div>
         <div class="form-grid">
-        <div class="field full"><label>ประเภทการลา <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="ประเภทการลา">${Object.entries(LEAVE_KIND).map(([k, t], i) => `<label class="ic-mark leave"><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'} required><span>${esc(t)}</span></label>`).join('')}</div></div>
-        <div class="field"><label for="lv-from">ตั้งแต่วันที่ <span class="req">*</span></label><input class="input" type="date" id="lv-from" name="start_date" required min="${esc(b.min)}" max="${esc(b.max)}"></div>
-        <div class="field"><label for="lv-to">ถึงวันที่ <span class="req">*</span></label><input class="input" type="date" id="lv-to" name="end_date" required min="${esc(b.min)}" max="${esc(b.max)}"></div>
-        <div class="field full"><label for="lv-reason">เหตุผล <span class="req">*</span></label><textarea class="textarea" id="lv-reason" name="reason" required maxlength="500" rows="3"></textarea></div>
-        <div class="field full"><label for="lv-files">แนบไฟล์ (รูปหรือ PDF ไม่เกิน 3 ไฟล์ เช่น ใบรับรองแพทย์)</label><input class="input lf-file" type="file" id="lv-files" name="files" accept="image/*,application/pdf" multiple></div></div>`,
+        <div class="field full"><label>ประเภทการลา <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="ประเภทการลา">${Object.entries(LEAVE_KIND).map(([k, t], i) => `<label class="ic-mark leave"><input type="radio" name="kind" value="${k}"${(l ? l.kind === k : !i) ? ' checked' : ''} required><span>${esc(t)}</span></label>`).join('')}</div></div>
+        <div class="field"><label for="lv-from">ตั้งแต่วันที่ <span class="req">*</span></label><input class="input" type="date" id="lv-from" name="start_date" required min="${esc(b.min)}" max="${esc(b.max)}"${l ? ` value="${esc(l.start_date)}"` : ''}></div>
+        <div class="field"><label for="lv-to">ถึงวันที่ <span class="req">*</span></label><input class="input" type="date" id="lv-to" name="end_date" required min="${esc(b.min)}" max="${esc(b.max)}"${l ? ` value="${esc(l.end_date)}"` : ''}></div>
+        <div class="field full"><label for="lv-reason">เหตุผล <span class="req">*</span></label><textarea class="textarea" id="lv-reason" name="reason" required maxlength="500" rows="3">${l ? esc(l.reason || '') : ''}</textarea></div>
+        <div class="field full"><label for="lv-files">แนบไฟล์ (รูปหรือ PDF ไม่เกิน 3 ไฟล์ เช่น ใบรับรองแพทย์)</label><div id="lv-kept" class="ic-lfiles"></div><input class="input lf-file" type="file" id="lv-files" name="files" accept="image/*,application/pdf" multiple></div></div>`,
       onSubmit: async (v, form) => {
         const files = Array.from(form.querySelector('#lv-files').files || []);
-        if (files.length > 3) throw new Error('แนบไฟล์ได้ไม่เกิน 3 ไฟล์');
+        if (kept.length + files.length > 3) throw new Error('แนบไฟล์ได้ไม่เกิน 3 ไฟล์');
         if (files.some((f) => f.type !== 'application/pdf' && !/^image\//.test(f.type || ''))) throw new Error('แนบได้เฉพาะรูปภาพหรือ PDF');
         if (files.some((f) => f.type === 'application/pdf' && f.size > 5 * 1024 * 1024)) throw new Error('ไฟล์ PDF ต้องไม่เกิน 5 MB');
         if (!v.start_date || !v.end_date || v.end_date < v.start_date) throw new Error('ช่วงวันที่ลาไม่ถูกต้อง');
-        await Store.internLeaveSave({ kind: v.kind, start_date: v.start_date, end_date: v.end_date, reason: String(v.reason || '').trim() }, files);
+        const p = { kind: v.kind, start_date: v.start_date, end_date: v.end_date, reason: String(v.reason || '').trim() };
+        if (l) { p.id = l.id; p.files = kept.slice(); }
+        await Store.internLeaveSave(p, files);
         App.render();
       },
     });
+    const box = dlg.form.querySelector('#lv-kept');
+    const draw = () => {
+      box.innerHTML = kept.map((f, i) => `<span class="ic-kept">${isPdf(f) ? `<span class="btn sm ghost">${icon('file-text', 'i16')} PDF ${i + 1}</span>` : `<span class="hr-thumb" role="img" aria-label="ไฟล์แนบ ${i + 1}">${UI.picImg('hr-intern', f, 'alt="" loading="lazy"')}</span>`}<button type="button" class="ic-rm" data-rm="${i}" aria-label="เอาไฟล์ที่ ${i + 1} ออก">✕</button></span>`).join('');
+      UI.refreshIcons(); UI.hydratePhotos(box);
+    };
+    box.addEventListener('click', (ev) => { const r = ev.target.closest && ev.target.closest('[data-rm]'); if (r) { kept.splice(Number(r.dataset.rm), 1); draw(); } });
+    draw();
     const from = dlg.form.querySelector('#lv-from'), to = dlg.form.querySelector('#lv-to');
     from.addEventListener('change', () => { if (from.value) { to.min = from.value > b.min ? from.value : b.min; if (to.value && to.value < from.value) to.value = from.value; } });
   }
@@ -1101,6 +1115,7 @@
     },
     'intern-site': () => siteDialog(),
     'intern-leave-new': () => leaveDialog(),
+    'intern-leave-edit': (b) => leaveDialog(b.dataset.id),
     'intern-leave-file': (b) => leaveFile(b.dataset.path),
     'intern-leave-approve': (b) => leaveAct(b.dataset.id, 'approve'),
     'intern-leave-reject': (b) => leaveAct(b.dataset.id, 'reject'),

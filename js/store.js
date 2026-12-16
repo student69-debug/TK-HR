@@ -272,10 +272,10 @@
       return path;
     },
     // a leave request (hr_intern_leave_save): every file is uploaded FIRST (image -> 1280 px jpg, pdf <= 5 MB as it is), then the request is saved with the paths;
-    // a failed save may leave orphan files (accepted). p = {kind, start_date, end_date, reason}; files = File[] (<= 3)
+    // a failed save may leave orphan files (accepted). p = {kind, start_date, end_date, reason, + id and files = the kept paths when editing an own pending request}; files = new File[] (kept + new <= 3)
     async internLeaveSave(p, files) {
-      const list = Array.from(files || []);
-      if (list.length > 3) throw new Error('แนบไฟล์ได้ไม่เกิน 3 ไฟล์');
+      const list = Array.from(files || []), kept = Array.isArray(p.files) ? p.files : [];
+      if (kept.length + list.length > 3) throw new Error('แนบไฟล์ได้ไม่เกิน 3 ไฟล์');
       const t0 = Date.now(), paths = [];
       for (let i = 0; i < list.length; i++) {
         const f = list[i], pdf = f.type === 'application/pdf';
@@ -286,7 +286,7 @@
         check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' }));
         paths.push(path);
       }
-      const id = check(await sb.rpc('hr_intern_leave_save', { p: { ...p, files: paths } }));
+      const id = check(await sb.rpc('hr_intern_leave_save', { p: { ...p, files: kept.concat(paths) } }));
       this.interns = null;
       return id;
     },

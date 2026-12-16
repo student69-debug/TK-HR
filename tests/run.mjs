@@ -272,11 +272,11 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const done = I.scoreRing({ total: 90, att: { score: 45 }, ded: { score: 18 }, ev: { score: 27 } });
     assert.ok(done.includes('lv-good') && !done.includes('คะแนนยังไม่ครบทุกส่วน'));
   });
-  test('intern leave requests (16 Dec 2026): dialog, bounds, escaped list, rights, page / store / database agree', () => {
+  test('intern leave requests (16 Dec 2026): dialog, bounds, escaped list, rights, page / store / database agree', async () => {
     const St = ictx.Store, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
     const add = (n) => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
     const x = { id: 'i1', active: true, mentor_id: 'm1', start_date: add(-3), end_date: add(10) };
-    let cfg = null; const U = ictx.UI; U.dialog = (c) => { cfg = c; return { form: { querySelector: () => ({ addEventListener() {} }) } }; }; U.empty = (t) => 'EMPTY ' + t;
+    let cfg = null; const U = ictx.UI; U.dialog = (c) => { cfg = c; return { form: { querySelector: () => ({ addEventListener() {} }) } }; }; U.empty = (t) => 'EMPTY ' + t; U.refreshIcons = () => {}; U.hydratePhotos = () => {};
     const b = I.leaveBounds(x); assert.equal(b.min, add(-3)); assert.equal(b.max, add(10));
     const b2 = I.leaveBounds({ start_date: add(-100), end_date: add(100) }); assert.equal(b2.min, add(-7)); assert.equal(b2.max, add(30));
     St.intern = x; ictx.window.Intern.ACTIONS['intern-leave-new']();
@@ -294,11 +294,24 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     St.job = (k) => k === 'intern'; h = I.leaveSection(x, false); assert.ok(h.includes('intern-leave-approve'), 'job decides');
     St.job = () => false; St.isIntern = () => true; h = I.leaveSection(x, true);
     assert.ok(h.includes('intern-leave-new') && h.includes('intern-leave-cancel') && !h.includes('intern-leave-approve'), 'student teacher: file + cancel own pending');
-    St.internLeaves = [{ ...St.internLeaves[0], status: 'approved' }]; h = I.leaveSection(x, true); assert.ok(!h.includes('intern-leave-cancel') && h.includes('อนุมัติแล้ว'));
+    assert.ok(h.includes('data-action="intern-leave-edit"'), 'student teacher: edit own pending');
+    // edit: same dialog prefilled; kept files are sent with the new ones (the full list) and the id
+    const pend = St.internLeaves[0];
+    const box = { innerHTML: '', addEventListener() {} };
+    U.dialog = (c) => { cfg = c; return { form: { querySelector: (q) => (q === '#lv-kept' ? box : { addEventListener() {} }) } }; };
+    ictx.window.Intern.ACTIONS['intern-leave-edit']({ dataset: { id: pend.id } });
+    assert.ok(cfg.title === 'แก้ไขคำขอลา' && cfg.body.includes('value="sick" checked') && cfg.body.includes(`value="${today}"`) && cfg.body.includes('ไข้ &#60;b&#62;สูง&#60;/b&#62;</textarea>'), 'prefilled, escaped');
+    assert.ok(box.innerHTML.includes('data-rm="0"') && box.innerHTML.includes('data-rm="1"') && box.innerHTML.includes('PDF 2'), 'kept files listed with remove');
+    let sent = null; const save0 = St.internLeaveSave; St.internLeaveSave = async (p, f) => { sent = { p, f }; };
+    const app0 = ictx.App; ictx.window.App = ictx.App = { render() {} };
+    await cfg.onSubmit({ kind: 'personal', start_date: today, end_date: today, reason: ' ใหม่ ' }, { querySelector: () => ({ files: [] }) });
+      assert.equal(sent.p.id, pend.id); assert.deepEqual(Array.from(sent.p.files), pend.files); assert.equal(sent.p.reason, 'ใหม่'); assert.equal(sent.p.kind, 'personal');
+      St.internLeaveSave = save0; ictx.window.App = ictx.App = app0;
+      St.internLeaves = [{ ...pend, status: 'approved' }]; h = I.leaveSection(x, true); assert.ok(!h.includes('intern-leave-cancel') && !h.includes('intern-leave-edit') && h.includes('อนุมัติแล้ว'));
     St.isIntern = () => false; St.internLeaves = [];
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
     const mig = fs.readFileSync(new URL('../db/migrations/20261216200000_hr_intern_leave.sql', import.meta.url), 'utf8');
-    assert.ok(store.includes("sb.rpc('hr_intern_leave_save', { p: { ...p, files: paths } })") && store.includes("sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })") && store.includes("upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' })"));
+    assert.ok(store.includes("sb.rpc('hr_intern_leave_save', { p: { ...p, files: kept.concat(paths) } })") && store.includes("sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })") && store.includes("upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' })"));
     assert.ok(store.includes("`${this.intern.id}/leave-${t0 + i}.${pdf ? 'pdf' : 'jpg'}`") && mig.includes('leave-[0-9]{10,14}'), 'upload path matches the storage rule');
     assert.ok(mig.includes('revoke all on function public.hr_intern_leave_save(jsonb) from public, anon') && mig.includes("'approve', 'reject', 'cancel'"));
     assert.ok(src.includes("q.leave !== '1'") && src.includes("href({ leave: 1 })"), 'pending-leave card filters the list');
