@@ -338,6 +338,48 @@ begin
     ok := ok + 1; r := r || E'\nPASS 20 leave decision push opens #/intern?v=cal&go=in-leave (still definer, search_path empty, no anon)';
   else bad := bad + 1; r := r || E'\nFAIL 20 leave decision push url'; end if;
 
+  -- ======================================================= storage: the uploader deletes an own unused news file (a save that failed), nothing else
+  insert into storage.objects (bucket_id, name, owner_id) values ('hr-intern', 'news/1765800000004.jpg', v_adm::text);
+  perform set_config('storage.allow_delete_query', 'true', true);  -- lets the DELETE reach the policies (Supabase blocks direct deletes otherwise); rolled back
+  perform set_config('request.jwt.claims', json_build_object('sub', v_teacher, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  delete from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000004.jpg'; get diagnostics x1 = row_count;
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  delete from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000002.jpg'; get diagnostics x2 = row_count;
+  delete from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000004.jpg'; get diagnostics x3 = row_count;
+  reset role;
+  if x1 = 0 then ok := ok + 1; r := r || E'\nPASS 21a another user cannot delete someone else''s news file';
+  else bad := bad + 1; r := r || E'\nFAIL 21a other user deleted ' || x1; end if;
+  if x2 = 0 and exists (select 1 from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000002.jpg') then
+    ok := ok + 1; r := r || E'\nPASS 21b the owner cannot delete a news file an announcement uses';
+  else bad := bad + 1; r := r || E'\nFAIL 21b in-use file deleted ' || x2; end if;
+  if x3 = 1 and not exists (select 1 from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000004.jpg') then
+    ok := ok + 1; r := r || E'\nPASS 21c the owner deletes an own unused news file';
+  else bad := bad + 1; r := r || E'\nFAIL 21c own unused file deleted ' || x3; end if;
+  perform set_config('storage.allow_delete_query', 'false', true);
+
+  -- ======================================================= picture / link longer than 600 characters
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  e := null; m := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'https://example.com/' || repeat('a', 590) || '.jpg')); exception when others then e := sqlstate; m := sqlerrm; end;
+  if e = 'P0001' and m = 'ลิงก์รูปยาวเกิน 600 ตัวอักษร' then ok := ok + 1; r := r || E'\nPASS 22a picture link over 600 characters refused';
+  else bad := bad + 1; r := r || E'\nFAIL 22a -> ' || coalesce(e, 'accepted') || ' ' || coalesce(m, ''); end if;
+  e := null; m := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'link', 'https://example.com/' || repeat('a', 590))); exception when others then e := sqlstate; m := sqlerrm; end;
+  if e = 'P0001' and m = 'ลิงก์ยาวเกิน 600 ตัวอักษร' then ok := ok + 1; r := r || E'\nPASS 22b link over 600 characters refused';
+  else bad := bad + 1; r := r || E'\nFAIL 22b -> ' || coalesce(e, 'accepted') || ' ' || coalesce(m, ''); end if;
+  reset role;
+
+  -- ======================================================= an intern whose training ended gets a clear refusal
+  update public.hr_interns set active = false where id = v_a;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_stu, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  e := null; m := null; begin perform public.hr_intern_help_send('help', 'หลังสิ้นสุด'); exception when others then e := sqlstate; m := sqlerrm; end;
+  reset role;
+  if e = '42501' and m = 'สิ้นสุดการฝึกแล้ว · ส่งข้อความไม่ได้' then ok := ok + 1; r := r || E'\nPASS 23 an ended (inactive) intern cannot send and is told so';
+  else bad := bad + 1; r := r || E'\nFAIL 23 -> ' || coalesce(e, 'accepted') || ' ' || coalesce(m, ''); end if;
+
   -- ======================================================= catalog
   if (select count(*) = 4 and bool_and(p.prosecdef and 'search_path=""' = any(p.proconfig)) from pg_proc p
       where p.oid in ('public.hr_intern_news_save(jsonb)'::regprocedure, 'public.hr_intern_news_hide(uuid)'::regprocedure,

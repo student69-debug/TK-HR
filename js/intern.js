@@ -706,7 +706,7 @@
     const mine = helpOf(x.id).slice(0, 5);
     return `<div class="card" id="in-help"><div class="card-head"><h3>${icon('life-buoy', 'i16')} ขอความช่วยเหลือ / ข้อเสนอแนะ</h3></div>
       <p class="muted small ih-pad">ติดปัญหาการฝึก หรืออยากเสนอแนะอะไร ส่งถึงครูพี่เลี้ยงและผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ · คำตอบขึ้นที่กระดิ่งมุมขวาบน</p>
-      <div class="ih-helpbtn"><button class="btn primary" data-action="intern-help">${icon('message-circle-question', 'i16')} ขอความช่วยเหลือ / ข้อเสนอแนะ</button></div>
+      ${x.active === false ? `<div class="notice ih-ended">${icon('lock', 'i16')}<span>สิ้นสุดการฝึกแล้ว · ส่งข้อความไม่ได้</span></div>` : `<div class="ih-helpbtn"><button class="btn primary" data-action="intern-help">${icon('message-circle-question', 'i16')} ขอความช่วยเหลือ / ข้อเสนอแนะ</button></div>`}
       ${mine.length ? `<div class="ih-msgs"><h4 class="ih-msgs-h">ข้อความล่าสุดของฉัน</h4>${mine.map((h) => `<div class="ih-msg">
         <div class="ih-msg-top">${kindBadge(h.kind)}${stBadgeH(h)}<span class="muted small">${esc(fmtDate(h.at, true))}</span></div>
         <p class="ih-msg-t">${lines(h.message)}</p>
@@ -715,6 +715,7 @@
   };
   function helpDialog() {
     if (!Store.isIntern()) return;
+    if (Store.intern && Store.intern.active === false) { toast('สิ้นสุดการฝึกแล้ว · ส่งข้อความไม่ได้'); return; }
     UI.dialog({
       title: 'ขอความช่วยเหลือ / ข้อเสนอแนะ', submitLabel: 'ส่งข้อความ',
       body: `<div class="notice">${icon('send', 'i16')}<span>ข้อความถึงครูพี่เลี้ยงและผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ · คำตอบขึ้นที่กระดิ่งมุมขวาบน</span></div>
@@ -824,7 +825,7 @@
     const x = (Store.interns || []).find((y) => y.id === h.intern_id);
     const closed = h.status === 'done';
     if (!canReply(x)) { toast('ตอบได้เฉพาะครูพี่เลี้ยงของนักศึกษาคนนี้ หรือผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ'); return; }
-    UI.dialog({
+    const d = UI.dialog({
       title: 'ตอบข้อความนักศึกษา', submitLabel: 'บันทึกคำตอบ',
       body: `<div class="ih-qbox"><div class="ih-msg-top">${kindBadge(h.kind)}${stBadgeH(h)}<span class="muted small">${esc(x ? fullName(x) : 'นักศึกษา')} · ${esc(fmtDate(h.at, true))}</span></div><p>${lines(h.message)}</p></div>
         ${h.reply ? `<div class="ih-reply">${icon('message-square-reply', 'i16')}<div><b>คำตอบเดิมจาก ${esc(h.reply_by_name || 'ครู')} · ${esc(fmtDate(h.reply_at, true))}</b><p>${lines(h.reply)}</p></div></div>` : ''}
@@ -832,7 +833,7 @@
         ${closed ? `<p class="muted small full">${icon('check-circle-2', 'i16')} ปิดเรื่องแล้ว · พิมพ์คำตอบใหม่ได้ถ้าต้องการแก้คำตอบ</p>` : '<label class="check full"><input type="checkbox" name="done"> ปิดเรื่อง (ดำเนินการเสร็จแล้ว)</label>'}`,
       onSubmit: async (v) => {
         const reply = String(v.reply || '').trim(), done = closed || v.done === 'on';
-        if (!reply && closed) return; // a closed message with no new answer: nothing to send
+        if (!reply && closed) { d.close(); return false; } // a closed message with no new answer: nothing to send, no success toast
         if (!reply && !done) throw new Error('พิมพ์คำตอบ หรือติ๊ก "ปิดเรื่อง"');
         await Store.internHelpReply(h.id, reply, done);
         App.render();

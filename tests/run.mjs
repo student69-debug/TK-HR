@@ -528,9 +528,14 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     // review fixes (17 Dec 2026): failed save drops its own upload; waiting count; closed message; chosen tab in view; patch order note
     assert.ok(store.includes("await sb.storage.from('hr-intern').remove([q.image])"), 'a failed save removes the picture it uploaded');
     assert.ok(src.includes("h.status === 'new' && !h.reply_at") && src.includes("'amber', 'รอคำตอบ'"), 'staff count = messages still waiting for an answer');
-    assert.ok(src.includes("done = closed || v.done === 'on'") && src.includes('if (!reply && closed) return;') && !src.includes(' checked disabled'), 'closed message: no disabled tick, empty reply sends nothing');
+    assert.ok(src.includes("done = closed || v.done === 'on'") && src.includes('if (!reply && closed) { d.close(); return false; }') && !src.includes(' checked disabled'), 'closed message: no disabled tick, empty reply sends nothing');
     assert.ok(src.includes("document.querySelector('.tabs .on')") && src.includes("inline: 'nearest'"), 'chosen staff tab scrolled into view');
     assert.ok(/Not idempotent: must run after 20261216200000_hr_intern_leave\.sql/.test(mig), 'leave_act patch documents its order');
+    // final review (17 Dec 2026): ended intern, own unused news file may be deleted, 600-char links
+    assert.ok(src.includes("x.active === false ? `<div class=\"notice ih-ended\">") && src.includes("Store.intern.active === false) { toast('สิ้นสุดการฝึกแล้ว · ส่งข้อความไม่ได้')"), 'ended intern: no send button, dialog refused');
+    assert.ok(mig.includes('"hr intern news photo delete" on storage.objects for delete to authenticated') && mig.includes('n.image = objects.name')
+      && mig.indexOf('"hr intern news photo delete"') > mig.indexOf('create table public.hr_intern_news'), 'owner deletes an unused news file (policy after the table)');
+    assert.ok(mig.includes("char_length(v_image) > 600") && mig.includes("char_length(v_link) > 600") && mig.includes("'สิ้นสุดการฝึกแล้ว · ส่งข้อความไม่ได้'"), 'database: 600-char links, ended intern message');
     assert.ok(mig.includes('between 1 and 120') && mig.includes('<= 3000') && mig.includes('> 1000') && mig.includes('>= 5'));
     assert.ok(src.includes('maxlength="120"') && src.includes('maxlength="3000"') && (src.match(/maxlength="1000"/g) || []).length >= 2, 'form limits mirror the database');
     assert.ok(mig.includes("'''#/intern?v=cal&go=in-leave'', ''hr-intern-leave'''") && mig.includes("'leave push url patch did not apply'"), 'leave push opens the ปฏิทิน view');

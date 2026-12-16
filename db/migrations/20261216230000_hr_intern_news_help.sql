@@ -3,7 +3,8 @@
 --   (title, text, one picture = news/<ms>.jpg in hr-intern or an https link, one https link). Student teachers and staff read the visible ones. Hidden = never shown again, row kept.
 -- * public.hr_intern_help + hr_intern_help_send / hr_intern_help_reply: a student teacher sends a help request or a suggestion (5 a Bangkok day);
 --   the mentor and the intern job get a push; they (or the intern job) reply and may mark it done. No bin: nothing is deleted.
--- * Storage: the intern job may upload news/<ms>.jpg into hr-intern (20 a day); staff and student teachers may read news/*.
+-- * Storage: the intern job may upload news/<ms>.jpg into hr-intern (20 a day); staff and student teachers may read news/*;
+--   the uploader may delete an own news/* file that no announcement uses (a save that failed after the upload).
 
 -- ---------------------------------------------------------------- announcements
 create table public.hr_intern_news (
@@ -67,6 +68,9 @@ create policy "hr intern news photo" on storage.objects for insert to authentica
   with check (bucket_id = 'hr-intern' and private.hr_news_upload_ok(name));
 create policy "hr intern news read" on storage.objects for select to authenticated
   using (bucket_id = 'hr-intern' and name like 'news/%' and ((select private.is_staff()) or (select private.hr_my_intern()) is not null));
+create policy "hr intern news photo delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'hr-intern' and name like 'news/%' and owner_id = (select auth.uid())::text
+         and not exists (select 1 from public.hr_intern_news n where n.image = objects.name));
 
 -- ---------------------------------------------------------------- announcements: save / hide
 -- p: id (edit a visible one), title, body, image, link, seen (= updated_at of the row being edited)
@@ -93,6 +97,8 @@ begin
   end if;
   if char_length(v_title) not between 1 and 120 then raise exception 'ชื่อประกาศต้องมี 1–120 ตัวอักษร'; end if;
   if char_length(v_body) > 3000 then raise exception 'ข้อความยาวเกิน 3000 ตัวอักษร'; end if;
+  if char_length(v_image) > 600 then raise exception 'ลิงก์รูปยาวเกิน 600 ตัวอักษร'; end if;
+  if char_length(v_link) > 600 then raise exception 'ลิงก์ยาวเกิน 600 ตัวอักษร'; end if;
   if v_image is not null then
     if v_image like 'news/%' then
       if v_image !~ '^news/[0-9]{10,14}\.jpg$' then raise exception 'รูปประกาศไม่ถูกต้อง'; end if;
@@ -141,7 +147,10 @@ create function public.hr_intern_help_send(p_kind text, p_message text) returns 
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid := private.hr_my_intern(); v_i public.hr_interns; v_msg text := btrim(coalesce(p_message, '')); v_new uuid; v_to uuid[];
 begin
-  if v_id is null then raise exception 'บัญชีนี้ไม่ได้ลงทะเบียนเป็นนักศึกษาฝึกประสบการณ์' using errcode = '42501'; end if;
+  if v_id is null then
+    if exists (select 1 from public.hr_interns i where i.user_id = auth.uid() and not i.active) then
+      raise exception 'สิ้นสุดการฝึกแล้ว · ส่งข้อความไม่ได้' using errcode = '42501'; end if;
+    raise exception 'บัญชีนี้ไม่ได้ลงทะเบียนเป็นนักศึกษาฝึกประสบการณ์' using errcode = '42501'; end if;
   select * into v_i from public.hr_interns where id = v_id and active for update;  -- serializes one student teacher's sends (5-a-day cap)
   if not found then raise exception 'บัญชีนี้ไม่ได้ลงทะเบียนเป็นนักศึกษาฝึกประสบการณ์' using errcode = '42501'; end if;
   if p_kind is null or p_kind not in ('help', 'suggest') then raise exception 'เลือกประเภทข้อความ'; end if;
