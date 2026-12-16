@@ -50,6 +50,8 @@
 
   const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name';
 
+  const LEAVE_COLS = 'id,intern_id,kind,start_date,end_date,reason,files,status,decide_name,decide_at,decide_note,by_name,created_at';
+
   const REC_COLS = 'id,kind,user_id,person_id,title,d1,d2,num,status,data,files,decide_name,decide_at,decide_note,by_name,created_at,updated_at';
 
   const Store = {
@@ -192,6 +194,7 @@
     intern: null,     // the signed-in student teacher's own row (hr_intern_me) or null
     interns: null, internDays: null, internLogs: null,
     internHolidays: [],       // [{day, name}] school holidays over the interns' periods (hr_intern_holidays)
+    internLeaves: [],         // leave requests of the interns the reader may see (hr_intern_leaves, RLS decides)
     internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
     async internMe() { this.intern = check(await sb.rpc('hr_intern_me')); return this.intern; },
     isIntern() { return !!this.intern; },
@@ -212,14 +215,15 @@
         try { const h = await sb.rpc('hr_intern_holidays', { p_from: from, p_to: to }); return h && !h.error && Array.isArray(h.data) ? h.data : []; } catch (e) { return []; }
       });
       const scP = Promise.resolve(sb.rpc('hr_intern_scores')).then((r) => new Map(((r && !r.error && r.data) || []).map((o) => [o.intern_id, o.score])), () => new Map());
-      const [a, b, c, hol, sc] = await Promise.all([
+      const leP = Promise.resolve(sb.from('hr_intern_leaves').select(LEAVE_COLS).order('start_date', { ascending: false }).limit(2000)).then((r) => ((r && !r.error && r.data) || []), () => []);
+      const [a, b, c, hol, sc, lv] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
         sb.from('hr_intern_logs').select('id,intern_id,week_start,taught,problems,learned,submitted_at,review_note,review_name,review_at').order('week_start', { ascending: false }).limit(5000),
-        holP, scP,
+        holP, scP, leP,
       ]);
       this.interns = check(a); this.internDays = check(b); this.internLogs = check(c);
-      this.internHolidays = hol; this.internScores = sc;
+      this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv;
       return this.interns;
     },
     // many student teachers at once (hr_intern_import: intern job, ≤ 200 a call, one transaction per call)
@@ -262,6 +266,27 @@
       this.intern.photo = path; this.interns = null;
       return path;
     },
+    // a leave request (hr_intern_leave_save): every file is uploaded FIRST (image -> 1280 px jpg, pdf <= 5 MB as it is), then the request is saved with the paths;
+    // a failed save may leave orphan files (accepted). p = {kind, start_date, end_date, reason}; files = File[] (<= 3)
+    async internLeaveSave(p, files) {
+      const list = Array.from(files || []);
+      if (list.length > 3) throw new Error('แนบไฟล์ได้ไม่เกิน 3 ไฟล์');
+      const t0 = Date.now(), paths = [];
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i], pdf = f.type === 'application/pdf';
+        if (!pdf && !/^image\//.test(f.type || '')) throw new Error('แนบได้เฉพาะรูปภาพหรือ PDF');
+        if (pdf && f.size > 5 * 1024 * 1024) throw new Error('ไฟล์ PDF ต้องไม่เกิน 5 MB');
+        const blob = pdf ? f : await window.UI.shrinkImage(f, 1280, 0.82);
+        const path = `${this.intern.id}/leave-${t0 + i}.${pdf ? 'pdf' : 'jpg'}`;
+        check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' }));
+        paths.push(path);
+      }
+      const id = check(await sb.rpc('hr_intern_leave_save', { p: { ...p, files: paths } }));
+      this.interns = null;
+      return id;
+    },
+    // approve (writes ลา on the workdays: the page reloads the intern data) / reject (note required) / cancel (own pending)
+    async internLeaveAct(id, action, note) { check(await sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },
     // the mentor / intern job's decision for a day: present | late | absent | leave, '' = take it back (16 Dec 2026)
     async internMark(intern, day, status, note) { check(await sb.rpc('hr_intern_mark', { p_intern: intern, p_day: day, p: { status: status || '', note: note || '' } })); this.interns = null; },
     // cancel only the arrival or only the departure of a day

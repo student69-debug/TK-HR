@@ -378,6 +378,89 @@
 
   const mentorName = (x) => { const m = (Store.people || []).find((p) => p.id === x.mentor_id) || (Store.me && Store.me.id === x.mentor_id ? Store.me : null); return m ? fullName(m) : x.mentor_name || ''; };
 
+  /* ---------------------------------------------------------------- leave requests (16 Dec 2026): the student teacher files, the mentor / intern job decides */
+  const LEAVE_KIND = { sick: 'ลาป่วย', personal: 'ลากิจ' };
+  const LEAVE_ST = { pending: ['b-warning', 'รออนุมัติ'], approved: ['b-success', 'อนุมัติแล้ว'], rejected: ['b-danger', 'ไม่อนุมัติ'], cancelled: ['b-neutral', 'ยกเลิกแล้ว'] };
+  const leavesOf = (id) => (Store.internLeaves || []).filter((l) => l.intern_id === id);
+  const canDecideLeave = (x) => !Store.isIntern() && !!(Store.job('intern') || (Store.me && x.mentor_id === Store.me.id)); // any day (the today-only rule is for check-ins)
+  const leaveRange = (l) => (l.start_date === l.end_date ? dateTh(l.start_date) : `${dateTh(l.start_date)} – ${dateTh(l.end_date)}`);
+  // the dates a new request may use: today−7 … today+30, clipped to the training period (the database checks the same)
+  const leaveBounds = (x, today = bkk()) => {
+    const lo = addDays(today, -7), hi = addDays(today, 30);
+    return { min: x.start_date && x.start_date > lo ? x.start_date : lo, max: x.end_date && x.end_date < hi ? x.end_date : hi };
+  };
+  const isPdf = (path) => /\.pdf$/i.test(path || '');
+  const leaveFilesHtml = (l) => ((l.files || []).length ? `<div class="ic-lfiles">${l.files.map((f, i) => (isPdf(f)
+    ? `<button type="button" class="btn sm ghost" data-action="intern-leave-file" data-path="${esc(f)}">${icon('file-text', 'i16')} PDF ${i + 1}</button>`
+    : `<button type="button" class="hr-thumb" data-action="intern-leave-file" data-path="${esc(f)}" aria-label="เปิดไฟล์แนบ ${i + 1}">${UI.picImg('hr-intern', f, 'alt="" loading="lazy"')}</button>`)).join('')}</div>` : '');
+  function leaveSection(x, self) {
+    const list = leavesOf(x.id), can = canDecideLeave(x);
+    const rows = list.map((l) => {
+      const st = LEAVE_ST[l.status] || ['b-neutral', l.status];
+      const act = l.status === 'pending' ? (can ? `<button type="button" class="btn sm green" data-action="intern-leave-approve" data-id="${esc(l.id)}">${icon('check', 'i16')} อนุมัติ</button>
+          <button type="button" class="btn sm amber" data-action="intern-leave-reject" data-id="${esc(l.id)}">${icon('x', 'i16')} ไม่อนุมัติ</button>`
+        : self ? `<button type="button" class="btn sm ghost" data-action="intern-leave-cancel" data-id="${esc(l.id)}">${icon('undo-2', 'i16')} ยกเลิกคำขอ</button>` : '') : '';
+      return `<div class="list-row ic-leave"><div class="grow"><div class="ic-lhead"><b>${esc(LEAVE_KIND[l.kind] || l.kind)}</b> <span class="nowrap">${esc(leaveRange(l))}</span> <span class="badge ${st[0]}">${esc(st[1])}</span></div>
+          <p class="ic-lreason">${esc(l.reason || '')}</p>${leaveFilesHtml(l)}
+          ${l.decide_name ? `<div class="muted small">${esc(l.decide_name)}${l.decide_at ? ' · ' + esc(fmtDate(l.decide_at, true)) : ''}${l.decide_note ? ' · ' + esc(l.decide_note) : ''}</div>` : ''}</div>
+        ${act ? `<div class="ic-lact">${act}</div>` : ''}</div>`;
+    }).join('');
+    return `<div class="card" id="in-leave"><div class="card-head"><h3>${icon('calendar-x', 'i16')} การลา</h3>${self && x.active ? `<button type="button" class="btn sm blue" data-action="intern-leave-new">${icon('plus', 'i16')} ขอลา</button>` : ''}</div>
+      ${rows || UI.empty('ยังไม่มีคำขอลา', 'calendar-x')}</div>`;
+  }
+  function leaveDialog() {
+    const x = Store.intern; if (!x) return;
+    const b = leaveBounds(x);
+    const dlg = UI.dialog({
+      title: 'ขอลา', submitLabel: 'ส่งคำขอลา', size: 'lg',
+      body: `<div class="notice">${icon('info', 'i16')}<span>ขอย้อนหลังได้ไม่เกิน 7 วัน ล่วงหน้าไม่เกิน 30 วัน (ในช่วงฝึก ${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))}) · ครูพี่เลี้ยงอนุมัติแล้ววันลาจะถูกบันทึกเป็น "ลา"</span></div>
+        <div class="form-grid">
+        <div class="field full"><label>ประเภทการลา <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="ประเภทการลา">${Object.entries(LEAVE_KIND).map(([k, t], i) => `<label class="ic-mark leave"><input type="radio" name="kind" value="${k}"${i ? '' : ' checked'} required><span>${esc(t)}</span></label>`).join('')}</div></div>
+        <div class="field"><label for="lv-from">ตั้งแต่วันที่ <span class="req">*</span></label><input class="input" type="date" id="lv-from" name="start_date" required min="${esc(b.min)}" max="${esc(b.max)}"></div>
+        <div class="field"><label for="lv-to">ถึงวันที่ <span class="req">*</span></label><input class="input" type="date" id="lv-to" name="end_date" required min="${esc(b.min)}" max="${esc(b.max)}"></div>
+        <div class="field full"><label for="lv-reason">เหตุผล <span class="req">*</span></label><textarea class="textarea" id="lv-reason" name="reason" required maxlength="500" rows="3"></textarea></div>
+        <div class="field full"><label for="lv-files">แนบไฟล์ (รูปหรือ PDF ไม่เกิน 3 ไฟล์ เช่น ใบรับรองแพทย์)</label><input class="input lf-file" type="file" id="lv-files" name="files" accept="image/*,application/pdf" multiple></div></div>`,
+      onSubmit: async (v, form) => {
+        const files = Array.from(form.querySelector('#lv-files').files || []);
+        if (files.length > 3) throw new Error('แนบไฟล์ได้ไม่เกิน 3 ไฟล์');
+        if (files.some((f) => f.type !== 'application/pdf' && !/^image\//.test(f.type || ''))) throw new Error('แนบได้เฉพาะรูปภาพหรือ PDF');
+        if (files.some((f) => f.type === 'application/pdf' && f.size > 5 * 1024 * 1024)) throw new Error('ไฟล์ PDF ต้องไม่เกิน 5 MB');
+        if (!v.start_date || !v.end_date || v.end_date < v.start_date) throw new Error('ช่วงวันที่ลาไม่ถูกต้อง');
+        await Store.internLeaveSave({ kind: v.kind, start_date: v.start_date, end_date: v.end_date, reason: String(v.reason || '').trim() }, files);
+        App.render();
+      },
+    });
+    const from = dlg.form.querySelector('#lv-from'), to = dlg.form.querySelector('#lv-to');
+    from.addEventListener('change', () => { if (from.value) { to.min = from.value > b.min ? from.value : b.min; if (to.value && to.value < from.value) to.value = from.value; } });
+  }
+  // a pdf / full picture of an attachment: a fresh signed link in a new tab (the tab opens first so a pop-up blocker lets it through)
+  async function leaveFile(path) {
+    const w = window.open('', '_blank');
+    try {
+      const m = await Store.signedUrls('hr-intern', [path]), u = m.get(path);
+      if (!u) throw new Error('เปิดไฟล์ไม่ได้');
+      if (w) { w.opener = null; w.location.href = u; } else window.location.href = u;
+    } catch (e) { if (w) w.close(); toast('เปิดไฟล์ไม่สำเร็จ: ' + errText(e)); }
+  }
+  async function leaveAct(id, action) {
+    const l = (Store.internLeaves || []).find((y) => y.id === id); if (!l) return;
+    const x = (Store.interns || []).find((y) => y.id === l.intern_id);
+    if (action === 'reject') {
+      UI.dialog({
+        title: 'ไม่อนุมัติการลา', submitLabel: 'ไม่อนุมัติ', submitClass: 'accent',
+        body: `<p class="muted small">${esc(x ? fullName(x) : '')} · ${esc(LEAVE_KIND[l.kind] || '')} ${esc(leaveRange(l))}</p>
+          <div class="field"><label for="lv-note">เหตุผลที่ไม่อนุมัติ <span class="req">*</span></label><textarea class="textarea" id="lv-note" name="note" required maxlength="300" rows="3"></textarea></div>`,
+        onSubmit: async (v) => { await Store.internLeaveAct(id, 'reject', String(v.note || '').trim()); App.render(); },
+      });
+      return;
+    }
+    const approve = action === 'approve';
+    const ok = await UI.confirm(approve ? `อนุมัติการลา ${LEAVE_KIND[l.kind] || ''} ${leaveRange(l)}? วันทำการในช่วงนี้จะถูกบันทึกเป็น "ลา" (วันที่เช็คว่ามาแล้วจะไม่ถูกเปลี่ยน)` : 'ยกเลิกคำขอลานี้?',
+      { title: approve ? 'อนุมัติการลา' : 'ยกเลิกคำขอลา', ok: approve ? 'อนุมัติ' : 'ยกเลิกคำขอ', cancel: approve ? 'ยกเลิก' : 'ไม่ยกเลิก', tone: approve ? 'info' : 'warn',
+        run: async () => { try { await Store.internLeaveAct(id, action, ''); } catch (e) { toast('ไม่สำเร็จ: ' + errText(e)); return false; } } });
+    if (ok) { toast(approve ? 'อนุมัติการลาแล้ว' : 'ยกเลิกคำขอลาแล้ว'); App.render(); }
+  }
+
   /* ---------------------------------------------------------------- one student teacher (shared by self / mentor / officer) */
   function detailHtml(x, mode, q = {}) {
     const self = mode === 'self';
@@ -430,6 +513,7 @@
           : canDecide(x, d.day) ? `<button class="btn sm ghost" data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(d.day)}">แก้ผลการเช็ค</button>` : ''}</td>` : ''}</tr>`).join('')
       : `<tr><td colspan="${canRev ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
     return `${head}${scoreOf(x)}${check}${ownCal(x, monthOf(q), base, canRev)}${cards}
+      ${leaveSection(x, self)}
       <div class="card" id="in-logs"><div class="card-head"><h3>${icon('notebook-pen', 'i16')} บันทึกรายสัปดาห์</h3></div>${logRows || UI.empty('ยังไม่ถึงช่วงฝึก', 'notebook-pen')}</div>
       <div class="card" id="in-days"><div class="card-head"><h3>${icon('calendar-check', 'i16')} การลงเวลา</h3></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ผลการเช็ค</th>${canRev ? '<th><span class="sr-only">เช็ค</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
@@ -455,16 +539,18 @@
     const term = (q.q || '').trim();
     const terms = [...new Set(all.map(termText).filter(Boolean))].sort().reverse();
     const shown = all.filter((x) => (q.active === 'no' ? !x.active : x.active) && (!term || fullName(x).includes(term) || (x.university || '').includes(term) || (x.major || '').includes(term))
-      && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.wait !== '1' || waiting(x.id)) && (q.today !== '1' || days(x.id).some((d) => d.day === today && d.in_at)) && (q.pend !== '1' || days(x.id).some((d) => !d.status)));
+      && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.wait !== '1' || waiting(x.id)) && (q.today !== '1' || days(x.id).some((d) => d.day === today && d.in_at)) && (q.pend !== '1' || days(x.id).some((d) => !d.status)) && (q.leave !== '1' || leavesOf(x.id).some((l) => l.status === 'pending')));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
-    const tab = q.tab === 'list' || ['acc', 'wait', 'today', 'pend', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
+    const tab = q.tab === 'list' || ['acc', 'wait', 'today', 'pend', 'leave', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
-    const cards = `<div class="grid g5">
+    const pendLeave = all.reduce((n, x) => n + (canDecideLeave(x) ? leavesOf(x.id).filter((l) => l.status === 'pending').length : 0), 0);
+    const cards = `<div class="grid g6">
       ${stat('users', reads ? 'นักศึกษาฝึกประสบการณ์' : 'นักศึกษาในความดูแล', active.length, 'คน', '', 'ที่ยังฝึกอยู่', '#/intern?tab=list', tab === 'list' && !q.acc && !q.wait && !q.today && !q.pend && q.active !== 'no')}
       ${stat('calendar-check', 'มาฝึกวันนี้', active.filter((x) => days(x.id).some((d) => d.day === today && d.in_at)).length, 'คน', 'green', dateTh(today), href({ today: 1 }), q.today === '1')}
       ${stat('camera', 'รอเช็คการลงเวลา', pend, 'วัน', 'amber', 'ดูรูปและตำแหน่งแล้วเลือกผลการเช็ค', href({ pend: 1 }), q.pend === '1')}
       ${stat('message-square-warning', 'บันทึกรอตรวจ', active.reduce((n, x) => n + waiting(x.id), 0), 'บันทึก', 'amber', 'ครูพี่เลี้ยงยังไม่ตรวจ', href({ wait: 1 }), q.wait === '1')}
+      ${stat('calendar-x', 'ใบลารออนุมัติ', pendLeave, 'ใบ', 'amber', 'นักศึกษาขอลา', href({ leave: 1 }), q.leave === '1')}
       ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}</div>`;
     const actions = off ? `<button class="btn primary" data-action="intern-new">${icon('user-plus', 'i16')} เพิ่มนักศึกษา</button>
       <button class="btn green" data-action="intern-import">${icon('file-up', 'i16')} นำเข้าหลายคน</button>
@@ -483,7 +569,7 @@
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
-          <input type="hidden" name="tab" value="list">${['acc', 'wait', 'today', 'pend'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
+          <input type="hidden" name="tab" value="list">${['acc', 'wait', 'today', 'pend', 'leave'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
           <span class="muted small">พบ ${shown.length} คน</span></form>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>มหาวิทยาลัย / สาขา</th><th>ภาคเรียน / ช่วงฝึก</th><th>ครูพี่เลี้ยง</th><th>มาฝึก</th><th>บันทึก</th><th>บัญชี</th><th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>
         ${shown.length ? shown.map((x) => `<tr><td><div class="ic-who">${avatar(x, 'sm')}<span><a href="#/intern?id=${esc(x.id)}"><b>${esc(fullName(x))}</b></a>${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></div></td>
@@ -807,11 +893,16 @@
       if (!td || !td.in_at) checkDialog('in'); else if (!td.out_at) checkDialog('out'); else toast('วันนี้ลงเวลามาและกลับแล้ว');
     },
     'intern-site': () => siteDialog(),
+    'intern-leave-new': () => leaveDialog(),
+    'intern-leave-file': (b) => leaveFile(b.dataset.path),
+    'intern-leave-approve': (b) => leaveAct(b.dataset.id, 'approve'),
+    'intern-leave-reject': (b) => leaveAct(b.dataset.id, 'reject'),
+    'intern-leave-cancel': (b) => leaveAct(b.dataset.id, 'cancel'),
     'intern-log': (b) => logDialog(b.dataset.week),
     'intern-review': (b) => reviewDialog(b.dataset.id),
     'intern-mark': (b) => markDialog(b.dataset.intern, b.dataset.day),
     'intern-void': (b) => voidDialog(b.dataset.id, b.dataset.kind),
   };
 
-  window.Intern = { page, ACTIONS, _test: { canDecide, scoreRing, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, _test: { leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

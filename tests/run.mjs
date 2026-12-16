@@ -126,7 +126,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
     for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
-    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t)), 'file inputs = the Excel import and the profile picture only: check-in pictures come from the live camera');
+    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t)), 'file inputs = the Excel import, the profile picture and the leave attachment only: check-in pictures come from the live camera');
     assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
   });
   test('intern import: pasted lines with -, | or tab, header line skipped', () => {
@@ -181,12 +181,12 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const x = { active: true, start_date: '2026-12-01', end_date: '2026-12-31' };
     assert.ok(I.expected(x, '2026-12-15') && !I.expected(x, '2026-12-13') && !I.expected({ ...x, active: false }, '2026-12-15') && !I.expected(x, '2026-11-30'));
   });
-  test('intern load: every read is sent once (hr_interns select, holidays rpc, scores rpc)', async () => {
+  test('intern load: every read is sent once (hr_interns select, holidays rpc, scores rpc, leaves select)', async () => {
     const calls = {};
     const hit = (k) => { calls[k] = (calls[k] || 0) + 1; };
     // thenable builder like supabase-js: a request is sent on every .then
     const builder = (k, data) => { const b = { select: () => b, order: () => b, limit: () => b, then: (res, rej) => { hit(k); return Promise.resolve({ data, error: null }).then(res, rej); } }; return b; };
-    const sbx = { auth: { onAuthStateChange() {} }, from: (t) => builder(t, t === 'hr_interns' ? [{ id: 'i1', start_date: '2026-12-01', end_date: '2027-03-01' }] : []),
+    const sbx = { auth: { onAuthStateChange() {} }, from: (t) => builder(t, t === 'hr_interns' ? [{ id: 'i1', start_date: '2026-12-01', end_date: '2027-03-01' }] : t === 'hr_intern_leaves' ? [{ id: 'l1', intern_id: 'i1', status: 'pending' }] : []),
       rpc: (n) => builder('rpc:' + n, n === 'hr_intern_scores' ? [{ intern_id: 'i1', score: { total: 50 } }] : n === 'hr_intern_holidays' ? [{ day: '2026-12-10', name: 'x' }] : null) };
     const sctx = { console, Intl, window: { supabase: { createClient: () => sbx } }, SA_CONFIG: { supabaseUrl: 'u', supabaseKey: 'k' }, location: { hash: '', search: '' },
       localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout, clearTimeout };
@@ -195,7 +195,12 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const St = sctx.window.Store;
     await St.loadInterns(true);
     assert.equal(calls.hr_interns, 1); assert.equal(calls['rpc:hr_intern_holidays'], 1); assert.equal(calls['rpc:hr_intern_scores'], 1);
-    assert.equal(calls.hr_intern_days, 1); assert.equal(calls.hr_intern_logs, 1);
+    assert.equal(calls.hr_intern_days, 1); assert.equal(calls.hr_intern_logs, 1); assert.equal(calls.hr_intern_leaves, 1); assert.equal(St.internLeaves.length, 1);
+    // more than 3 files: refused before anything is uploaded
+    St.intern = { id: 'i1' }; sctx.window.UI = { shrinkImage: async (f) => f };
+    await assert.rejects(() => St.internLeaveSave({ kind: 'sick' }, [{}, {}, {}, {}]), /ไม่เกิน 3 ไฟล์/);
+    await assert.rejects(() => St.internLeaveSave({ kind: 'sick' }, [{ type: 'text/plain', size: 1 }]), /รูปภาพหรือ PDF/);
+    await assert.rejects(() => St.internLeaveSave({ kind: 'sick' }, [{ type: 'application/pdf', size: 6 * 1024 * 1024 }]), /5 MB/);
     assert.equal(St.internHolidays.length, 1); assert.equal(St.internScores.get('i1').total, 50);
   });
   test('intern rights, holidays and score ring (16 Dec 2026)', () => {
@@ -222,6 +227,37 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const r = I.scoreRing({ total: 76.42, att: { score: 40.2 }, ded: { score: 17 }, ev: { score: null } });
     assert.ok(r.includes('76.4') && r.includes('การมาปฏิบัติงาน') && r.includes('คะแนนพฤติกรรม') && r.includes('การประเมิน / นิเทศ') && r.includes('40.2 / 50') && r.includes('17 / 20') && r.includes('ยังไม่มี'));
     const n = I.scoreRing(null); assert.ok(n.includes('>—<') && n.includes('ยังไม่มี'));
+  });
+  test('intern leave requests (16 Dec 2026): dialog, bounds, escaped list, rights, page / store / database agree', () => {
+    const St = ictx.Store, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const add = (n) => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const x = { id: 'i1', active: true, mentor_id: 'm1', start_date: add(-3), end_date: add(10) };
+    let cfg = null; const U = ictx.UI; U.dialog = (c) => { cfg = c; return { form: { querySelector: () => ({ addEventListener() {} }) } }; }; U.empty = (t) => 'EMPTY ' + t;
+    const b = I.leaveBounds(x); assert.equal(b.min, add(-3)); assert.equal(b.max, add(10));
+    const b2 = I.leaveBounds({ start_date: add(-100), end_date: add(100) }); assert.equal(b2.min, add(-7)); assert.equal(b2.max, add(30));
+    St.intern = x; ictx.window.Intern.ACTIONS['intern-leave-new']();
+    const body = cfg.body;
+    assert.ok(body.includes('name="kind" value="sick"') && body.includes('name="kind" value="personal"') && body.includes('type="file"') && body.includes('accept="image/*,application/pdf"') && body.includes('multiple') && body.includes('maxlength="500"'));
+    assert.equal((body.match(new RegExp('min="' + add(-3) + '" max="' + add(10) + '"', 'g')) || []).length, 2, 'from / to bounds');
+    St.internLeaves = [{ id: 'l"1', intern_id: 'i1', kind: 'sick', start_date: today, end_date: today, reason: 'ไข้ <b>สูง</b>', status: 'pending', files: ['i1/leave-1765790000000.jpg', 'i1/leave-1765790000001.pdf'], decide_name: 'ครู<x>', decide_note: 'ข้อความ<i>' }];
+    St.me = { id: 'm1' }; St.job = () => false; St.isIntern = () => false;
+    let h = I.leaveSection(x, false);
+    assert.ok(h.includes('id="in-leave"') && h.includes('ไข้ &#60;b&#62;สูง&#60;/b&#62;') && !h.includes('<b>สูง') && h.includes('ครู&#60;x&#62;') && h.includes('data-id="l&#34;1"'), 'escaped');
+    assert.ok(h.includes('intern-leave-approve') && h.includes('intern-leave-reject') && !h.includes('intern-leave-cancel') && !h.includes('intern-leave-new'), 'mentor: decide buttons only');
+    assert.ok(h.includes('data-pic="hr-intern:i1/leave-1765790000000.jpg"') && h.includes('PDF 2') && h.includes('data-path="i1/leave-1765790000001.pdf"'), 'jpg as picture, pdf as link');
+    St.me = { id: 'other' }; h = I.leaveSection(x, false);
+    assert.ok(!h.includes('intern-leave-approve') && !h.includes('intern-leave-reject'), 'another reader: read only');
+    St.job = (k) => k === 'intern'; h = I.leaveSection(x, false); assert.ok(h.includes('intern-leave-approve'), 'job decides');
+    St.job = () => false; St.isIntern = () => true; h = I.leaveSection(x, true);
+    assert.ok(h.includes('intern-leave-new') && h.includes('intern-leave-cancel') && !h.includes('intern-leave-approve'), 'student teacher: file + cancel own pending');
+    St.internLeaves = [{ ...St.internLeaves[0], status: 'approved' }]; h = I.leaveSection(x, true); assert.ok(!h.includes('intern-leave-cancel') && h.includes('อนุมัติแล้ว'));
+    St.isIntern = () => false; St.internLeaves = [];
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261216200000_hr_intern_leave.sql', import.meta.url), 'utf8');
+    assert.ok(store.includes("sb.rpc('hr_intern_leave_save', { p: { ...p, files: paths } })") && store.includes("sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })") && store.includes("upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' })"));
+    assert.ok(store.includes("`${this.intern.id}/leave-${t0 + i}.${pdf ? 'pdf' : 'jpg'}`") && mig.includes('leave-[0-9]{10,14}'), 'upload path matches the storage rule');
+    assert.ok(mig.includes('revoke all on function public.hr_intern_leave_save(jsonb) from public, anon') && mig.includes("'approve', 'reject', 'cancel'"));
+    assert.ok(src.includes("q.leave !== '1'") && src.includes("href({ leave: 1 })"), 'pending-leave card filters the list');
   });
   test('intern day status (16 Dec 2026): มา / มาสาย / ขาด / ลา, rules match the database, cancel one side', () => {
     assert.deepEqual(Object.keys(I.STATUS), ['present', 'late', 'absent', 'leave']);
