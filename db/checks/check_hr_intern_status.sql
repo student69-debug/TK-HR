@@ -34,12 +34,19 @@ begin
   exception when others then ok := ok + 1; r := r || E'\nPASS 2 ขาด refused on a day with a check-in'; end;
   begin perform public.hr_intern_mark(v_in, v_today - 1, '{"status":"present"}'); bad := bad + 1; r := r || E'\nFAIL 3 present without a check-in';
   exception when others then ok := ok + 1; r := r || E'\nPASS 3 มา refused on a day without a check-in'; end;
+  -- yesterday is the intern job's (a mentor decides only today since 16 Dec 2026): switch to the hr_admin for tests 4 and 5
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
   perform public.hr_intern_mark(v_in, v_today - 1, '{"status":"leave","note":"ลาป่วย"}');
   select count(*) into n from public.hr_intern_days where intern_id = v_in and day = v_today - 1 and status = 'leave' and in_at is null;
   if n = 1 then ok := ok + 1; r := r || E'\nPASS 4 ลา recorded for a day without a check-in'; else bad := bad + 1; r := r || E'\nFAIL 4 leave'; end if;
   perform public.hr_intern_mark(v_in, v_today - 1, '{"status":""}');
   select count(*) into n from public.hr_intern_days where intern_id = v_in and day = v_today - 1;
   if n = 0 then ok := ok + 1; r := r || E'\nPASS 5 taking back ลา of an empty day removes the row'; else bad := bad + 1; r := r || E'\nFAIL 5 unmark'; end if;
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_mentor, 'role', 'authenticated')::text, true);
+  set local role authenticated;
   begin perform public.hr_intern_mark(v_in, v_today + 1, '{"status":"leave"}'); bad := bad + 1; r := r || E'\nFAIL 6 future day';
   exception when others then
     begin perform public.hr_intern_mark(v_in, v_today - 40, '{"status":"absent"}'); bad := bad + 1; r := r || E'\nFAIL 6 day before the training period';
