@@ -100,6 +100,96 @@
     return { empty: () => !blob, blob: () => blob, stop };
   }
 
+  /* ---------------------------------------------------------------- import many (Excel or pasted lines; user, 16 Dec 2026)
+     Pasted line = fields in IMPORT order, separated by a tab (copied from Excel), | or - (first one found in that order).
+     With "-" a date must be written 15/1/2569 and a phone as digits only (2026-01-15 / 081-234-5678 would split). */
+  const IMPORT = [['prefix', 'คำนำหน้า'], ['first_name', 'ชื่อ'], ['last_name', 'นามสกุล'], ['nick', 'ชื่อเล่น'], ['email', 'อีเมล'], ['phone', 'เบอร์โทร'],
+    ['university', 'มหาวิทยาลัย'], ['major', 'สาขาวิชา'], ['year', 'ปีการศึกษา'], ['term', 'ภาคเรียน'], ['start_date', 'วันเริ่มฝึก'], ['end_date', 'วันสิ้นสุด'],
+    ['mentor', 'ครูพี่เลี้ยง'], ['supervisor', 'อาจารย์นิเทศ'], ['subjects', 'วิชา / ห้องที่สอน']];
+  // Excel headers that mean each field (compared without spaces, dots, slashes or dashes)
+  const ALIAS = { prefix: ['คำนำหน้า', 'คำนำหน้าชื่อ', 'prefix', 'title'], first_name: ['ชื่อ', 'firstname', 'name'], last_name: ['นามสกุล', 'สกุล', 'lastname', 'surname'],
+    nick: ['ชื่อเล่น', 'nickname'], email: ['อีเมล', 'อีเมล์', 'email'], phone: ['เบอร์โทร', 'เบอร์โทรศัพท์', 'โทรศัพท์', 'เบอร์', 'phone', 'tel'],
+    university: ['มหาวิทยาลัย', 'สถาบัน', 'สถานศึกษา', 'university'], major: ['สาขา', 'สาขาวิชา', 'major'], year: ['ปีการศึกษา', 'ปีการศึกษาพศ', 'year'],
+    term: ['ภาคเรียน', 'ภาคเรียนที่', 'term'], start_date: ['วันเริ่มฝึก', 'วันเริ่ม', 'วันเริ่มต้น', 'start'], end_date: ['วันสิ้นสุด', 'วันสิ้นสุดการฝึก', 'วันจบ', 'end'],
+    mentor: ['ครูพี่เลี้ยง', 'mentor'], supervisor: ['อาจารย์นิเทศ', 'supervisor'], subjects: ['วิชาห้องที่สอน', 'วิชา', 'ห้องที่สอน', 'subjects'], full: ['ชื่อสกุล', 'ชื่อนามสกุล', 'ชื่อและนามสกุล', 'fullname'] };
+  const hkey = (h) => String(h || '').toLowerCase().replace(/[\s.\/\-_()*]/g, '');
+  const PREFIXES = ['นางสาว', 'น.ส.', 'นาย', 'นาง'];
+  // "นางสาวสมหญิง รักเรียน" → prefix, first, last
+  function splitName(v) {
+    let s = String(v || '').trim().replace(/\s+/g, ' '), prefix = '';
+    const p = PREFIXES.find((x) => s.startsWith(x));
+    if (p) { prefix = p === 'น.ส.' ? 'นางสาว' : p; s = s.slice(p.length).trim(); }
+    const i = s.indexOf(' ');
+    return { prefix, first_name: i < 0 ? s : s.slice(0, i), last_name: i < 0 ? '' : s.slice(i + 1) };
+  }
+  const sepOf = (line) => (line.includes('\t') ? '\t' : line.includes('|') ? '|' : '-');
+  // pasted text → rows (row = line number); a first line that is the header is skipped
+  function parseText(text) {
+    const lines = String(text || '').split(/\r?\n/).map((l, i) => [l, i + 1]).filter(([l]) => l.trim());
+    const out = [];
+    for (const [l, n] of lines) {
+      const cells = l.split(sepOf(l)).map((c) => c.trim());
+      if (out.length === 0 && n === lines[0][1] && ['คำนำหน้า', 'ชื่อ'].includes(cells[0])) continue;
+      const o = { row: n };
+      IMPORT.forEach(([k], i) => { o[k] = cells[i] || ''; });
+      out.push(o);
+    }
+    return out;
+  }
+  // sheet (array of arrays, raw values) → rows (row = sheet row number); header found in the first 10 rows
+  function parseSheet(sheet) {
+    const hi = sheet.slice(0, 10).findIndex((r) => r.some((c) => ALIAS.first_name.includes(hkey(c)) || ALIAS.full.includes(hkey(c))));
+    if (hi < 0) throw new Error('ไม่พบหัวตาราง "ชื่อ" หรือ "ชื่อ-สกุล" ใน 10 แถวแรก');
+    const head = sheet[hi].map(hkey);
+    const col = {};
+    Object.entries(ALIAS).forEach(([k, names]) => { const i = head.findIndex((h) => names.includes(h)); if (i >= 0) col[k] = i; });
+    return sheet.slice(hi + 1).map((r, j) => {
+      if (!r.some((c) => String(c).trim())) return null;
+      const o = { row: hi + j + 2 };
+      IMPORT.forEach(([k]) => { o[k] = col[k] != null ? String(r[col[k]] ?? '').trim() : ''; });
+      if (!o.first_name && col.full != null) Object.assign(o, splitName(r[col.full]), o.prefix ? { prefix: o.prefix } : {});
+      return o;
+    }).filter(Boolean);
+  }
+  /* tidy + check every row like the database will (it checks again): returns { rows to send, problems [{row, name, reason}] } */
+  function checkImport(list, existing = [], people = []) {
+    const H = window.HR || {}, seen = new Set(), have = new Set();
+    existing.forEach((x) => { if (x.email) have.add(String(x.email).toLowerCase()); have.add((x.first_name + ' ' + (x.last_name || '')).toLowerCase()); });
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    const staffNames = new Map();
+    people.filter((p) => p.active !== false).forEach((p) => [norm(p.prefix + p.first_name + ' ' + p.last_name), norm(p.first_name + ' ' + p.last_name)]
+      .forEach((k) => staffNames.set(k, (staffNames.get(k) || 0) + 1)));
+    const rows = [], problems = [];
+    for (const r of list) {
+      const o = { ...r };
+      if (!o.prefix && o.first_name) { const s = splitName(o.first_name); if (s.prefix) { o.prefix = s.prefix; o.first_name = s.first_name; } }
+      if (o.prefix === 'น.ส.') o.prefix = 'นางสาว';
+      o.email = String(o.email || '').trim().toLowerCase();
+      o.phone = o.phone ? (H.phoneDigits ? H.phoneDigits(o.phone) : String(o.phone).replace(/\D/g, '')) : '';
+      let y = String(o.year || '').trim(); if (/^\d{4}$/.test(y) && +y < 2400) y = String(+y + 543); o.year = y;
+      o.term = String(o.term || '').trim().replace(/^ภาคเรียนที่\s*/, '');
+      const sd = o.start_date ? (H.isoDate ? H.isoDate(o.start_date) : '') : '', ed = o.end_date ? (H.isoDate ? H.isoDate(o.end_date) : '') : '';
+      const name = norm((o.prefix || '') + (o.first_name || '') + ' ' + (o.last_name || '')), key = o.email || ((o.first_name || '') + ' ' + (o.last_name || '')).toLowerCase();
+      let why = '';
+      if (!o.first_name) why = 'ไม่มีชื่อ';
+      else if (o.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email)) why = 'อีเมลไม่ถูกต้อง';
+      else if (o.phone && !/^0\d{9}$/.test(o.phone)) why = 'เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0';
+      else if (o.year && !(/^\d{4}$/.test(o.year) && +o.year >= 2560 && +o.year <= 2700)) why = 'ปีการศึกษาต้องเป็น พ.ศ. เช่น 2569';
+      else if (o.term && !['1', '2'].includes(o.term)) why = 'ภาคเรียนต้องเป็น 1 หรือ 2';
+      else if ((o.start_date && !sd) || (o.end_date && !ed)) why = 'วันที่อ่านไม่ได้ (ใช้ 15/1/2569 หรือ 2027-01-15)';
+      else if (sd && ed && ed < sd) why = 'วันสิ้นสุดอยู่ก่อนวันเริ่มฝึก';
+      else if (seen.has(key)) why = 'ซ้ำกับแถวก่อนหน้าในชุดนี้';
+      else if ((o.email && have.has(o.email)) || have.has(((o.first_name || '') + ' ' + (o.last_name || '')).toLowerCase())) why = 'มีนักศึกษาคนนี้ในระบบแล้ว';
+      if (why) { problems.push({ row: o.row, name, reason: why }); continue; }
+      seen.add(key);
+      o.start_date = sd; o.end_date = ed;
+      o.mentor = norm(o.mentor);
+      o.mentorOk = !o.mentor || staffNames.get(o.mentor) === 1;
+      rows.push(o);
+    }
+    return { rows, problems };
+  }
+
   const mentorName = (x) => { const m = (Store.people || []).find((p) => p.id === x.mentor_id) || (Store.me && Store.me.id === x.mentor_id ? Store.me : null); return m ? fullName(m) : x.mentor_name || ''; };
 
   /* ---------------------------------------------------------------- one student teacher (shared by self / mentor / officer) */
@@ -189,6 +279,7 @@
       ${stat('message-square-warning', 'บันทึกรอตรวจ', active.reduce((n, x) => n + waiting(x.id), 0), 'บันทึก', 'amber', 'ครูพี่เลี้ยงยังไม่ตรวจ', href({ wait: 1 }), q.wait === '1')}
       ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}</div>`;
     const actions = off ? `<button class="btn primary" data-action="intern-new">${icon('user-plus', 'i16')} เพิ่มนักศึกษา</button>
+      <button class="btn green" data-action="intern-import">${icon('file-up', 'i16')} นำเข้าหลายคน</button>
       <button class="btn blue" data-action="intern-export">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '';
     const help = off ? `<div class="notice">${icon('info', 'i16')}<span>ใส่ <b>อีเมลของนักศึกษา</b> ตอนเพิ่มรายชื่อ แล้วให้นักศึกษาสมัครบัญชีด้วยอีเมลนั้น (หรือเข้าด้วย Google) ระบบผูกบัญชีให้เองเมื่อนักศึกษาเข้า TK HR ครั้งแรก · บัญชีนักศึกษาเห็นเฉพาะหน้าฝึกประสบการณ์ของตัวเอง ไม่เห็นข้อมูลนักเรียนหรือข้อมูลครู<br>
       ใน Student Life บัญชีนี้จะอยู่ในรายการ <b>รออนุมัติ</b> · <b>อย่ากดอนุมัติเป็นครู</b></span></div>` : '';
@@ -416,6 +507,71 @@
     }
   }
 
+  function importDialog() {
+    let checked = null;
+    const sample = 'นางสาว|สมหญิง|รักเรียน|แพร|somying@example.com|0812345678|ม.ตัวอย่าง|ภาษาไทย|2569|2|3/11/2569|26/2/2570|ชื่อ สกุลครูพี่เลี้ยง|อ.นิเทศ ตัวอย่าง|ภาษาไทย ม.1/1';
+    const dlg = UI.dialog({
+      title: 'นำเข้านักศึกษาหลายคน', size: 'lg', submitLabel: 'นำเข้า', submitClass: 'green',
+      body: `<div class="tabs ii-tabs" role="tablist"><button type="button" class="tab on" data-ii="paste" role="tab">วางข้อความ</button><button type="button" class="tab" data-ii="file" role="tab">ไฟล์ Excel</button></div>
+        <div data-ii-pane="paste">
+          <div class="notice">${icon('info', 'i16')}<span>บรรทัดละ 1 คน เรียงช่อง: <b>${IMPORT.map(([, l]) => esc(l)).join(' - ')}</b><br>
+            คั่นด้วย <b>-</b> หรือ <b>|</b> หรือก๊อปแถวจาก Excel มาวางตรง ๆ ก็ได้ · ใส่แค่ คำนำหน้า-ชื่อ-สกุล ก็พอ ช่องท้าย ๆ เว้นได้<br>
+            ถ้าคั่นด้วย <b>-</b> ให้เขียนวันที่แบบ <b>15/1/2569</b> และเบอร์โทรเป็นตัวเลขติดกัน (อีเมลหรือนามสกุลที่มีขีด ให้คั่นด้วย <b>|</b> แทน)</span></div>
+          <div class="field full"><label>ข้อความ</label><textarea class="textarea ii-text" name="text" rows="7" placeholder="${esc('นางสาว-สมหญิง-รักเรียน-แพร\nนาย-สมชาย-ใจดี')}"></textarea></div>
+          <p class="muted small">ตัวอย่างครบทุกช่อง: <code class="ii-code">${esc(sample)}</code></p>
+        </div>
+        <div data-ii-pane="file" hidden>
+          <div class="notice">${icon('info', 'i16')}<span>แถวหัวตารางใช้ชื่อ: ${IMPORT.map(([, l]) => esc(l)).join(' · ')} (หรือคอลัมน์เดียว "ชื่อ-สกุล") ไม่ต้องเรียงตามลำดับ</span></div>
+          <p><button type="button" class="btn sm secondary" data-tpl>${icon('file-down', 'i16')} ดาวน์โหลดแม่แบบ Excel</button></p>
+          <div class="field full"><label>ไฟล์ .xlsx / .xls / .csv</label><input class="input" type="file" name="file" accept=".xlsx,.xls,.csv"></div>
+        </div>
+        <p><button type="button" class="btn blue" data-check>${icon('list-checks', 'i16')} ตรวจข้อมูล</button></p>
+        <div id="ii-pre"></div>`,
+      onSubmit: async () => {
+        if (!checked) await run();
+        if (!checked || !checked.rows.length) throw new Error('ยังไม่มีแถวที่นำเข้าได้ · กด "ตรวจข้อมูล" ก่อน');
+        const send = checked.rows.map(({ mentorOk, ...o }) => o);
+        const r = await Store.importInterns(send);
+        const skip = r.skipped.length + checked.problems.length;
+        toast(`เพิ่มนักศึกษา ${r.added} คน${skip ? ' · ข้าม ' + skip + ' แถว' : ''}${r.no_mentor ? ' · ไม่พบครูพี่เลี้ยง ' + r.no_mentor + ' คน (เลือกเองที่ปุ่มแก้ไข)' : ''}`, skip || r.no_mentor ? 'info' : 'ok');
+        App.render();
+      },
+    });
+    const f = dlg.form, pre = f.querySelector('#ii-pre');
+    let mode = 'paste';
+    f.querySelectorAll('[data-ii]').forEach((b) => b.addEventListener('click', () => {
+      mode = b.dataset.ii; checked = null; pre.innerHTML = '';
+      f.querySelectorAll('[data-ii]').forEach((x) => x.classList.toggle('on', x === b));
+      f.querySelectorAll('[data-ii-pane]').forEach((p) => { p.hidden = p.dataset.iiPane !== mode; });
+    }));
+    f.text.addEventListener('input', () => { checked = null; });
+    f.file.addEventListener('change', () => { checked = null; run(); });
+    f.querySelector('[data-tpl]').addEventListener('click', async () => {
+      const X = await UI.loadXlsx(), wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([IMPORT.map(([, l]) => l), sample.split('|')]), 'นักศึกษาฝึกประสบการณ์');
+      X.writeFile(wb, 'แม่แบบ-นักศึกษาฝึกประสบการณ์.xlsx');
+    });
+    async function run() {
+      try {
+        const list = mode === 'file' ? (f.file.files[0] ? parseSheet(await UI.readSheet(f.file.files[0], true)) : []) : parseText(f.text.value);
+        if (!list.length) throw new Error(mode === 'file' ? 'เลือกไฟล์ก่อน' : 'วางข้อความก่อน');
+        if (list.length > 600) throw new Error('นำเข้าได้ครั้งละไม่เกิน 600 คน');
+        await Promise.all([Store.loadInterns(), Store.loadPeople()]);
+        checked = checkImport(list, Store.interns || [], Store.people || []);
+        const noM = checked.rows.filter((o) => !o.mentorOk).length;
+        pre.innerHTML = `<div class="notice ${checked.problems.length ? 'warn' : 'success'}">${icon('file-check', 'i16')}<span>พบ ${list.length} แถว · นำเข้าได้ <b>${checked.rows.length}</b> คน${checked.problems.length ? ` · ข้าม ${checked.problems.length} แถว` : ''}${noM ? ` · ไม่พบครูพี่เลี้ยง ${noM} คน (จะเว้นว่าง)` : ''}</span></div>
+          <div class="tbl-wrap"><table class="tbl" data-no-page><thead><tr><th>แถว</th><th>ชื่อ - สกุล</th><th>มหาวิทยาลัย / สาขา</th><th>ช่วงฝึก</th><th>ครูพี่เลี้ยง</th><th>ผลตรวจ</th></tr></thead><tbody>
+          ${checked.problems.map((p) => `<tr><td class="num">${esc(p.row)}</td><td>${esc(p.name || '—')}</td><td colspan="3"></td><td><span class="badge b-danger">ข้าม · ${esc(p.reason)}</span></td></tr>`).join('')}
+          ${checked.rows.map((o) => `<tr><td class="num">${esc(o.row)}</td><td><b>${esc(((o.prefix || '') + o.first_name + ' ' + (o.last_name || '')).trim())}</b>${o.nick ? ` <span class="muted">(${esc(o.nick)})</span>` : ''}</td>
+            <td>${esc([o.university, o.major].filter(Boolean).join(' · ') || '—')}</td><td class="nowrap">${o.start_date || o.end_date ? esc(dateTh(o.start_date || null)) + ' – ' + esc(dateTh(o.end_date || null)) : '—'}</td>
+            <td>${o.mentor ? esc(o.mentor) + (o.mentorOk ? '' : ' <span class="badge b-warning">ไม่พบในทะเบียน</span>') : '—'}</td><td><span class="badge b-success">นำเข้าได้</span></td></tr>`).join('')}
+          </tbody></table></div>`;
+      } catch (e) { checked = null; pre.innerHTML = `<div class="notice danger">${icon('circle-alert', 'i16')}<span>${esc(errText(e))}</span></div>`; }
+      if (window.lucide) lucide.createIcons();
+    }
+    f.querySelector('[data-check]').addEventListener('click', run);
+  }
+
   async function exportXlsx() {
     const X = await UI.loadXlsx();
     await Promise.all([Store.loadInterns(true), Store.loadPeople()]);
@@ -442,6 +598,7 @@
         run: (pw) => Store.deleteIntern(x.id, pw), onDone: (r) => { if (r === 'ok') { toast('ลบแล้ว · กู้คืนได้ภายใน 30 วัน'); App.go('#/intern'); } else toast('ลบไม่สำเร็จ: ' + r); } });
     },
     'intern-export': () => exportXlsx(),
+    'intern-import': () => importDialog(),
     'intern-in': () => checkDialog('in'),
     'intern-out': () => checkDialog('out'),
     'intern-day-view': (b) => dayDialog(b.dataset.id),
@@ -451,5 +608,5 @@
     'intern-day': async (b) => { await Store.internDayOk(b.dataset.id, b.dataset.ok === '1'); App.render(); },
   };
 
-  window.Intern = { page, ACTIONS, _test: { monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell } };
+  window.Intern = { page, ACTIONS, _test: { monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

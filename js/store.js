@@ -203,6 +203,16 @@
       this.interns = check(a); this.internDays = check(b); this.internLogs = check(c);
       return this.interns;
     },
+    // many student teachers at once (hr_intern_import: intern job, ≤ 200 a call, one transaction per call)
+    async importInterns(rows) {
+      const out = { added: 0, skipped: [], no_mentor: 0 };
+      for (let i = 0; i < rows.length; i += 200) {
+        const r = check(await sb.rpc('hr_intern_import', { p_rows: rows.slice(i, i + 200) }));
+        out.added += r.added; out.no_mentor += r.no_mentor; out.skipped = out.skipped.concat(r.skipped || []);
+      }
+      this.interns = null;
+      return out;
+    },
     async saveIntern(p) { const id = check(await sb.rpc('hr_intern_save', { p })); this.interns = null; return id; },
     async deleteIntern(id, password) { const r = check(await sb.rpc('hr_intern_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
     // check-in / out with a live selfie (uploaded into the student teacher's own folder first) + GPS; the database computes the distance

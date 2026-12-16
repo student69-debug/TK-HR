@@ -94,7 +94,7 @@
   const RPC = { hr_directory: () => people.filter((p) => p.active), hr_accounts: () => accounts, hr_trash_list: () => trash,
     hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }),
     hr_intern_me: () => (as === 'intern' ? { ...interns[0], mentor_name: 'นายสมชาย ใจดี' } : null), hr_intern_save: () => 'i0', hr_intern_delete: () => 'bad_password',
-    hr_intern_check: () => ({}), hr_intern_site_set: () => null, hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null,
+    hr_intern_check: () => ({}), hr_intern_site_set: () => null, hr_intern_import: () => ({ added: 1, skipped: [], no_mentor: 0 }), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null,
     hr_my_jobs: () => (as === 'admin' ? JOBS : []), hr_dev_save: () => 'tr0', hr_dev_pin: () => null, hr_dev_delete: () => 'bad_password', hr_feedback_send: () => 'fb9', hr_setting_set: () => null,
     hr_record_save: () => 'r0-0', hr_team_photo: () => null, hr_record_file: () => null, hr_record_action: () => null, hr_record_delete: () => 'bad_password' };
   window.supabase = { createClient() {

@@ -84,6 +84,8 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
 {
   const ictx = { console, UI: { esc: (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), icon: () => '', fmtDate: (d) => d, toast() {}, picImg: (b, v) => '<img data-pic="' + b + ':' + v + '">' }, window: {}, Store: { isIntern: () => false, job: () => false } };
   ictx.Intl = Intl; vm.createContext(ictx);
+  vm.runInContext('var window = this.window;', ictx);
+  vm.runInContext(fs.readFileSync(new URL('../js/hrlib.js', import.meta.url), 'utf8'), ictx);
   vm.runInContext(fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), ictx);
   const I = ictx.window.Intern._test;
   test('intern: Monday of the week, weeks from the start, newest first', () => {
@@ -124,8 +126,47 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
     for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
-    assert.ok(!/type="file"/.test(src), 'no file input: live camera only');
+    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t)), 'the only file input is the Excel import: check-in pictures come from the live camera');
     assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
+  });
+  test('intern import: pasted lines with -, | or tab, header line skipped', () => {
+    const a = I.parseText('คำนำหน้า-ชื่อ-นามสกุล\nนางสาว-สมหญิง-รักเรียน-แพร\n\nนาย|สมชาย|ใจดี||a-b@x.com\nนาย\tเอก\tทดสอบ');
+    assert.equal(a.length, 3);
+    assert.deepEqual([a[0].prefix, a[0].first_name, a[0].last_name, a[0].nick, a[0].row], ['นางสาว', 'สมหญิง', 'รักเรียน', 'แพร', 2]);
+    assert.equal(a[1].email, 'a-b@x.com', '| keeps a dash inside a field');
+    assert.equal(a[2].last_name, 'ทดสอบ');
+    assert.equal(I.IMPORT.length, 15);
+  });
+  test('intern import: Excel headers by name, full-name column, Excel date numbers', () => {
+    const rows = I.parseSheet([['รายชื่อนักศึกษา'], ['ชื่อ - สกุล', 'อีเมล์', 'เบอร์โทรศัพท์', 'วันเริ่มฝึก', 'ครูพี่เลี้ยง'], ['น.ส.สมหญิง รักเรียน', 'S@X.com', '812345678', '46329', 'สมชาย ใจดี'], ['', '', '', '', '']]);
+    assert.equal(rows.length, 1);
+    assert.deepEqual([rows[0].prefix, rows[0].first_name, rows[0].last_name, rows[0].row], ['นางสาว', 'สมหญิง', 'รักเรียน', 3]);
+    const c = I.checkImport(rows, [], [{ prefix: 'นาย', first_name: 'สมชาย', last_name: 'ใจดี', active: true }]);
+    assert.equal(c.rows.length, 1);
+    assert.deepEqual([c.rows[0].email, c.rows[0].phone, c.rows[0].start_date, c.rows[0].mentorOk], ['s@x.com', '0812345678', '2026-11-03', true]);
+    assert.throws(() => I.parseSheet([['a', 'b']]));
+  });
+  test('intern import: every reason a row is skipped, years in ค.ศ. become พ.ศ.', () => {
+    const list = [
+      { row: 1, first_name: 'ดี', last_name: 'หนึ่ง', year: '2026', term: '2', start_date: '3/11/2569', end_date: '26/2/2570', mentor: 'ไม่มี คนนี้' },
+      { row: 2, first_name: '' }, { row: 3, first_name: 'ก', email: 'abc' }, { row: 4, first_name: 'ข', phone: '123' },
+      { row: 5, first_name: 'ค', year: '1999' }, { row: 6, first_name: 'ง', term: '3' }, { row: 7, first_name: 'จ', start_date: '31/2/2569' },
+      { row: 8, first_name: 'ฉ', start_date: '1/2/2570', end_date: '1/1/2570' }, { row: 9, first_name: 'ดี', last_name: 'หนึ่ง' },
+      { row: 10, first_name: 'เก่า', last_name: 'คนเดิม' }, { row: 11, first_name: 'นางสาวแพร', last_name: 'ใหม่' }];
+    const c = I.checkImport(list, [{ first_name: 'เก่า', last_name: 'คนเดิม' }], []);
+    assert.deepEqual(Array.from(c.problems.map((p) => p.row)), [2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.equal(c.rows[0].year, '2569');
+    assert.equal(c.rows[0].start_date, '2026-11-03');
+    assert.equal(c.rows[0].mentorOk, false);
+    assert.deepEqual([c.rows[1].prefix, c.rows[1].first_name], ['นางสาว', 'แพร'], 'title written with the name is split off');
+  });
+  test('intern import: page, store and database agree (job check, 200 a call, function name)', () => {
+    const mig = fs.readFileSync(new URL('../db/migrations/20261216090000_hr_intern_import.sql', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    assert.ok(mig.includes("private.hr_job('intern')") && mig.includes('not between 1 and 200') && mig.includes('revoke all on function public.hr_intern_import(jsonb) from public, anon'));
+    assert.ok(store.includes("sb.rpc('hr_intern_import', { p_rows: rows.slice(i, i + 200) })"));
+    for (const [k] of I.IMPORT) if (k !== 'mentor') assert.ok(mig.includes("'" + k + "'"), 'database reads ' + k);
+    assert.ok(mig.includes("e ->> 'mentor'"));
   });
   test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
     assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));
