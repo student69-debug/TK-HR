@@ -601,7 +601,7 @@
     const pending = p.role === 'pending';
     gate(`<div class="hr-auth"><div class="hr-auth-card card">
       <div class="hr-auth-brand"><img class="hr-mark" src="img/logo.png?v=20261214c" alt="" aria-hidden="true"><div><b>TK HR</b><span>กลุ่มบริหารงานบุคคล</span></div></div>
-      <div class="notice warn">${icon('user-lock', 'i16')}<span>${pending ? 'บัญชีนี้ยังรอผู้ดูแล Student Life อนุมัติ · เมื่ออนุมัติแล้วจึงเข้า TK HR ได้' : 'TK HR สำหรับครูและบุคลากรของโรงเรียน · บัญชีนี้ใช้ TK HR ไม่ได้'}</span></div>
+      <div class="notice warn">${icon('user-lock', 'i16')}<span>${p.role === 'intern' ? 'บัญชีนักศึกษาฝึกประสบการณ์นี้ยังไม่อยู่ในรายชื่อที่เปิดใช้งาน · ติดต่อผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ' : pending ? 'บัญชีนี้ยังรอผู้ดูแล Student Life อนุมัติ · เมื่ออนุมัติแล้วจึงเข้า TK HR ได้' : 'TK HR สำหรับครูและบุคลากรของโรงเรียน · บัญชีนี้ใช้ TK HR ไม่ได้'}</span></div>
       <p class="muted small">${esc(p.email || '')}</p>
       <div class="hr-login"><a class="btn secondary" href="${STUDENT_LIFE}">${icon('external-link', 'i16')} ไปที่ Student Life</a>
       <button class="btn ghost" type="button" data-out>${icon('log-out', 'i16')} ออกจากระบบ</button></div></div></div>`);
@@ -624,7 +624,7 @@
       if (!p) return authScreen();
       if (!Store.isStaff()) {
         // a student teacher (account not staff, linked by e-mail in hr_interns): own internship page only
-        if (!(p.role === 'pending' && await Store.internMe().catch(() => null))) return notStaffScreen(p);
+        if (!(['pending', 'intern'].includes(p.role) && await Store.internMe().catch(() => null))) return notStaffScreen(p);
         document.body.classList.add('intern-mode');
       } else {
         await Promise.all([Store.loadRoles(), Store.loadMe()]);

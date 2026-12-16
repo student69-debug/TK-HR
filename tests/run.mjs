@@ -170,7 +170,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   });
   test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
     assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));
-    assert.ok(main.includes('Intern.page(q)') && main.includes('Intern.ACTIONS') && main.includes("p.role === 'pending' && await Store.internMe()"));
+    assert.ok(main.includes('Intern.page(q)') && main.includes('Intern.ACTIONS') && main.includes("['pending', 'intern'].includes(p.role) && await Store.internMe()"));
   });
 }
 

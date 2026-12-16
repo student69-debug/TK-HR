@@ -16,7 +16,7 @@
   }
   const roles = as === 'admin' ? ['hr_admin', 'hr_approver'] : [];
   const JOBS = ['people', 'employees', 'manpower', 'recruit', 'intern', 'leave', 'develop', 'evaluate', 'rank', 'decoration', 'honor', 'discipline', 'office', 'docs', 'project', 'supplies', 'news', 'welfare', 'meeting', 'guest'];
-  const profile = { id: ME, name: 'นายทดสอบ ระบบงานบุคคล', email: 'me@example.invalid', role: as === 'parent' ? 'parent' : as === 'intern' ? 'pending' : 'teacher' };
+  const profile = { id: ME, name: 'นายทดสอบ ระบบงานบุคคล', email: 'me@example.invalid', role: as === 'parent' ? 'parent' : as === 'intern' ? 'intern' : 'teacher' };
   const accounts = people.filter((p) => p.user_id).map((p) => ({ id: p.user_id, name: p.prefix + p.first_name + ' ' + p.last_name, email: p.email, role: 'teacher', roles: p.user_id === ME ? roles : [] }));
   const history = Array.from({ length: 12 }, (_, i) => ({ id: i, at: '2026-12-14T0' + (i % 9) + ':00:00Z', menu: 'ทะเบียนบุคลากร', by_name: 'เจ้าหน้าที่ทดสอบ', action: 'แก้ไขข้อมูลบุคลากร', detail: 'นายสมชาย ใจดี' }));
   const trash = [{ id: 't1', kind: 'person', name: 'นางทดสอบ ถังขยะ', deleted_at: '2026-12-10T03:00:00Z', deleted_by_name: 'เจ้าหน้าที่ทดสอบ' }];
