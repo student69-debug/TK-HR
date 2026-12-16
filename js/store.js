@@ -194,7 +194,7 @@
     /* ---- ฝึกประสบการณ์วิชาชีพ (round 5) ----
        RLS decides: officers / approvers get every intern, a mentor only their own, a student teacher only themself. */
     intern: null,     // the signed-in student teacher's own row (hr_intern_me) or null
-    interns: null, internDays: null, internLogs: null,
+    interns: null, internDays: null,
     internHolidays: [],       // [{day, name}] school holidays over the interns' periods (hr_intern_holidays)
     internLeaves: [],         // leave requests of the interns the reader may see (hr_intern_leaves, RLS decides)
     internDeds: [], internEvals: [], // deductions / evaluations of the interns the reader may see (cancelled ones included, shown struck through)
@@ -221,13 +221,12 @@
       const leP = Promise.resolve(sb.from('hr_intern_leaves').select(LEAVE_COLS).order('start_date', { ascending: false }).limit(2000)).then((r) => ((r && !r.error && r.data) || []), () => []);
       const deP = Promise.resolve(sb.from('hr_intern_deductions').select(DED_COLS).order('at', { ascending: false }).limit(5000)).then((r) => ((r && !r.error && r.data) || []), () => []);
       const evP = Promise.resolve(sb.from('hr_intern_evals').select(EVAL_COLS).order('eval_date', { ascending: false }).limit(5000)).then((r) => ((r && !r.error && r.data) || []), () => []);
-      const [a, b, c, hol, sc, lv, de, ev] = await Promise.all([
+      const [a, b, hol, sc, lv, de, ev] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
-        sb.from('hr_intern_logs').select('id,intern_id,week_start,taught,problems,learned,submitted_at,review_note,review_name,review_at').order('week_start', { ascending: false }).limit(5000),
         holP, scP, leP, deP, evP,
       ]);
-      this.interns = check(a); this.internDays = check(b); this.internLogs = check(c);
+      this.interns = check(a); this.internDays = check(b);  // weekly logs are no longer read (16 Dec 2026: the school has none; the table stays)
       this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv; this.internDeds = de; this.internEvals = ev;
       return this.interns;
     },
@@ -260,8 +259,6 @@
       return this.internSite;
     },
     async setInternSite(lat, lng, radius) { check(await sb.rpc('hr_intern_site_set', { p_lat: lat, p_lng: lng, p_radius: radius })); this.internSite = undefined; },
-    async internLogSave(p) { check(await sb.rpc('hr_intern_log_save', { p })); this.interns = null; },
-    async internReview(id, note) { check(await sb.rpc('hr_intern_review', { p_log: id, p_note: note })); this.interns = null; },
     // own profile picture (hr_intern_photo, 16 Dec 2026): a new file name each time (no stale cached link); the old file is removed after the switch
     async internPhoto(blob) {
       const path = blob ? `${this.intern.id}/profile-${Date.now()}.jpg` : null;

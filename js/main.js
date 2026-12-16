@@ -61,10 +61,11 @@
     const cur = path.split('/')[1] || '';
     const key = curKey(cur, q);
     const nav = document.getElementById('nav');
-    if (Store.isIntern()) {
-      const v = ['checkin', 'cal', 'eval'].includes(q.v) ? q.v : 'home';  // student teacher: one screen per view (16 Dec 2026)
-      nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'house', 'หน้าแรก', v === 'home') + navLink('#/intern?v=checkin', 'scan-face', 'ลงเวลา', v === 'checkin') +
-        navLink('#/intern?v=cal', 'calendar-days', 'ปฏิทิน', v === 'cal') + navLink('#/intern?v=eval', 'clipboard-check', 'นิเทศ', v === 'eval');
+    // student teacher: one screen per view (16 Dec 2026); unknown v = home (the same rule as Intern.viewOf), used for the sidebar AND the bar
+    const iv = Store.isIntern() ? (['checkin', 'cal', 'eval'].includes(q.v) ? q.v : 'home') : null;
+    if (iv) {
+      nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'house', 'หน้าแรก', iv === 'home') + navLink('#/intern?v=checkin', 'scan-face', 'ลงเวลา', iv === 'checkin') +
+        navLink('#/intern?v=cal', 'calendar-days', 'ปฏิทิน', iv === 'cal') + navLink('#/intern?v=eval', 'clipboard-check', 'นิเทศ', iv === 'eval');
     } else {
       nav.innerHTML = navLink('#/', 'house', 'หน้าแรก', cur === '') +
         `<div class="nav-search" role="search"><span aria-hidden="true">${icon('search', 'i16')}</span><input type="search" id="nav-q" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" autocomplete="off" value="${esc(navQ)}"></div>` +
@@ -85,8 +86,7 @@
     }
     const mark = (a, on) => { a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); };
     document.querySelectorAll('.tabbar a[data-tb]').forEach((a) => mark(a, a.dataset.tb === cur));
-    const tv = Store.isIntern() ? (q.v || 'home') : null;  // student teacher bar items by view
-    document.querySelectorAll('.tabbar a[data-tv]').forEach((a) => mark(a, a.dataset.tv === tv));
+    document.querySelectorAll('.tabbar a[data-tv]').forEach((a) => mark(a, a.dataset.tv === iv));  // student teacher bar items by view
   }
 
   async function render() {
@@ -558,9 +558,13 @@
       wrap.appendChild(inp);
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'pw-eye';
-      const draw = (show) => { b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.setAttribute('aria-label', show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'); b.innerHTML = icon(show ? 'eye-off' : 'eye', 'i16'); };
+      // one constant label; aria-pressed carries the state (a label that flips would read "pressed" + the opposite action)
+      b.setAttribute('aria-label', 'แสดงรหัสผ่าน');
+      const draw = (show) => { b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.innerHTML = icon(show ? 'eye-off' : 'eye', 'i16'); };
       draw(false);
-      b.addEventListener('click', () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; draw(show); refreshIcons(); inp.focus(); });
+      // mouse / touch: the caret stays in the field (no focus move); keyboard (e.detail === 0): focus stays on the eye
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', (e) => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; draw(show); refreshIcons(); if (e.detail === 0) b.focus(); else inp.focus(); });
       wrap.appendChild(b);
     });
     refreshIcons();

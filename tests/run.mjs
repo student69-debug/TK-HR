@@ -88,12 +88,74 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   vm.runInContext(fs.readFileSync(new URL('../js/hrlib.js', import.meta.url), 'utf8'), ictx);
   vm.runInContext(fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), ictx);
   const I = ictx.window.Intern._test;
-  test('intern: Monday of the week, weeks from the start, newest first', () => {
-    assert.equal(I.monday('2026-12-14'), '2026-12-14'); // Monday
-    assert.equal(I.monday('2026-12-20'), '2026-12-14'); // Sunday
-    const w = I.weeks({ start_date: '2026-11-18', end_date: null }, '2026-12-16');
-    assert.deepEqual(Array.from(w), ['2026-12-14', '2026-12-07', '2026-11-30', '2026-11-23', '2026-11-16']);
-    assert.equal(I.weeks({ start_date: '2027-01-04' }, '2026-12-16').length, 0);
+  test('intern: weekly logs are gone (16 Dec 2026: the school has none)', () => {
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    for (const t of ['logs(', 'waiting(', 'intern-log', 'intern-review', 'internLogs', 'บันทึกรายสัปดาห์', 'บันทึกที่ส่ง', 'รอตรวจ', 'weekLabel', 'logDialog', 'reviewDialog', "'intern-checkin'"]) assert.ok(!src.includes(t), 'intern.js still has ' + t);
+    for (const t of ['hr_intern_logs', 'internLogs', 'internLogSave', 'internReview', 'hr_intern_log_save', 'hr_intern_review']) assert.ok(!store.includes(t), 'store.js still has ' + t);
+    assert.equal(I.weeks, undefined); assert.equal(I.monday, undefined);
+    assert.ok(src.includes("stat('message-circle-question', 'ข้อความจากนักศึกษา', 0, 'เรื่อง', 'amber', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', '#/intern?tab=help')"), 'staff card for help messages');
+    assert.ok(!src.includes('<th>บันทึก</th>') && !/q\.wait|wait: 1|name="wait"/.test(src), 'no log column / wait filter');
+  });
+  test('intern self views (16 Dec 2026): one screen per tab, score dialog, no weekly logs', () => {
+    const St = ictx.Store, U = ictx.UI, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    U.empty = (t) => '<div class="empty">' + t + '</div>'; U.refreshIcons = () => {}; U.hydratePhotos = () => {};
+    const x = { id: 'i1', prefix: 'นางสาว', first_name: 'สมหญิง<b>', last_name: 'รักเรียน', nick: 'แพร"', university: 'ม.ตัวอย่าง', major: 'ภาษาไทย', year: 2569, term: 2, start_date: '2026-11-01', end_date: '2099-03-01', active: true, mentor_id: 'm1', mentor_name: 'ครูพี่<i>', supervisor: 'อ.นิเทศ', subjects: 'ไทย ม.1', phone: '0812345678', email: 'a@example.invalid' };
+    St.isIntern = () => true; St.intern = x; St.interns = [x]; St.me = null; St.job = () => false; St.people = []; St.internHolidays = [];
+    St.internDays = [{ id: 'd1', intern_id: 'i1', day: today, in_at: today + 'T01:00:00Z', out_at: today + 'T09:00:00Z', status: 'present', in_photo: 'i1/in-1765790000000.jpg', in_flag: 'ok', in_dist: 30 }];
+    St.internLeaves = [{ id: 'l1', intern_id: 'i1', kind: 'sick', start_date: today, end_date: today, reason: 'ไข้', status: 'pending', files: [] }];
+    St.internDeds = [{ id: 'dd1', intern_id: 'i1', points: 2, reason: 'สาย<x>', by_name: 'ครู', at: today + 'T03:00:00Z' }];
+    St.internEvals = [{ id: 'e1', intern_id: 'i1', eval_date: today, scores: { trait: 4, know: 4, teach: 4, assess: 4, manage: 4 }, photos: [], by_name: 'ครู', at: today + 'T03:00:00Z' }];
+    St.internScores = new Map([['i1', { att: { score: 50 }, ded: { score: 18 }, ev: { score: 24 }, total: 92 }]]);
+    const home = I.selfView(x, 'home', {});
+    for (const t of ['สมหญิง&#60;b&#62;', 'แพร&#34;', 'ครูพี่&#60;i&#62;', 'data-action="intern-score"', 'class="ih-ring"', 'class="card" id="in-help"', '<button class="btn primary" data-action="intern-help">', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', 'ih-hero', '92'])
+      assert.ok(home.includes(t), 'home has ' + t);
+    for (const t of ['intern-photo', 'in-ded', 'in-leave', 'in-cal', 'บันทึกรายสัปดาห์', 'สมหญิง<b>', 'intern-in']) assert.ok(!home.includes(t), 'home must not have ' + t);
+    const ci = I.selfView(x, 'checkin', {});
+    for (const t of ['ลงเวลาวันนี้', 'ประวัติการลงเวลา', 'data-action="intern-in"', 'data-action="intern-out"', '<input type="hidden" name="v" value="checkin">', 'name="k"', 'name="from"', 'name="to"']) assert.ok(ci.includes(t), 'checkin has ' + t);
+    for (const t of ['in-cal', 'ic-grid', 'in-help', 'intern-score']) assert.ok(!ci.includes(t), 'checkin must not have ' + t);
+    const cal = I.selfView(x, 'cal', {});
+    for (const t of ['id="in-cal"', 'วันที่มาฝึก', 'id="in-leave"', '#/intern?v=cal&']) assert.ok(cal.includes(t), 'cal has ' + t);
+    for (const t of ['บันทึกที่ส่ง', 'รอครูพี่เลี้ยงตรวจ', 'ตรวจแล้ว', 'in-ded', 'ประวัติการลงเวลา']) assert.ok(!cal.includes(t), 'cal must not have ' + t);
+    const ev = I.selfView(x, 'eval', {});
+    assert.ok(ev.includes('id="in-eval"') && !ev.includes('in-cal') && !ev.includes('intern-eval-new'), 'eval: read only');
+    assert.equal(I.selfView(x, 'zzz', {}), home, 'unknown view = home');
+    assert.equal(I.viewOf({ v: 'cal' }), 'cal'); assert.equal(I.viewOf({ v: 'x' }), 'home'); assert.equal(I.viewOf({}), 'home');
+    assert.deepEqual(['home', 'checkin', 'cal', 'eval', 'zzz'].map(I.viewTitle), ['หน้าแรก', 'ลงเวลา', 'ปฏิทิน', 'ผลนิเทศ', 'หน้าแรก']);
+    // the score dialog: ring + the deduction list, read only for the student
+    let cfg = null; U.dialog = (c) => { cfg = c; return { form: {} }; };
+    ictx.window.Intern.ACTIONS['intern-score']();
+    assert.equal(cfg.title, 'คะแนนของฉัน');
+    assert.ok(cfg.body.includes('pv-ring') && cfg.body.includes('id="in-ded"') && cfg.body.includes('สาย&#60;x&#62;') && !cfg.body.includes('intern-ded-new') && !cfg.body.includes('intern-ded-cancel'));
+    // a brand-new student teacher with nothing yet: calm empty states, never undefined / NaN / null
+    const n = { id: 'n0', first_name: 'ใหม่', active: true };
+    St.intern = n; St.interns = [n]; St.internDays = []; St.internLeaves = []; St.internDeds = []; St.internEvals = []; St.internScores = new Map();
+    for (const v of ['home', 'checkin', 'cal', 'eval']) { const h = I.selfView(n, v, {}); assert.ok(!/undefined|NaN|\bnull\b/.test(h), v + ': ' + (h.match(/.{30}(undefined|NaN|\bnull\b).{30}/) || [''])[0]); }
+    cfg = null; ictx.window.Intern.ACTIONS['intern-score']();
+    assert.ok(cfg && !/undefined|NaN|\bnull\b/.test(cfg.body) && cfg.body.includes('ยังไม่มีการหักคะแนน'));
+    St.isIntern = () => false; St.intern = null; St.internScores = new Map(); St.internDeds = []; St.internEvals = []; St.internLeaves = []; St.internDays = [];
+  });
+  test('intern check-in history filter', () => {
+    assert.deepEqual({ ...I.histRange({}, '2026-12-16') }, { from: '2026-12-01', to: '2026-12-16', k: '' });
+    assert.deepEqual({ ...I.histRange({ from: '2026-12-20', to: '2026-12-02' }, '2026-12-16') }, { from: '2026-12-02', to: '2026-12-20', k: '' });
+    assert.deepEqual({ ...I.histRange({ from: 'x', to: '2026-13-45', k: 'zz' }, '2026-12-16') }, { from: '2026-12-01', to: '2026-12-16', k: '' });
+    assert.equal(I.histRange({ k: 'in' }, '2026-12-16').k, 'in'); assert.equal(I.histRange({ k: 'out' }, '2026-12-16').k, 'out');
+    const St = ictx.Store, U = ictx.UI; U.empty = (t) => '<div class="empty">' + t + '</div>';
+    const x = { id: 'h1', first_name: 'ก', active: true };
+    St.internDays = [{ id: 'a"1', intern_id: 'h1', day: '2026-12-10', in_at: '2026-12-10T01:00:00Z', out_at: '2026-12-10T09:00:00Z', status: 'late', in_photo: 'h1/in-1765790000000.jpg', in_flag: 'ok', in_dist: 20, out_flag: 'check', out_dist: 300 },
+      { id: 'a2', intern_id: 'h1', day: '2026-12-03', in_at: '2026-12-03T01:00:00Z', out_at: null, status: null },
+      { id: 'a3', intern_id: 'h1', day: '2026-11-20', in_at: '2026-11-20T01:00:00Z', out_at: '2026-11-20T09:00:00Z', status: 'present' },
+      { id: 'a4', intern_id: 'other', day: '2026-12-10', in_at: '2026-12-10T01:00:00Z', out_at: null, status: null }];
+    const rows = (h) => (h.match(/<tr class="ih-hrow/g) || []).length;
+    const all = I.checkinHistory(x, { from: '2026-12-01', to: '2026-12-16' }, '2026-12-16');
+    assert.equal(rows(all), 3, 'in + out of the 10th, in of the 3rd; another intern and November left out');
+    assert.ok(all.indexOf('2026-12-10') < all.indexOf('2026-12-03'), 'newest first');
+    assert.ok(all.includes('พบ 3 รายการ') && all.includes('data-id="a&#34;1"') && all.includes('ตรวจสอบพิกัด') && all.includes('มาสาย') && all.includes('รอเช็ค'));
+    assert.equal(rows(I.checkinHistory(x, { k: 'in', from: '2026-12-01', to: '2026-12-16' }, '2026-12-16')), 2, 'arrivals only');
+    assert.equal(rows(I.checkinHistory(x, { k: 'out', from: '2026-12-01', to: '2026-12-16' }, '2026-12-16')), 1, 'departures only');
+    assert.equal(rows(I.checkinHistory(x, { from: '2026-12-16', to: '2026-11-01' }, '2026-12-16')), 5, 'swapped range still works');
+    const none = I.checkinHistory(x, { from: '2026-10-01', to: '2026-10-31' }, '2026-12-16');
+    assert.ok(rows(none) === 0 && none.includes('class="empty"') && none.includes('พบ 0 รายการ'));
+    St.internDays = [];
   });
   test('intern: in period and term text', () => {
     assert.equal(I.inPeriod({ start_date: '2026-12-01', end_date: '2026-12-31' }, '2026-12-14'), true);
@@ -105,7 +167,6 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     S.internHolidays = [{ day: '2026-12-10', name: 'หยุด<b>' }];
     S.internScores = new Map([['a', { att: { present: 5, late: 1, absent: 1, leave: 2, pending: 1, score: 40.25 }, ded: { points: 3, score: 17 }, ev: { count: 2, score: 25.5 }, total: 82.75 }], ['b', { att: { score: null }, ded: { points: 0, score: 20 }, ev: { count: 0, score: null }, total: 20 }]]);
     S.internDays = [{ intern_id: 'a', day: '2026-12-09', in_at: '2026-12-09T02:00:00Z', out_at: null, status: 'present' }, { intern_id: 'a', day: '2026-12-11', in_at: '2026-12-11T02:00:00Z', out_at: '2026-12-11T09:00:00Z', status: null }];
-    S.internLogs = [{ intern_id: 'a', review_at: '2026-12-12' }, { intern_id: 'a', review_at: null }];
     S.internDeds = [{ intern_id: 'a', points: 3, reason: '<i>สาย</i>', at: '2026-12-09T03:00:00Z', by_name: 'ครู<b>', cancelled_at: null }, { intern_id: 'a', points: 5, reason: 'ยกเลิกแล้ว', at: '2026-12-09T03:00:00Z', cancelled_at: '2026-12-10T00:00:00Z' }];
     S.internEvals = [{ intern_id: 'a', eval_date: '2026-12-09', scores: { trait: 5, know: 4, teach: 4, assess: 3, manage: 5 }, by_name: 'พี่เลี้ยง', cancelled_at: null }];
     S.people = []; S.internLeaves = [];
@@ -119,7 +180,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const one = I.reportHtml('one', [xs[0]]);
     assert.ok(one.includes('ครูพี่เลี้ยง') && one.includes('ผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ'), 'two signature lines');
     assert.ok(one.includes('<td>5</td><td>1</td><td>1</td><td>2</td><td>1</td>'), 'counts from the score');
-    assert.ok(one.includes('ธันวาคม') && one.includes('หยุด&#60;b&#62;') && one.includes('ส่งแล้ว 2 สัปดาห์') && one.includes('ตรวจแล้ว 1 สัปดาห์'));
+    assert.ok(one.includes('ธันวาคม') && one.includes('หยุด&#60;b&#62;') && !one.includes('สัปดาห์') && one.includes('<h3>5. รายละเอียดการลงเวลา</h3>'));
     assert.ok(one.includes('&#60;i&#62;สาย') && !one.includes('ยกเลิกแล้ว') && one.includes('ยังประเมินไม่ครบ 2 ครั้ง'));
     for (const h of [all, uni, one]) assert.ok(!/<(b|u|i)>[^<]*(กข|ก<|สาย|พี่)/.test(h.replace(/<b>(\d|—)/g, '')) && !h.includes('<b>กข') && !h.includes('<u>ก') && !h.includes('<i>สาย') && !h.includes('ครู<b>'), 'hostile text escaped');
     const sh = I.reportSheets('one', [xs[0]]);
@@ -230,7 +291,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const St = sctx.window.Store;
     await St.loadInterns(true);
     assert.equal(calls.hr_interns, 1); assert.equal(calls['rpc:hr_intern_holidays'], 1); assert.equal(calls['rpc:hr_intern_scores'], 1);
-    assert.equal(calls.hr_intern_days, 1); assert.equal(calls.hr_intern_logs, 1); assert.equal(calls.hr_intern_leaves, 1); assert.equal(St.internLeaves.length, 1);
+    assert.equal(calls.hr_intern_days, 1); assert.equal(calls.hr_intern_logs ?? 0, 0, 'weekly logs are no longer read'); assert.equal(calls.hr_intern_leaves, 1); assert.equal(St.internLeaves.length, 1);
     assert.equal(calls.hr_intern_deductions, 1); assert.equal(calls.hr_intern_evals, 1); assert.equal(St.internDeds.length, 2); assert.equal(St.internEvals.length, 1);
     // more than 3 files: refused before anything is uploaded
     St.intern = { id: 'i1' }; sctx.window.UI = { shrinkImage: async (f) => f };
@@ -606,6 +667,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
 test('intern app shell (16 Dec 2026): header emblem, bottom bar views, password eye', () => {
   const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
   assert.ok(fs.existsSync(new URL('../img/school-logo.png', import.meta.url)), 'emblem file');
+  { const png = fs.readFileSync(new URL('../img/school-logo.png', import.meta.url)); assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [128, 128], 'emblem 128 px'); }
   assert.ok(/<div class="hr-ibrand">[\s\S]*img\/school-logo\.png\?v=\d+[a-z]*[\s\S]*TK HR[\s\S]*งานฝึกประสบการณ์วิชาชีพ/.test(html), 'header brand');
   assert.ok(/data-action="intern-bell"[^>]*aria-label="การแจ้งเตือน"[\s\S]*class="bell-n"/.test(html), 'bell');
   for (const h of ['#/intern?v=checkin', '#/intern?v=cal', '#/intern?v=eval']) assert.ok(html.includes('href="' + h + '"'), h);
@@ -616,9 +678,11 @@ test('intern app shell (16 Dec 2026): header emblem, bottom bar views, password 
   assert.ok(/body:not\(\.intern-mode\) \.hr-ibrand/.test(css) && /body:not\(\.intern-mode\) \.hr-ibell/.test(css), 'header parts hidden for staff');
   assert.ok(/body\.intern-mode \.tabbar \[data-action="logout"\]/.test(css), 'bar logout hidden in intern mode');
   assert.ok(main.includes('function pwEye') && /pwEye\(f\)/.test(main) && main.split('pwEye(').length >= 4, 'eye wired in sign-in and recovery');
-  assert.ok(main.includes("'aria-pressed'") && main.includes('แสดงรหัสผ่าน') && main.includes('ซ่อนรหัสผ่าน'), 'eye accessible');
+  assert.ok(main.includes("'aria-pressed'") && main.includes("'aria-label', 'แสดงรหัสผ่าน'") && !main.includes('ซ่อนรหัสผ่าน'), 'eye: one constant label, aria-pressed carries the state');
+  assert.ok(/e\.detail === 0/.test(main) && /'mousedown'[^\n]*preventDefault/.test(main), 'eye: keyboard keeps focus on the eye, mouse keeps the caret in the field');
+  assert.ok(/body\.intern-mode \.topbar \.hr-ibell,body\.intern-mode \.topbar \.hr-logout\{width:44px;height:44px\}/.test(css), 'header buttons 44 px on phones');
   assert.ok(/\.pw-eye\{[^}]*width:44px[^}]*height:44px/.test(css) || /\.pw-eye\{[^}]*height:44px[^}]*width:44px/.test(css), 'eye hit area 44px');
-  assert.ok(main.includes('data-tv') && main.includes("q.v || 'home'"), 'bar marks the active view');
+  assert.ok(main.includes('data-tv') && !main.includes("q.v || 'home'") && (main.match(/\['checkin', 'cal', 'eval'\]\.includes\(q\.v\)/g) || []).length === 1, 'bar and sidebar mark the same normalised view');
   for (const [href, label] of [['#/intern', 'หน้าแรก'], ['#/intern?v=checkin', 'ลงเวลา'], ['#/intern?v=cal', 'ปฏิทิน'], ['#/intern?v=eval', 'นิเทศ']]) assert.ok(main.includes(href) && main.includes(label), 'sidebar ' + label);
 });
 await chain;

@@ -631,3 +631,76 @@ body.intern-mode .tabbar [data-action="logout"],body.intern-mode .tabbar a[data-
 .pw-eye{position:absolute;right:1px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;border:0;background:none;padding:0;border-radius:50%;color:var(--ink-500);cursor:pointer}
 .pw-eye:hover{background:rgba(166,0,0,.08);color:var(--navy-900)}
 .pw-eye[aria-pressed="true"]{color:var(--navy-800)}
+@media (max-width:640px){body.intern-mode .topbar .hr-ibell,body.intern-mode .topbar .hr-logout{width:44px;height:44px}}
+
+/* ---- student-teacher views (16 Dec 2026): home hero = profile + score ring (tap = คะแนนของฉัน), help card, check-in history ---- */
+.ih-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who ring" "chips ring";gap:18px 22px;align-items:start;padding:24px 26px;border-radius:24px;color:#fff;
+  background:linear-gradient(125deg,#6E0000 0%,#A60000 48%,#D42A2A 100%);box-shadow:0 16px 36px rgba(120,0,0,.28);margin-bottom:16px}
+.ih-hero::before,.ih-hero::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.ih-hero::before{width:320px;height:320px;right:-90px;top:-170px;border:50px solid rgba(255,255,255,.07)}
+.ih-hero::after{width:170px;height:170px;left:-60px;bottom:-110px;background:rgba(255,255,255,.06)}
+.ih-hero>*{position:relative;z-index:1;min-width:0}
+.ih-who{grid-area:who;display:flex;align-items:center;gap:16px}
+.ih-who .avatar.ih-av{flex:none;width:88px;height:88px;font-size:32px;border-radius:50%;border:3px solid rgba(255,255,255,.92);box-shadow:0 8px 22px rgba(0,0,0,.22);background:rgba(255,255,255,.2);color:#fff}
+.ih-name{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+.ih-kicker{display:inline-flex;align-items:center;gap:6px;font:500 12.5px var(--font-display);padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);color:rgba(255,255,255,.95)}
+.ih-kicker svg{color:#FFD166}
+.ih-name h2{margin:0;color:#fff;font:700 26px/1.2 var(--font-display);overflow-wrap:anywhere}
+.ih-nick{font:500 13.5px var(--font-display);padding:2px 10px;border-radius:999px;background:#fff;color:#A60000}
+.ih-uni{font-size:14.5px;color:rgba(255,255,255,.9);overflow-wrap:anywhere}
+.ih-chips{grid-area:chips;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.ih-chip{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:9px 12px;border-radius:14px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.ih-chip>svg{flex:none;margin-top:2px;color:#FFD9D9}
+.ih-chip>span{display:flex;flex-direction:column;min-width:0;font:500 14px/1.35 var(--font-display);overflow-wrap:anywhere}
+.ih-chip small{font:400 11.5px var(--font-body,inherit);color:rgba(255,255,255,.78)}
+.ih-ring{grid-area:ring;align-self:center;display:flex;align-items:center;gap:14px;min-height:44px;padding:14px 16px;border:0;border-radius:20px;background:rgba(255,255,255,.96);color:var(--ink-900);text-align:left;cursor:pointer;
+  box-shadow:0 12px 28px rgba(80,0,0,.28);transition:transform .15s,box-shadow .15s;font:inherit}
+.ih-ring:hover{transform:translateY(-2px);box-shadow:0 16px 32px rgba(80,0,0,.32)}
+.ih-ring:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.ih-ring .pv-ring{width:112px;height:112px}
+.ih-ring .pv-ring .num{font:600 30px Kanit,sans-serif}
+.ih-ring .pv-ring.lv-good .fill{stroke:#15803d}.ih-ring .pv-ring.lv-watch .fill{stroke:#d97706}.ih-ring .pv-ring.lv-risk .fill{stroke:#A60000}
+.ih-parts{display:flex;flex-direction:column;gap:4px;min-width:178px}
+.ih-ptitle{font:600 15px var(--font-display);color:#7A0000}
+.ih-part{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;border-bottom:1px dashed var(--ink-200,#E3E7EF);padding:2px 0}
+.ih-part b{white-space:nowrap;font-family:Kanit,sans-serif}.ih-part small{color:var(--ink-500);font-weight:400}
+.ih-more{display:inline-flex;align-items:center;gap:2px;margin-top:4px;font:600 13px var(--font-display);color:#A60000}
+.ih-pad{padding:0 20px;margin:0 0 10px}
+.ih-helpbtn{padding:0 20px 18px}
+.ih-helpbtn .btn{min-height:44px}
+.ih-score .ic-score{margin-bottom:12px}
+.grid.ih-stats{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.ih-htool{flex-wrap:wrap;align-items:flex-end}
+.ih-f{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink-500);min-width:0}
+.ih-count{align-self:flex-end;padding-bottom:12px}
+@media (max-width:767px){
+  .ih-hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"who" "ring" "chips";padding:20px 16px;gap:14px;border-radius:20px}
+  .ih-who{gap:12px;align-items:flex-start}
+  .ih-who .avatar.ih-av{width:72px;height:72px;font-size:26px}
+  .ih-name h2{font-size:21px}
+  .ih-ring{width:100%;padding:12px}
+  .ih-ring .pv-ring{width:96px;height:96px}
+  .ih-parts{flex:1;min-width:0}
+}
+@media (max-width:640px){
+  .ih-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ih-chip{padding:8px 10px}
+  .ih-helpbtn .btn{width:100%;justify-content:center}
+  .ih-chip.wide{grid-column:1/-1}
+  /* history rows as compact two-line rows (no sideways scrolling on a phone) */
+  .tbl-wrap>.tbl.ih-htbl{min-width:0!important;width:100%}  /* !important: the 4+ column rule above uses :has() and is more specific */
+  .ih-htbl,.ih-htbl tbody{display:block}
+  .ih-htbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .ih-htbl tr.ih-hrow{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:10px 14px;border-bottom:1px solid var(--ink-100)}
+  .tbl-wrap>.tbl.ih-htbl>tbody>tr.ih-hrow>td{padding:0;border:0;min-width:0}  /* beats the 96 px phone column minimum of styles.css */
+  .ih-htbl tr.ih-hrow>td:nth-child(1){grid-column:1/4;grid-row:1;font-weight:600}
+  .ih-htbl tr.ih-hrow>td:nth-child(5){grid-column:4;grid-row:1;justify-self:end}
+  .ih-htbl tr.ih-hrow>td:nth-child(2){grid-column:1;grid-row:2}
+  .ih-htbl tr.ih-hrow>td:nth-child(3){grid-column:2;grid-row:2}
+  .ih-htbl tr.ih-hrow>td:nth-child(4){grid-column:3/5;grid-row:2;justify-self:end}
+  .ih-htbl tr.ih-hrow .ic-cell{justify-content:flex-end}
+  .ih-htool .ih-f{flex:1 1 130px}.ih-htool .ih-f .input,.ih-htool .ih-f .select{width:100%;min-height:44px}
+}
+@media (max-width:360px){.ih-chips{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){.ih-ring{transition:none}.ih-ring:hover{transform:none}}
+@media (prefers-reduced-transparency:reduce){.ih-chip{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,255,255,.16)}}
