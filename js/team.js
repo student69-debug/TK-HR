@@ -80,10 +80,14 @@
     const R = rolesOf(job);
     const have = new Set(of(job).map((x) => x.person_id));
     const list = [...dir.values()].filter((p) => !have.has(p.id)).sort((a, b) => (a.first_name || '').localeCompare(b.first_name || '', 'th'));
-    UI.dialog({
+    // type to find (user, 16 Dec 2026): the box narrows the list; spaces ignored; name, nickname, position or department
+    const key = (t) => String(t || '').toLowerCase().replace(/\s+/g, '');
+    const hay = new Map(list.map((p) => [p.id, key([pname(p), p.nick, p.position, p.dept].join(' '))]));
+    const opt = (p) => `<option value="${esc(p.id)}">${esc(pname(p))}${p.position ? ' · ' + esc(p.position) : ''}</option>`;
+    const d = UI.dialog({
       title: 'จัดผู้รับผิดชอบ · ' + jobLabel(job), size: 'sm', submitLabel: 'เพิ่ม',
-      body: `<div class="field"><label>ชื่อบุคลากร <span class="req">*</span></label><select class="select" name="person" required><option value="">— เลือกชื่อ —</option>
-          ${list.map((p) => `<option value="${esc(p.id)}">${esc(pname(p))}${p.position ? ' · ' + esc(p.position) : ''}</option>`).join('')}</select></div>
+      body: `<div class="field"><label for="tm-find">ค้นหาชื่อ</label><input class="input" id="tm-find" type="search" autocomplete="off" placeholder="พิมพ์ชื่อ ชื่อเล่น ตำแหน่ง หรือกลุ่มสาระ"></div>
+        <div class="field"><label>ชื่อบุคลากร <span class="req">*</span> <span class="muted small" id="tm-count">ทั้งหมด ${list.length} คน</span></label><select class="select" name="person" required><option value="">— เลือกชื่อ —</option>${list.map(opt).join('')}</select></div>
         <div class="field"><label>หน้าที่ <span class="req">*</span></label><select class="select" name="role" required>${Object.entries(R).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}</select></div>`,
       onSubmit: async (v) => {
         if (!R[v.role] || !dir.has(v.person)) throw new Error('เลือกชื่อและหน้าที่ให้ครบ');
@@ -92,6 +96,15 @@
         App.render();
       },
     });
+    const find = d.form.querySelector('#tm-find'), sel = d.form.querySelector('[name=person]'), count = d.form.querySelector('#tm-count');
+    find.addEventListener('input', () => {
+      const q = key(find.value), cur = sel.value;
+      const hit = q ? list.filter((p) => hay.get(p.id).includes(q)) : list;
+      sel.innerHTML = `<option value="">${hit.length ? '— เลือกชื่อ —' : '— ไม่พบชื่อนี้ —'}</option>${hit.map(opt).join('')}`;
+      sel.value = hit.length === 1 ? hit[0].id : hit.some((p) => p.id === cur) ? cur : '';
+      count.textContent = q ? `พบ ${hit.length} คน` : `ทั้งหมด ${list.length} คน`;
+    });
+    find.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sel.focus(); } });
   }
 
   function photoDialog(pid) {
