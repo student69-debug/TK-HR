@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
-const shots = process.argv.includes('shots=1');
+const shots = process.argv.includes('shots=1') || process.argv.includes('shotsonly=1');
+// shotsonly=1 = screenshots only (no layout run); only=<text> = only screenshots whose route contains the text
+const shotsOnly = process.argv.includes('shotsonly=1'), only = (process.argv.find((a) => a.startsWith('only=')) || '').slice(5);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
 const results = new Map();
@@ -37,7 +39,7 @@ await new Promise((r) => server.listen(5191, '127.0.0.1', r));
 
 // the probe runs in the outer page; the app runs in a same-origin frame of the wanted width
 const FRAME = (w, as, key, shot) => `<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;width:${w}px;height:${shot ? 860 : 800}px;display:block}</style>
-<iframe id="f" src="/tests/app.html?as=${as}${shot ? '#' + shot : ''}"></iframe>
+<iframe id="f" src="/tests/app.html?as=${as}${shot ? '#' + shot.split('!')[0] : ''}"></iframe>
 <script>
 const W = ${w}, key = ${JSON.stringify(key)}, as = ${JSON.stringify(as)}, shot = ${JSON.stringify(shot || '')};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,16 +71,17 @@ function measure(win, where, out) {
   const win = f.contentWindow;
   await ready(win); await sleep(300);
   const out = [], seen = [];
-  if (shot) { await sleep(1200); return fetch('/result', { method: 'POST', body: JSON.stringify({ key, out, seen }) }); }
+  // a shot may open a dialog: '#/route!data-action'
+  if (shot) { const act = shot.split('!')[1]; if (act) { const b = win.document.querySelector('[data-action="' + act + '"]'); if (b) b.click(); await sleep(1500); } await sleep(1200); return fetch('/result', { method: 'POST', body: JSON.stringify({ key, out, seen }) }); }
   const routes = as === 'admin' || as === 'officer' ? ['#/', '#/team', '#/team?q=การลา', '#/dev', '#/dev?tab=home&d=' + new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()), '#/dev?tab=train', '#/dev?tab=train&st=closed', '#/dev?tab=docs', '#/dev?tab=feedback', '#/dev?tab=admin', '#/dev?tab=admin&a=news', '#/dev?tab=admin&a=docs', '#/dev?tab=admin&a=feedback', '#/dev?tab=admin&a=settings', '#/dev?tab=admin&a=trash', '#/me', '#/people', '#/people?all=1', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all', '#/intern', '#/intern?wait=1', '#/intern?id=i4', '#/leave', '#/leave?tab=wait', '#/leave?tab=calendar', '#/leave?tab=all', '#/leave?tab=holidays', '#/r?k=employees', '#/r?k=license', '#/r?k=manpower', '#/r?k=recruit', '#/r?k=develop', '#/r?k=evaluate', '#/r?k=rank', '#/r?k=decoration', '#/r?k=honor', '#/r?k=discipline', '#/r?k=office', '#/r?k=docs', '#/r?k=project', '#/r?k=supplies', '#/r?k=news', '#/r?k=welfare', '#/r?k=meeting', '#/r?k=guest', '#/r?k=manpower&tab=frame', '#/r?k=manpower&tab=transfer', '#/r?k=recruit&tab=coaching', '#/r?k=develop&tab=trip', '#/r?k=evaluate&tab=@leavestat', '#/r?k=decoration&tab=@screen', '#/r?k=discipline&tab=discipline', '#/r?k=supplies&tab=supplies', '#/r?k=trip&tab=wait']
     : as === 'teacher' ? ['#/', '#/team', '#/dev', '#/dev?tab=home&d=' + new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()), '#/dev?tab=train', '#/dev?tab=train&st=closed', '#/dev?tab=docs', '#/dev?tab=feedback', '#/dev?tab=feedback&f=topic', '#/me', '#/people', '#/people?q=สม', '#/intern', '#/intern?id=i0', '#/leave', '#/r?k=welfare', '#/r?k=develop', '#/r?k=news', '#/r?k=honor', '#/r?k=evaluate', '#/r?k=discipline', '#/r?k=manpower'] : as === 'intern' ? ['#/intern'] : [''];
   const off = as === 'admin' || as === 'officer';
-  const dialogs = { '#/team': off ? ['team-add', 'team-photo'] : [], '#/dev': ['dev-view', 'dev-news'], '#/dev?tab=admin': off ? ['dev-new', 'dev-edit'] : [], '#/dev?tab=admin&a=news': off ? ['dev-new'] : [], '#/dev?tab=admin&a=docs': off ? ['dev-new'] : [], '#/people?all=1': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'], '#/intern': off ? ['intern-new', 'intern-edit'] : [], '#/intern?id=i0': ['intern-review'], '#/leave': ['leave-new', 'leave-view'], '#/leave?tab=wait': off ? ['leave-act'] : [], '#/r?k=employees': off ? ['rec-new', 'rec-edit', 'rec-view'] : [], '#/r?k=develop&tab=trip': off ? ['rec-act', 'rec-view'] : [], '#/r?k=welfare': ['rec-new'], '#/r?k=news': off ? ['rec-view'] : [] };
-  if (as === 'intern') dialogs['#/intern'] = ['intern-log'];
+  const dialogs = { '#/team': off ? ['team-add', 'team-photo'] : [], '#/dev': ['dev-view', 'dev-news'], '#/dev?tab=admin': off ? ['dev-new', 'dev-edit'] : [], '#/dev?tab=admin&a=news': off ? ['dev-new'] : [], '#/dev?tab=admin&a=docs': off ? ['dev-new'] : [], '#/people?all=1': off ? ['person-edit', 'person-new', 'people-import'] : [], '#/me': ['me-edit'], '#/admin': ['roles-edit'], '#/intern': off ? ['intern-new', 'intern-edit', 'intern-site'] : [], '#/intern?id=i0': ['intern-review', 'intern-day-view'], '#/leave': ['leave-new', 'leave-view'], '#/leave?tab=wait': off ? ['leave-act'] : [], '#/r?k=employees': off ? ['rec-new', 'rec-edit', 'rec-view'] : [], '#/r?k=develop&tab=trip': off ? ['rec-act', 'rec-view'] : [], '#/r?k=welfare': ['rec-new'], '#/r?k=news': off ? ['rec-view'] : [] };
+  if (as === 'intern') dialogs['#/intern'] = ['intern-log', 'intern-in', 'intern-day-view'];
   for (const r of routes) {
     if (r) { win.location.hash = r; await sleep(150); await ready(win); await sleep(250); }
     seen.push(r || 'gate'); measure(win, r || 'gate', out);
-    if (!off) ['person-edit', 'person-new', 'people-import', 'people-seed', 'roles-edit', 'intern-new', 'intern-edit', 'intern-delete', 'intern-export', 'team-add', 'team-del', 'team-photo', 'dev-new', 'dev-edit', 'dev-del', 'dev-pin'].forEach((a) => { if (win.document.querySelector('[data-action="' + a + '"]')) out.push((r || 'gate') + ': a teacher sees ' + a); });
+    if (!off) ['person-edit', 'person-new', 'people-import', 'people-seed', 'roles-edit', 'intern-new', 'intern-edit', 'intern-delete', 'intern-export', 'intern-site', 'team-add', 'team-del', 'team-photo', 'dev-new', 'dev-edit', 'dev-del', 'dev-pin'].forEach((a) => { if (win.document.querySelector('[data-action="' + a + '"]')) out.push((r || 'gate') + ': a teacher sees ' + a); });
     for (const a of dialogs[r] || []) {
       const b = win.document.querySelector('[data-action="' + a + '"]');
       if (!b) { out.push(r + ': no button ' + a); continue; }
@@ -97,8 +100,8 @@ function measure(win, where, out) {
 </script>`;
 
 const runs = [];
-for (const w of [375, 768, 1280]) for (const as of ['admin', 'teacher', 'intern', 'parent', 'out']) runs.push({ w, as });
-const shotList = shots ? [['#/dev', 'admin'], ['#/dev', 'teacher'], ['#/dev?tab=train', 'teacher'], ['#/dev?tab=feedback', 'teacher'], ['#/dev?tab=admin', 'admin'], ['#/team', 'admin'], ['#/team', 'teacher'], ['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['#/intern', 'admin'], ['#/intern?id=i0', 'teacher'], ['#/intern', 'intern'], ['#/people?q=สม', 'teacher'], ['#/r?k=news', 'admin'], ['#/r?k=manpower', 'admin'], ['#/r?k=honor', 'admin'], ['#/r?k=develop&tab=trip', 'admin'], ['#/r?k=employees', 'admin'], ['', 'out']].flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=]/g, '') || 'home'}-${w}` }))) : [];
+if (!shotsOnly) for (const w of [375, 768, 1280]) for (const as of ['admin', 'teacher', 'intern', 'parent', 'out']) runs.push({ w, as });
+const shotList = shots ? [['#/dev', 'admin'], ['#/dev', 'teacher'], ['#/dev?tab=train', 'teacher'], ['#/dev?tab=feedback', 'teacher'], ['#/dev?tab=admin', 'admin'], ['#/team', 'admin'], ['#/team', 'teacher'], ['#/', 'admin'], ['#/people', 'admin'], ['#/me', 'teacher'], ['#/admin', 'admin'], ['#/intern', 'admin'], ['#/intern?id=i0', 'teacher'], ['#/intern', 'intern'], ['#/intern!intern-in', 'intern'], ['#/intern?id=i0!intern-day-view', 'teacher'], ['#/intern!intern-site', 'admin'], ['#/people?q=สม', 'teacher'], ['#/r?k=news', 'admin'], ['#/r?k=manpower', 'admin'], ['#/r?k=honor', 'admin'], ['#/r?k=develop&tab=trip', 'admin'], ['#/r?k=employees', 'admin'], ['', 'out']].filter(([r]) => !only || (r || '').includes(only)).flatMap(([r, as]) => [375, 1280].map((w) => ({ w, as, shot: r || '#/', name: `${as}-${(r || 'signin').replace(/[#/?=!]/g, '') || 'home'}-${w}` }))) : [];
 
 // one headless browser per check; stop() kills it with its child processes (Windows keeps them otherwise)
 function chrome(url, w, png) {

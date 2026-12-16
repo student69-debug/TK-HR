@@ -28,7 +28,10 @@ begin
   set local role authenticated;
   j := public.hr_intern_me();
   if j ->> 'id' = v_in::text and not (j ? 'note') then ok := ok + 1; r := r || 'PASS 2 hr_intern_me returns own row without the note' || chr(10); else bad := bad + 1; r := r || 'FAIL 2 intern_me' || chr(10); end if;
-  perform public.hr_intern_check('in');
+  -- since migration hr_intern_checkin a check-in needs the student teacher's own picture (no area set inside this block = flag nogeo)
+  reset role; delete from public.hr_intern_site where id = 1; set local role authenticated;
+  insert into storage.objects (bucket_id, name, owner_id) values ('hr-intern', v_in || '/in-1765790000000.jpg', v_pend::text);
+  perform public.hr_intern_check('in', jsonb_build_object('photo', v_in || '/in-1765790000000.jpg'));
   perform public.hr_intern_log_save(jsonb_build_object('week_start', v_today - (extract(isodow from v_today)::int - 1), 'taught', 'สอนทดสอบ'));
   select count(*) into n from public.hr_interns;
   if n = 1 then ok := ok + 1; r := r || 'PASS 3 student teacher reads only own intern row' || chr(10); else bad := bad + 1; r := r || 'FAIL 3 reads ' || n || chr(10); end if;
@@ -36,7 +39,8 @@ begin
   if n = 0 then ok := ok + 1; r := r || 'PASS 4 student teacher reads 0 rows of staff / students / history' || chr(10); else bad := bad + 1; r := r || 'FAIL 4 reads ' || n || chr(10); end if;
   begin perform public.hr_intern_save(jsonb_build_object('first_name', 'x')); bad := bad + 1; r := r || 'FAIL 5 student teacher could save' || chr(10);
   exception when insufficient_privilege then ok := ok + 1; r := r || 'PASS 5 student teacher cannot register interns' || chr(10); end;
-  begin perform public.hr_intern_check('in'); bad := bad + 1; r := r || 'FAIL 6 checked in twice' || chr(10);
+  insert into storage.objects (bucket_id, name, owner_id) values ('hr-intern', v_in || '/in-1765790000009.jpg', v_pend::text);
+  begin perform public.hr_intern_check('in', jsonb_build_object('photo', v_in || '/in-1765790000009.jpg')); bad := bad + 1; r := r || 'FAIL 6 checked in twice' || chr(10);
   exception when others then ok := ok + 1; r := r || 'PASS 6 one check-in a day' || chr(10); end;
 
   -- the mentor sees and reviews; another teacher sees nothing

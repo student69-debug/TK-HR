@@ -454,3 +454,21 @@ a.dv-cell:hover{background:#fff;border-color:#f0c9c9}
   .dv-adm .icon-btn{width:44px;height:44px}
 }
 @media print{.dv-adm,.dv-cal-head .icon-btn,.dv-today{display:none}}
+
+/* ---- ฝึกประสบการณ์วิชาชีพ: check-in pictures + place (migration hr_intern_checkin, 15 Dec 2026) */
+.ic-cell{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hr-thumb{width:44px;height:44px;padding:0;border:1px solid #e3e7ef;border-radius:10px;overflow:hidden;background:#f1f3f7;cursor:pointer;flex:none}
+.hr-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.hr-thumb img:not([src]){visibility:hidden}
+.ic-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.ic-side{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.ic-photo{width:100%;max-height:360px;object-fit:contain;background:#111;border-radius:12px}
+.ic-photo:not([src]){min-height:140px;background:#eef1f6}
+.ic-geo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.ic-geo .badge{white-space:normal;height:auto;min-height:24px;padding-block:4px;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.ic-map{height:340px;border-radius:14px;overflow:hidden;isolation:isolate;background:#eef1f6;margin:8px 0 12px}
+.ic-map > .muted{display:block;padding:16px}
+.ic-today{display:flex;flex-wrap:wrap;gap:16px;padding:0 16px}
+.ic-today > div{display:flex;flex-direction:column;gap:4px}
+.ic-site{gap:12px;flex-wrap:wrap}
+@media (max-width:640px){.ic-two{grid-template-columns:minmax(0,1fr)}.ic-map{height:260px}.ic-site .btn{min-height:44px}}

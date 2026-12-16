@@ -33,6 +33,73 @@
   const days = (id) => (Store.internDays || []).filter((d) => d.intern_id === id);
   const logs = (id) => (Store.internLogs || []).filter((l) => l.intern_id === id);
   const waiting = (id) => logs(id).filter((l) => !l.review_at).length;
+  /* check-in with a live selfie + GPS (user, 15 Dec 2026, chose ก: live camera, no gallery, date / time on the picture;
+     the mentor or the intern job sees the picture with the place and confirms). The database checks the picture and computes the distance. */
+  const FLAG = { ok: ['b-success', 'ในพื้นที่'], check: ['b-warning', 'ตรวจสอบพิกัด'], nogeo: ['b-neutral', 'ไม่ได้ตั้งพื้นที่'] };
+  const flagBadge = (f, dist) => (f ? `<span class="badge ${(FLAG[f] || FLAG.nogeo)[0]}">${esc((FLAG[f] || FLAG.nogeo)[1])}${dist != null && f !== 'nogeo' ? ' · ' + esc(Number(dist).toLocaleString('th-TH')) + ' ม.' : ''}</span>` : '');
+  const mapUrl = (lat, lng) => (lat != null && lng != null && isFinite(lat) && isFinite(lng) ? `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}` : '');
+  const canReview = (x) => !Store.isIntern() && (Store.job('intern') || x.mentor_id === (Store.me && Store.me.id));
+  // one cell of the day table: time + picture + place
+  const dayCell = (d, k) => (!d[k + '_at'] ? '—' : `<div class="ic-cell"><span class="nowrap">${esc(timeTh(d[k + '_at']))}</span>
+      ${d[k + '_photo'] ? `<button type="button" class="hr-thumb" data-action="intern-day-view" data-id="${esc(d.id)}" aria-label="ดูรูปและตำแหน่ง">${UI.picImg('hr-intern', d[k + '_photo'], 'alt="" loading="lazy"')}</button>` : ''}
+      ${flagBadge(d[k + '_flag'], d[k + '_dist'])}</div>`);
+  // GPS of this device, high accuracy, no cached position
+  const gps = () => new Promise((res, rej) => {
+    if (!navigator.geolocation) { rej(new Error('เครื่องนี้หาตำแหน่งไม่ได้')); return; }
+    navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }),
+      (e) => rej(new Error(e.code === 1 ? 'ยังไม่อนุญาตให้ใช้ตำแหน่ง: อนุญาต "ตำแหน่ง" ให้เว็บนี้ในการตั้งค่าเบราว์เซอร์ แล้วกด "หาตำแหน่งใหม่"'
+        : e.code === 3 ? 'หาตำแหน่งไม่ทันเวลา ออกไปที่โล่งแล้วกด "หาตำแหน่งใหม่"' : 'หาตำแหน่งไม่ได้ เปิด GPS / ตำแหน่งของเครื่อง แล้วกด "หาตำแหน่งใหม่"')),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+  /* live camera only (same rule as Student Life's leave pickup photo): getUserMedia inside the page, snapshot → JPEG ≤ 1024 px with the date / time drawn on it.
+     A file input would offer the gallery on some phones, so none is used. The database cannot tell a live shot from an uploaded file: page-only rule. */
+  const camField = (label) => `<div class="field full live-cam"><label>${esc(label)} <span class="req">*</span></label>
+    <div class="lc-box"><video playsinline muted hidden></video><img alt="รูปที่ถ่าย" hidden><div class="lc-msg muted small">กำลังเปิดกล้อง… (ถ่ายจากกล้องสดเท่านั้น เลือกรูปจากคลังภาพไม่ได้)</div></div>
+    <div class="lc-btns"><button type="button" class="btn secondary sm" data-lc="open" hidden>${icon('camera', 'i16')}เปิดกล้อง</button>
+      <button type="button" class="btn primary sm" data-lc="shot" hidden>${icon('aperture', 'i16')}ถ่ายรูป</button>
+      <button type="button" class="btn ghost sm" data-lc="flip" hidden>${icon('switch-camera', 'i16')}สลับกล้อง</button>
+      <button type="button" class="btn ghost sm" data-lc="again" hidden>${icon('rotate-ccw', 'i16')}ถ่ายใหม่</button></div></div>`;
+  function liveCam(root, stampText) {
+    const box = root.querySelector('.live-cam'), v = box.querySelector('video'), img = box.querySelector('img'), msg = box.querySelector('.lc-msg');
+    const btn = (k) => box.querySelector(`[data-lc="${k}"]`), show = (...ks) => ['open', 'shot', 'flip', 'again'].forEach((k) => { btn(k).hidden = !ks.includes(k); });
+    let stream = null, facing = 'user', blob = null;
+    const stop = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; v.hidden = true; };
+    async function open() {
+      stop();
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { msg.textContent = 'เบราว์เซอร์นี้เปิดกล้องไม่ได้ ใช้ Chrome หรือ Safari บนมือถือ'; show('open'); return; }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 } }, audio: false });
+        if (!box.isConnected) { stop(); return; }
+        v.srcObject = stream; v.hidden = false; img.hidden = true; blob = null; msg.textContent = '';
+        await v.play().catch(() => {});
+        show('shot', 'flip');
+      } catch (e) {
+        msg.textContent = e.name === 'NotAllowedError' ? 'ยังไม่อนุญาตให้ใช้กล้อง: อนุญาตกล้องในการตั้งค่าเบราว์เซอร์ แล้วกด "เปิดกล้อง" อีกครั้ง'
+          : e.name === 'NotFoundError' ? 'ไม่พบกล้องในเครื่องนี้ ใช้มือถือลงเวลา' : 'เปิดกล้องไม่สำเร็จ: ' + e.message;
+        show('open');
+      }
+    }
+    function shot() {
+      const w = v.videoWidth, h = v.videoHeight;
+      if (!w) return;
+      const k = Math.min(1, 1024 / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const g = c.getContext('2d'), fs = Math.max(14, Math.round(c.width / 30));
+      const when = stampText + ' · ' + new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
+      g.drawImage(v, 0, 0, c.width, c.height);
+      g.font = `${fs}px sans-serif`; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, c.height - fs * 1.8, g.measureText(when).width + fs, fs * 1.8);
+      g.fillStyle = '#fff'; g.fillText(when, fs / 2, c.height - fs * 0.55);
+      c.toBlob((b) => { blob = b; img.src = URL.createObjectURL(b); img.hidden = false; stop(); show('again'); }, 'image/jpeg', 0.8);
+    }
+    btn('open').addEventListener('click', open); btn('again').addEventListener('click', open); btn('shot').addEventListener('click', shot);
+    btn('flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; open(); });
+    // the camera light goes off when the dialog closes
+    const mo = new MutationObserver(() => { if (!box.isConnected) { stop(); mo.disconnect(); } });
+    mo.observe(document.body, { childList: true, subtree: true });
+    open();
+    return { empty: () => !blob, blob: () => blob, stop };
+  }
+
   const mentorName = (x) => { const m = (Store.people || []).find((p) => p.id === x.mentor_id) || (Store.me && Store.me.id === x.mentor_id ? Store.me : null); return m ? fullName(m) : x.mentor_name || ''; };
 
   /* ---------------------------------------------------------------- one student teacher (shared by self / mentor / officer) */
@@ -57,7 +124,8 @@
         ${inPeriod(x, today) ? `<div class="hr-check-row">
           <button class="btn primary hr-big" data-action="intern-in"${td ? ' disabled' : ''}>${icon('log-in', 'i20')}<span>ลงเวลามา<small>${td ? esc(timeTh(td.in_at)) : 'ยังไม่ลงเวลา'}</small></span></button>
           <button class="btn accent hr-big" data-action="intern-out"${!td || td.out_at ? ' disabled' : ''}>${icon('log-out', 'i20')}<span>ลงเวลากลับ<small>${td && td.out_at ? esc(timeTh(td.out_at)) : 'ยังไม่ลงเวลา'}</small></span></button></div>
-          <p class="muted small hr-pad">เวลาที่บันทึกเป็นเวลาของเซิร์ฟเวอร์ ลงได้วันละครั้ง · ลืมลงเวลาให้แจ้งครูพี่เลี้ยง</p>`
+          ${td && (td.in_photo || td.out_photo) ? `<div class="ic-today">${td.in_at ? `<div><span class="muted small">มา</span>${dayCell(td, 'in')}</div>` : ''}${td.out_at ? `<div><span class="muted small">กลับ</span>${dayCell(td, 'out')}</div>` : ''}</div>` : ''}
+          <p class="muted small hr-pad">กดแล้วถ่ายรูปตัวเองจากกล้องสด และเปิดตำแหน่ง (GPS) · ระบบตรวจว่าอยู่ในพื้นที่โรงเรียน · ลงได้วันละครั้ง · ลืมลงเวลาให้แจ้งครูพี่เลี้ยง</p>`
         : `<div class="notice">${icon('info', 'i16')}<span>วันนี้อยู่นอกช่วงฝึกประสบการณ์ (${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))})</span></div>`}</div>` : '';
     const ok = ds.filter((d) => d.ok_at).length;
     const base = self ? '#/intern?' : '#/intern?id=' + x.id + '&';
@@ -66,7 +134,7 @@
       ${stat('notebook-pen', 'บันทึกที่ส่ง', ls.length, 'สัปดาห์', '', `จาก ${weeks(x).length} สัปดาห์`, base + 'go=in-logs')}
       ${stat('message-square-warning', 'รอครูพี่เลี้ยงตรวจ', waiting(x.id), 'บันทึก', 'amber', '', base + 'go=in-logs')}
       ${stat('circle-check', 'ตรวจแล้ว', ls.filter((l) => l.review_at).length, 'บันทึก', 'blue', '', base + 'go=in-logs')}</div>`;
-    const canReview = !self && (Store.job('intern') || x.mentor_id === (Store.me && Store.me.id));
+    const canRev = !self && canReview(x);
     const logRows = weeks(x).map((w) => {
       const l = ls.find((y) => y.week_start === w);
       const state = !l ? '<span class="badge b-neutral">ยังไม่ส่ง</span>' : l.review_at ? '<span class="badge b-success">ตรวจแล้ว</span>' : '<span class="badge b-warning">รอตรวจ</span>';
@@ -76,18 +144,18 @@
             <span class="muted small">${esc(l.review_name || '')} · ${esc(fmtDate(l.review_at, true))}</span></div>` : ''}
           <span class="muted small">ส่งเมื่อ ${esc(fmtDate(l.submitted_at, true))}</span></div>` : '';
       const act = self && x.active && (!l || !l.review_at) ? `<button class="btn sm ${l ? 'blue' : 'primary'}" data-action="intern-log" data-week="${esc(w)}">${icon(l ? 'pencil' : 'send', 'i16')} ${l ? 'แก้บันทึก' : 'ส่งบันทึก'}</button>`
-        : canReview && l && !l.review_at ? `<button class="btn sm green" data-action="intern-review" data-id="${esc(l.id)}">${icon('check', 'i16')} ตรวจ / ให้ความเห็น</button>` : '';
+        : canRev && l && !l.review_at ? `<button class="btn sm green" data-action="intern-review" data-id="${esc(l.id)}">${icon('check', 'i16')} ตรวจ / ให้ความเห็น</button>` : '';
       return `<details class="hr-week"${l && !l.review_at ? ' open' : ''}><summary><span class="grow"><b>สัปดาห์ ${esc(weekLabel(w))}</b></span>${state}</summary>
         ${body || '<p class="muted small hr-pad">ยังไม่มีบันทึกสัปดาห์นี้</p>'}${act ? `<div class="hr-week-act">${act}</div>` : ''}</details>`;
     }).join('');
-    const dayRows = ds.length ? ds.map((d) => `<tr><td class="nowrap">${esc(dateTh(d.day))}</td><td>${esc(timeTh(d.in_at))}</td><td>${esc(timeTh(d.out_at))}</td>
+    const dayRows = ds.length ? ds.map((d) => `<tr><td class="nowrap">${esc(dateTh(d.day))}</td><td>${dayCell(d, 'in')}</td><td>${dayCell(d, 'out')}</td>
         <td>${d.ok_at ? `<span class="badge b-success">${icon('check', 'i16')} ${esc(d.ok_name || '')}</span>` : '<span class="badge b-neutral">รอยืนยัน</span>'}</td>
-        ${canReview ? `<td><button class="btn sm ${d.ok_at ? 'ghost' : 'green'}" data-action="intern-day" data-id="${esc(d.id)}" data-ok="${d.ok_at ? '0' : '1'}">${d.ok_at ? 'ยกเลิกยืนยัน' : 'ยืนยัน'}</button></td>` : ''}</tr>`).join('')
-      : `<tr><td colspan="${canReview ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
+        ${canRev ? `<td><button class="btn sm ${d.ok_at ? 'ghost' : 'green'}" data-action="intern-day-view" data-id="${esc(d.id)}">${d.ok_at ? 'ดูรูป / ตำแหน่ง' : 'ตรวจ / ยืนยัน'}</button></td>` : ''}</tr>`).join('')
+      : `<tr><td colspan="${canRev ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
     return `${head}${check}${cards}
       <div class="card" id="in-logs"><div class="card-head"><h3>${icon('notebook-pen', 'i16')} บันทึกรายสัปดาห์</h3></div>${logRows || UI.empty('ยังไม่ถึงช่วงฝึก', 'notebook-pen')}</div>
       <div class="card" id="in-days"><div class="card-head"><h3>${icon('calendar-check', 'i16')} การลงเวลา</h3></div>
-        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ครูพี่เลี้ยง</th>${canReview ? '<th><span class="sr-only">ยืนยัน</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ครูพี่เลี้ยง</th>${canRev ? '<th><span class="sr-only">ยืนยัน</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
   }
 
   /* ---------------------------------------------------------------- pages */
@@ -99,7 +167,7 @@
       return { title: 'ฝึกประสบการณ์ของฉัน', html: detailHtml(x, 'self') };
     }
     const reads = Store.internReader(), off = Store.job('intern');
-    await Promise.all([Store.loadInterns(), reads ? Store.loadPeople() : null]);
+    await Promise.all([Store.loadInterns(), reads ? Store.loadPeople() : null, off ? Store.loadInternSite() : null]);
     const all = Store.interns || [];
     if (q.id) {
       const x = all.find((y) => y.id === q.id);
@@ -110,26 +178,33 @@
     const term = (q.q || '').trim();
     const terms = [...new Set(all.map(termText).filter(Boolean))].sort().reverse();
     const shown = all.filter((x) => (q.active === 'no' ? !x.active : x.active) && (!term || fullName(x).includes(term) || (x.university || '').includes(term) || (x.major || '').includes(term))
-      && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.wait !== '1' || waiting(x.id)) && (q.today !== '1' || days(x.id).some((d) => d.day === today)));
+      && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.wait !== '1' || waiting(x.id)) && (q.today !== '1' || days(x.id).some((d) => d.day === today)) && (q.pend !== '1' || days(x.id).some((d) => !d.ok_at)));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams(extra).toString();
-    const cards = `<div class="grid g4">
-      ${stat('users', reads ? 'นักศึกษาฝึกประสบการณ์' : 'นักศึกษาในความดูแล', active.length, 'คน', '', 'ที่ยังฝึกอยู่', '#/intern', !q.acc && !q.wait && !q.today && q.active !== 'no')}
+    const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.ok_at).length, 0);
+    const cards = `<div class="grid g5">
+      ${stat('users', reads ? 'นักศึกษาฝึกประสบการณ์' : 'นักศึกษาในความดูแล', active.length, 'คน', '', 'ที่ยังฝึกอยู่', '#/intern', !q.acc && !q.wait && !q.today && !q.pend && q.active !== 'no')}
       ${stat('calendar-check', 'มาฝึกวันนี้', active.filter((x) => days(x.id).some((d) => d.day === today)).length, 'คน', 'green', dateTh(today), href({ today: 1 }), q.today === '1')}
+      ${stat('camera', 'รอยืนยันการลงเวลา', pend, 'วัน', 'amber', 'ดูรูปและตำแหน่งแล้วกดยืนยัน', href({ pend: 1 }), q.pend === '1')}
       ${stat('message-square-warning', 'บันทึกรอตรวจ', active.reduce((n, x) => n + waiting(x.id), 0), 'บันทึก', 'amber', 'ครูพี่เลี้ยงยังไม่ตรวจ', href({ wait: 1 }), q.wait === '1')}
       ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}</div>`;
     const actions = off ? `<button class="btn primary" data-action="intern-new">${icon('user-plus', 'i16')} เพิ่มนักศึกษา</button>
       <button class="btn blue" data-action="intern-export">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '';
     const help = off ? `<div class="notice">${icon('info', 'i16')}<span>ใส่ <b>อีเมลของนักศึกษา</b> ตอนเพิ่มรายชื่อ แล้วให้นักศึกษาสมัครบัญชีด้วยอีเมลนั้น (หรือเข้าด้วย Google) ระบบผูกบัญชีให้เองเมื่อนักศึกษาเข้า TK HR ครั้งแรก · บัญชีนักศึกษาเห็นเฉพาะหน้าฝึกประสบการณ์ของตัวเอง ไม่เห็นข้อมูลนักเรียนหรือข้อมูลครู<br>
       ใน Student Life บัญชีนี้จะอยู่ในรายการ <b>รออนุมัติ</b> · <b>อย่ากดอนุมัติเป็นครู</b></span></div>` : '';
+    const site = Store.internSite;
+    const siteCard = off ? `<div class="card"><div class="list-row ic-site">${icon('map-pin', 'i20')}<div class="grow"><b>พื้นที่ลงเวลา</b>
+        <div class="muted small">${site ? `ลงเวลาได้ในรัศมี ${esc(Number(site.radius).toLocaleString('th-TH'))} ม. รอบจุดที่ปักไว้${site.by_name ? ' · ตั้งโดย ' + esc(site.by_name) : ''}`
+          : 'ยังไม่ได้ปักหมุด · นักศึกษาลงเวลาได้ทุกที่ (ยังต้องถ่ายรูปจากกล้องสด)'}</div></div>
+        <button class="btn ${site ? 'blue' : 'primary'}" data-action="intern-site">${icon('map-pin', 'i16')} ${site ? 'แก้พื้นที่' : 'ปักหมุดโรงเรียน'}</button></div></div>` : '';
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + `<div class="card"><form class="toolbar" data-filter>
+      html: cards + help + siteCard + `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
-          ${['acc', 'wait', 'today'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
+          ${['acc', 'wait', 'today', 'pend'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
           <span class="muted small">พบ ${shown.length} คน</span></form>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>มหาวิทยาลัย / สาขา</th><th>ภาคเรียน / ช่วงฝึก</th><th>ครูพี่เลี้ยง</th><th>มาฝึก</th><th>บันทึก</th><th>บัญชี</th><th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>
         ${shown.length ? shown.map((x) => `<tr><td><a href="#/intern?id=${esc(x.id)}"><b>${esc(fullName(x))}</b></a>${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</td>
@@ -218,6 +293,129 @@
     });
   }
 
+  function checkDialog(kind) {
+    const label = kind === 'in' ? 'ลงเวลามา' : 'ลงเวลากลับ';
+    let geo = null, finding = null;
+    const d = UI.dialog({
+      title: label, submitLabel: label, submitClass: kind === 'in' ? 'primary' : 'accent',
+      body: `${camField('รูปตัวเองตอนนี้')}
+        <div class="field full"><label>ตำแหน่ง</label><div class="ic-geo" id="ic-geo"><span class="muted small">กำลังหาตำแหน่ง…</span></div></div>
+        <p class="muted small">ถ่ายรูปให้เห็นหน้าชัด · ระบบบันทึกรูป เวลา และตำแหน่งให้ครูพี่เลี้ยงตรวจ · ลงได้วันละครั้ง</p>`,
+      onSubmit: async () => {
+        if (cam.empty()) throw new Error('ถ่ายรูปตัวเองจากกล้องก่อน');
+        if (!geo && finding) await finding.catch(() => null);
+        await Store.internCheck(kind, cam.blob(), geo);
+        App.render();
+      },
+    });
+    const cam = liveCam(d.form, label);
+    const box = d.form.querySelector('#ic-geo');
+    const find = () => {
+      box.innerHTML = '<span class="muted small">กำลังหาตำแหน่ง…</span>';
+      finding = gps().then((g) => {
+        geo = g;
+        box.innerHTML = `<span class="badge ${g.acc <= 150 ? 'b-success' : 'b-warning'}">${icon('map-pin', 'i16')} ได้ตำแหน่งแล้ว · คลาดได้ ±${esc(g.acc)} ม.</span>
+          ${g.acc > 150 ? '<div class="muted small">ยังไม่แม่นพอ (ต้องไม่เกิน 150 ม.) ออกไปที่โล่งแล้วหาใหม่</div>' : ''}
+          <button type="button" class="btn ghost sm" data-geo>${icon('locate-fixed', 'i16')} หาตำแหน่งใหม่</button>`;
+      }, (e) => {
+        geo = null;
+        box.innerHTML = `<span class="badge b-danger">${esc(e.message)}</span> <button type="button" class="btn ghost sm" data-geo>${icon('locate-fixed', 'i16')} หาตำแหน่งใหม่</button>`;
+      }).finally(() => { if (window.lucide) lucide.createIcons(); });
+      return finding;
+    };
+    box.addEventListener('click', (e) => { if (e.target.closest('[data-geo]')) find(); });
+    find();
+  }
+
+  // one day: both pictures with time and place; the mentor / intern job confirms (or takes the confirmation back)
+  function dayDialog(id) {
+    const d = (Store.internDays || []).find((y) => y.id === id);
+    if (!d) return;
+    const x = (Store.interns || []).find((y) => y.id === d.intern_id) || Store.intern || {};
+    const can = canReview(x);
+    const side = (k, label) => {
+      if (!d[k + '_at']) return `<div class="ic-side"><b>${esc(label)}</b><p class="muted small">ยังไม่ลงเวลา</p></div>`;
+      const url = mapUrl(d[k + '_lat'], d[k + '_lng']);
+      return `<div class="ic-side"><b>${esc(label)} · ${esc(timeTh(d[k + '_at']))}</b>
+        ${d[k + '_photo'] ? UI.picImg('hr-intern', d[k + '_photo'], `class="ic-photo" alt="" title="รูปตอน${esc(label)}"`) : '<p class="muted small">ไม่มีรูป (ลงเวลาก่อนมีระบบถ่ายรูป)</p>'}
+        <div>${flagBadge(d[k + '_flag'], d[k + '_dist'])}</div>
+        ${d[k + '_acc'] != null ? `<div class="muted small">ตำแหน่งคลาดได้ ±${esc(d[k + '_acc'])} ม.</div>` : ''}
+        ${url ? `<a class="btn sm blue" href="${esc(url)}" target="_blank" rel="noopener">${icon('map', 'i16')} ดูตำแหน่งบนแผนที่</a>` : ''}</div>`;
+    };
+    const warn = [d.in_flag, d.out_flag].includes('check') ? `<div class="notice warn">${icon('triangle-alert', 'i16')}<span>"ตรวจสอบพิกัด" = จุดที่ลงเวลาอยู่นอกวงกลมเล็กน้อย แต่อยู่ในระยะคลาดเคลื่อนของ GPS · ดูรูปและแผนที่ก่อนยืนยัน</span></div>` : '';
+    const dlg = UI.dialog({
+      title: 'การลงเวลา · ' + (fullName(x) || 'นักศึกษา') + ' · ' + dateTh(d.day), size: 'lg', cancelLabel: 'ปิด',
+      submitLabel: d.ok_at ? 'ยกเลิกการยืนยัน' : 'ยืนยันการลงเวลา', submitClass: d.ok_at ? 'ghost' : 'green',
+      body: `${warn}<div class="ic-two">${side('in', 'มา')}${side('out', 'กลับ')}</div>
+        ${d.ok_at ? `<p class="muted small">ยืนยันแล้วโดย ${esc(d.ok_name || '')} · ${esc(fmtDate(d.ok_at, true))}</p>` : ''}`,
+      onSubmit: can ? async () => { await Store.internDayOk(d.id, !d.ok_at); App.render(); } : undefined,
+    });
+    UI.hydratePhotos(dlg.form);
+  }
+
+  // the school pin + radius (intern job). Leaflet + OpenStreetMap tiles, loaded only when this dialog opens.
+  let leaflet = null;
+  const loadLeaflet = () => leaflet || (leaflet = new Promise((res, rej) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='; css.crossOrigin = '';
+    document.head.appendChild(css);
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; sc.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='; sc.crossOrigin = '';
+    sc.onload = () => res(window.L); sc.onerror = () => { leaflet = null; rej(new Error('โหลดแผนที่ไม่สำเร็จ')); };
+    document.head.appendChild(sc);
+  }));
+  async function siteDialog() {
+    const s = await Store.loadInternSite(true);
+    const c = s || { lat: 14.0716, lng: 100.6107, radius: 200 }; // first view only (Khlong Luang); nothing is saved until the admin pins the school
+    const dlg = UI.dialog({
+      title: 'พื้นที่ลงเวลาของนักศึกษา', size: 'lg', submitLabel: 'บันทึกพื้นที่',
+      body: `<p class="muted small">แตะบนแผนที่ (หรือลากหมุด) ตรงกลางโรงเรียน แล้วตั้งรัศมี · นักศึกษาลงเวลาได้เมื่ออยู่ในวงกลม (GPS ในอาคารคลาดได้ 20–100 ม. แนะนำ 200–300 ม.)</p>
+        <div class="ic-map" id="ic-map"><span class="muted small">กำลังโหลดแผนที่…</span></div>
+        <div class="form-grid">
+          <div class="field"><label>ละติจูด</label><input class="input" name="lat" type="number" step="any" min="5" max="21" required value="${s ? esc(s.lat) : ''}"></div>
+          <div class="field"><label>ลองจิจูด</label><input class="input" name="lng" type="number" step="any" min="97" max="106" required value="${s ? esc(s.lng) : ''}"></div>
+          <div class="field"><label>รัศมี (เมตร)</label><input class="input" name="radius" type="number" min="50" max="2000" step="10" required value="${esc(c.radius)}"></div>
+          <div class="field"><label class="sr-only">ตำแหน่งของฉัน</label><button type="button" class="btn secondary" id="ic-here">${icon('locate-fixed', 'i16')} ใช้ตำแหน่งที่ฉันยืนอยู่</button></div>
+        </div>
+        ${s ? `<p class="muted small">ตั้งล่าสุดโดย ${esc(s.by_name || '')} · ${esc(fmtDate(s.updated_at, true))}</p>
+          <div><button type="button" class="btn ghost sm" id="ic-clear">${icon('map-pin-off', 'i16')} ยกเลิกพื้นที่ (ลงเวลาได้ทุกที่)</button></div>` : ''}`,
+      onSubmit: async (v) => { await Store.setInternSite(Number(v.lat), Number(v.lng), Number(v.radius)); App.render(); },
+    });
+    const f = dlg.form;
+    const clear = f.querySelector('#ic-clear');
+    if (clear) clear.addEventListener('click', async () => {
+      if (!(await UI.confirm('ยกเลิกพื้นที่ลงเวลา? นักศึกษาจะลงเวลาได้ทุกที่ (ยังต้องถ่ายรูป)', { title: 'ยกเลิกพื้นที่', ok: 'ยกเลิกพื้นที่', tone: 'warn' }))) return;
+      await Store.setInternSite(null, null, null); dlg.close(); toast('ยกเลิกพื้นที่แล้ว'); App.render();
+    });
+    let map = null, pin = null, ring = null;
+    const draw = () => {
+      const lat = Number(f.lat.value), lng = Number(f.lng.value), r = Number(f.radius.value) || 200;
+      if (!map || !f.lat.value || !f.lng.value || !isFinite(lat) || !isFinite(lng)) return;
+      if (!pin) { pin = window.L.marker([lat, lng], { draggable: true }).addTo(map); pin.on('dragend', () => { const p = pin.getLatLng(); set(p.lat, p.lng, false); }); } else pin.setLatLng([lat, lng]);
+      if (!ring) ring = window.L.circle([lat, lng], { radius: r, color: '#A60000', weight: 2, fillOpacity: 0.12 }).addTo(map); else { ring.setLatLng([lat, lng]); ring.setRadius(r); }
+    };
+    const set = (lat, lng, pan) => { f.lat.value = lat.toFixed(6); f.lng.value = lng.toFixed(6); draw(); if (pan && map) map.setView([lat, lng], 17); };
+    ['lat', 'lng', 'radius'].forEach((n) => f[n].addEventListener('input', draw));
+    f.querySelector('#ic-here').addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { const g = await gps(); set(g.lat, g.lng, true); toast(`ได้ตำแหน่งแล้ว (คลาดได้ ±${g.acc} ม.)`); } catch (err) { toast(err.message); } finally { b.disabled = false; }
+    });
+    try {
+      const L = await loadLeaflet();
+      const el = f.querySelector('#ic-map');
+      if (!el || !el.isConnected) return;
+      el.innerHTML = '';
+      map = L.map(el).setView([c.lat, c.lng], s ? 17 : 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+      map.on('click', (e) => set(e.latlng.lat, e.latlng.lng, false));
+      draw();
+      setTimeout(() => map.invalidateSize(), 60);
+    } catch (err) {
+      const el = f.querySelector('#ic-map');
+      if (el) el.innerHTML = `<span class="muted small">${esc(err.message)} · กรอกพิกัดเอง หรือกด "ใช้ตำแหน่งที่ฉันยืนอยู่"</span>`;
+    }
+  }
+
   async function exportXlsx() {
     const X = await UI.loadXlsx();
     await Promise.all([Store.loadInterns(true), Store.loadPeople()]);
@@ -227,7 +425,7 @@
       'วิชา / ห้องที่สอน': x.subjects || '', 'เบอร์โทร': phoneFmt(x.phone), 'อีเมล': x.email || '', 'วันที่มาฝึก': days(x.id).length, 'ครูพี่เลี้ยงยืนยัน (วัน)': days(x.id).filter((d) => d.ok_at).length,
       'บันทึกที่ส่ง': logs(x.id).length, 'บันทึกรอตรวจ': waiting(x.id), 'สถานะ': x.active ? 'กำลังฝึก' : 'สิ้นสุดการฝึกแล้ว',
     }));
-    const dayRows = Store.internDays.map((d) => { const x = Store.interns.find((y) => y.id === d.intern_id); return { 'นักศึกษา': fullName(x), 'วันที่': d.day, 'มา': timeTh(d.in_at), 'กลับ': timeTh(d.out_at), 'ครูพี่เลี้ยงยืนยัน': d.ok_name || '' }; });
+    const dayRows = Store.internDays.map((d) => { const x = Store.interns.find((y) => y.id === d.intern_id); return { 'นักศึกษา': fullName(x), 'วันที่': d.day, 'มา': timeTh(d.in_at), 'พื้นที่ (มา)': d.in_flag ? FLAG[d.in_flag][1] : '', 'ระยะ (มา) ม.': d.in_dist ?? '', 'กลับ': timeTh(d.out_at), 'พื้นที่ (กลับ)': d.out_flag ? FLAG[d.out_flag][1] : '', 'ระยะ (กลับ) ม.': d.out_dist ?? '', 'ครูพี่เลี้ยงยืนยัน': d.ok_name || '' }; });
     const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, X.utils.json_to_sheet(rows.length ? rows : [{ 'ชื่อ': '' }]), 'นักศึกษาฝึกประสบการณ์');
     X.utils.book_append_sheet(wb, X.utils.json_to_sheet(dayRows.length ? dayRows : [{ 'นักศึกษา': '' }]), 'การลงเวลา');
@@ -244,12 +442,14 @@
         run: (pw) => Store.deleteIntern(x.id, pw), onDone: (r) => { if (r === 'ok') { toast('ลบแล้ว · กู้คืนได้ภายใน 30 วัน'); App.go('#/intern'); } else toast('ลบไม่สำเร็จ: ' + r); } });
     },
     'intern-export': () => exportXlsx(),
-    'intern-in': async () => { await Store.internCheck('in'); toast('ลงเวลามาแล้ว'); App.render(); },
-    'intern-out': async () => { if (await UI.confirm('ลงเวลากลับตอนนี้? (ลงได้ครั้งเดียวต่อวัน)', { title: 'ลงเวลากลับ', ok: 'ลงเวลากลับ' })) { await Store.internCheck('out'); toast('ลงเวลากลับแล้ว'); App.render(); } },
+    'intern-in': () => checkDialog('in'),
+    'intern-out': () => checkDialog('out'),
+    'intern-day-view': (b) => dayDialog(b.dataset.id),
+    'intern-site': () => siteDialog(),
     'intern-log': (b) => logDialog(b.dataset.week),
     'intern-review': (b) => reviewDialog(b.dataset.id),
     'intern-day': async (b) => { await Store.internDayOk(b.dataset.id, b.dataset.ok === '1'); App.render(); },
   };
 
-  window.Intern = { page, ACTIONS, _test: { monday, weeks, addDays, inPeriod, termText } };
+  window.Intern = { page, ACTIONS, _test: { monday, weeks, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell } };
 })();

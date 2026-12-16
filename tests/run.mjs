@@ -82,7 +82,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
 
 // ---- ฝึกประสบการณ์วิชาชีพ (js/intern.js): week helpers + escaping + where it is wired in
 {
-  const ictx = { console, UI: { esc: (s) => String(s), icon: () => '', fmtDate: (d) => d, toast() {} }, window: {} };
+  const ictx = { console, UI: { esc: (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), icon: () => '', fmtDate: (d) => d, toast() {}, picImg: (b, v) => '<img data-pic="' + b + ':' + v + '">' }, window: {}, Store: { isIntern: () => false, job: () => false } };
   ictx.Intl = Intl; vm.createContext(ictx);
   vm.runInContext(fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), ictx);
   const I = ictx.window.Intern._test;
@@ -102,6 +102,30 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
     const raw = src.match(/\$\{(?:x|l|d)\.(?:first_name|last_name|nick|university|major|supervisor|subjects|email|taught|problems|learned|review_note|review_name|ok_name)\}/g);
     assert.equal(raw, null, 'unescaped: ' + raw);
+  });
+  test('intern check-in: place badge, map link only from numbers, picture cell', () => {
+    assert.ok(I.flagBadge('ok', 120).includes('ในพื้นที่') && I.flagBadge('ok', 120).includes('120'));
+    assert.ok(I.flagBadge('check', 260).includes('ตรวจสอบพิกัด'));
+    assert.ok(!I.flagBadge('nogeo', 5).includes(' ม.'), 'no distance without an area');
+    assert.equal(I.flagBadge(null), '');
+    assert.ok(!I.flagBadge('<b>', 1).includes('<b>'), 'unknown flag text is never shown raw');
+    assert.equal(I.mapUrl(14.07, 100.61), 'https://www.google.com/maps?q=14.07,100.61');
+    assert.equal(I.mapUrl('javascript:alert(1)', 1), '');
+    assert.equal(I.mapUrl(null, null), '');
+    const cell = I.dayCell({ id: 'd"1', in_at: '2026-12-16T01:00:00Z', in_photo: 'i0/in-1765790000000.jpg', in_flag: 'ok', in_dist: 40 }, 'in');
+    assert.ok(cell.includes('data-pic="hr-intern:i0/in-1765790000000.jpg"') && cell.includes('data-id="d&#34;1"') && cell.includes('intern-day-view'));
+    assert.equal(I.dayCell({ in_at: null }, 'in'), '—');
+  });
+  test('intern check-in: page, store and database agree (picture required, path, flags, old 1-argument check-in gone)', () => {
+    const mig = fs.readFileSync(new URL('../db/migrations/20261215150000_hr_intern_checkin.sql', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    assert.ok(mig.includes('drop function public.hr_intern_check(text);') && mig.includes("raise exception 'ถ่ายรูปจากกล้องก่อนลงเวลา'"));
+    assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
+    assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
+    for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
+    assert.ok(!/type="file"/.test(src), 'no file input: live camera only');
+    assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
   });
   test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
     assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));

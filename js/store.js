@@ -197,7 +197,7 @@
       if (this.interns && !fresh) return this.interns;
       const [a, b, c] = await Promise.all([
         sb.from('hr_interns').select(INTERN_COLS).order('first_name').limit(1000),
-        sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at').order('day', { ascending: false }).limit(20000),
+        sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
         sb.from('hr_intern_logs').select('id,intern_id,week_start,taught,problems,learned,submitted_at,review_note,review_name,review_at').order('week_start', { ascending: false }).limit(5000),
       ]);
       this.interns = check(a); this.internDays = check(b); this.internLogs = check(c);
@@ -205,7 +205,23 @@
     },
     async saveIntern(p) { const id = check(await sb.rpc('hr_intern_save', { p })); this.interns = null; return id; },
     async deleteIntern(id, password) { const r = check(await sb.rpc('hr_intern_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
-    async internCheck(kind) { const r = check(await sb.rpc('hr_intern_check', { p_kind: kind })); this.interns = null; return r; },
+    // check-in / out with a live selfie (uploaded into the student teacher's own folder first) + GPS; the database computes the distance
+    async internCheck(kind, blob, geo) {
+      const path = `${this.intern.id}/${kind}-${Date.now()}.jpg`;
+      check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: 'image/jpeg' }));
+      const r = check(await sb.rpc('hr_intern_check', { p_kind: kind, p: { photo: path, ...(geo || {}) } }));
+      this.interns = null;
+      return r;
+    },
+    // the school area for check-in (one row; staff read it, the intern job sets it). undefined = not loaded, null = not set
+    internSite: undefined,
+    async loadInternSite(fresh) {
+      if (this.internSite !== undefined && !fresh) return this.internSite;
+      const { data, error } = await sb.from('hr_intern_site').select('lat,lng,radius,by_name,updated_at').limit(1);
+      this.internSite = !error && data && data[0] ? data[0] : null;
+      return this.internSite;
+    },
+    async setInternSite(lat, lng, radius) { check(await sb.rpc('hr_intern_site_set', { p_lat: lat, p_lng: lng, p_radius: radius })); this.internSite = undefined; },
     async internLogSave(p) { check(await sb.rpc('hr_intern_log_save', { p })); this.interns = null; },
     async internReview(id, note) { check(await sb.rpc('hr_intern_review', { p_log: id, p_note: note })); this.interns = null; },
     async internDayOk(id, ok) { check(await sb.rpc('hr_intern_day_ok', { p_day: id, p_ok: ok })); this.interns = null; },
