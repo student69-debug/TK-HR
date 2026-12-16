@@ -17,25 +17,31 @@ Student teachers (นักศึกษาฝึกประสบการณ�
 2. **Holidays.** Use `public.hr_holidays` (งานการลา). Who edits stays as it is: the leave job and hr_admin (`hr_holiday_set`,
    unchanged). Internship calendars show a holiday as a grey cell with its name; it is not a day the student must come,
    never yellow, not counted in the score.
-3. **Leave requests by the student teacher.** ลาป่วย / ลากิจ, one or more days in a row, reason, optional picture
-   (e.g. medical certificate). From 7 days back to 30 days ahead, inside the training period. Mentor or intern job approves /
+3. **Leave requests by the student teacher.** ลาป่วย / ลากิจ, one or more days in a row, reason, up to 3 optional
+   attachments for either kind (medical certificate, a university letter for a university activity): a photo (shrunk JPEG)
+   or a PDF ≤ 5 MB (user, 16 Dec 2026: "ลากิจ … แนบเอกสารของมหาลัยได้"). From 7 days back to 30 days ahead, inside the training period. Mentor or intern job approves /
    refuses (refusal needs a reason; any day — the today-only rule does not apply to leave requests). The student may
    cancel while pending. Approved → every workday of the range becomes status ลา on the calendar.
 4. **Score 100 = attendance 50 + deductions 20 + follow-up evaluations 30**, computed in the database.
    - Attendance 50: every workday (Mon–Fri, not a holiday) of the training period up to today that has a decision:
      มา with check-out = 1 · มา without check-out = 0.75 · มาสาย = 0.5 · ลา = 1 · ขาด = 0. Score = 50 × sum ÷ decided days.
      Days still waiting are not counted until decided. No decided day yet = no attendance score.
-   - Deductions 20: start 20; mentor or intern job deducts 1–5 points with a typed reason; never below 0; the student sees
+   - Deductions 20: start 20; mentor or intern job deducts 1–5 points with a typed reason, any day, whenever the behaviour happens; never below 0; the student sees
      every deduction and its reason; entries are not deleted — the intern job can cancel a wrong one (kept, marked cancelled).
-   - Follow-up evaluations 30: 2–5 per student teacher per training term. Each = date, who evaluated (typed name, e.g. the
-     university supervisor, who has no account), 5 items scored 1–5: การเตรียมการสอน · การจัดการเรียนรู้ ·
-     การจัดการชั้นเรียน · บุคลิกภาพ / การแต่งกาย · ความรับผิดชอบ, optional note. Score = 30 × average(item sum ÷ 25).
+   - Mentor evaluations 30 = supervision (การนิเทศ) at the same time (user: "ประเมิน = นิเทศ ไปในตัว", keep the work light):
+     2–5 per student teacher per training term, recorded by the mentor (or the intern job). Each = date, 5 areas scored 1–5
+     after the usual university practicum forms: ด้านคุณลักษณะความเป็นครู (คุณธรรม จริยธรรม การแต่งกาย ตรงต่อเวลา) ·
+     ด้านความรู้และวิชาการ · ด้านการจัดการเรียนรู้ (แผน สื่อ เทคนิค) · ด้านการวัดและประเมินผล · ด้านการบริหารจัดการชั้นเรียน,
+     an optional note (ข้อเสนอแนะ) and up to 3 optional photos taken while observing. Score = 30 × average(item sum ÷ 25).
      A 6th is refused. Fewer than 2 = the score shows what exists and the report says "ยังประเมินไม่ครบ 2 ครั้ง".
    - Total = sum of the parts that exist; a missing part shows "—".
 5. **Reports** (staff page, new tab รายงาน): one student (A4: details, training period, month tables of the days,
    counts มา / สาย / ขาด / ลา / รอเช็ค, the three scores + total, deductions, evaluations, weekly logs sent / reviewed,
    signature lines ครูพี่เลี้ยง and ผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ) · everyone (one row per student with the scores) ·
    one university (same table, filtered). Each = print / PDF (A4) and Excel.
+
+6. **The student teacher sees their own score as a ring** (like the score ring of Student Life's student page) with the
+   three parts under it.
 
 ## Non-goals
 Late time rule (สาย stays a manual choice) · face recognition · copying pictures to Drive · editing a holiday from the
@@ -66,11 +72,13 @@ select-only grants + `zz_readonly_guard` on new tables, definer RPCs with `searc
   by_* , created_at). RPC `hr_intern_leave_save(p)` (student teacher), `hr_intern_leave_act(id, approve|reject|cancel, note)`.
   Approve writes status leave (note = kind + reason, ok_* = approver) on each workday of the range that has no decision
   or ขาด; days already decided otherwise are left. Push `hr-intern-leave` to the mentor's account (else the intern job).
-  `private.hr_intern_upload_ok` allows `leave-<ms>.jpg`.
+  `private.hr_intern_upload_ok` allows `leave-<ms>.(jpg|pdf)` (≤ 3 per request). Bucket hr-intern: 5 MB, image/jpeg +
+  application/pdf (check-in / profile names stay `.jpg`, so those stay JPEG).
 - `public.hr_intern_deductions` (id, intern_id, points 1–5, reason 1–300, by_*, at, cancelled_at / by / name).
   RPC `hr_intern_deduct(intern, points, reason)` (mentor or job), `hr_intern_deduct_cancel(id)` (job).
-- `public.hr_intern_evals` (id, intern_id, eval_date ≤ today, evaluator ≤ 120, scores jsonb {prep, teach, class, person,
-  resp} each 1–5, note ≤ 500, by_*, at, cancelled_at / by / name). RPC `hr_intern_eval_save(p)` (mentor or job; ≤ 5 active),
+- `public.hr_intern_evals` (id, intern_id, eval_date ≤ today, scores jsonb {trait, know, teach, assess, manage} each 1–5,
+  note ≤ 1000, photos text[] ≤ 3 `<intern>/eval-<ms>.jpg` uploaded by the recorder (new storage insert policy for the
+  mentor / intern job), by_*, at, cancelled_at / by / name). RPC `hr_intern_eval_save(p)` (mentor or job; ≤ 5 active),
   `hr_intern_eval_cancel(id)` (the recorder or the job).
 - `private.hr_intern_score(intern)` → jsonb {att:{days, present, late, absent, leave, noout, pending, score},
   ded:{points, score}, ev:{count, score}, total}; `public.hr_intern_scores()` → one row per student teacher the caller may
@@ -90,5 +98,4 @@ select-only grants + `zz_readonly_guard` on new tables, definer RPCs with `searc
 Exact layout of the report sheet; chip shortcuts for deduction reasons; month grouping in the report.
 
 ## Claude's calls (user said "ตามนั้น")
-ลาที่อนุมัติ = 1 · deduction reasons typed freely · evaluations recorded by the mentor or the intern job with the evaluator's
-name typed · cancel flags instead of the bin · leave requests use their own table, not the staff `hr_leaves`.
+ลาที่อนุมัติ = 1 · deduction reasons typed freely · evaluations recorded by the mentor or the intern job (the recorder is the evaluator, no typed name) · cancel flags instead of the bin · leave requests use their own table, not the staff `hr_leaves`.
