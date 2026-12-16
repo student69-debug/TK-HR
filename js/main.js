@@ -62,7 +62,9 @@
     const key = curKey(cur, q);
     const nav = document.getElementById('nav');
     if (Store.isIntern()) {
-      nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'school', 'ฝึกประสบการณ์ของฉัน', true);
+      const v = ['checkin', 'cal', 'eval'].includes(q.v) ? q.v : 'home';  // student teacher: one screen per view (16 Dec 2026)
+      nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'house', 'หน้าแรก', v === 'home') + navLink('#/intern?v=checkin', 'scan-face', 'ลงเวลา', v === 'checkin') +
+        navLink('#/intern?v=cal', 'calendar-days', 'ปฏิทิน', v === 'cal') + navLink('#/intern?v=eval', 'clipboard-check', 'นิเทศ', v === 'eval');
     } else {
       nav.innerHTML = navLink('#/', 'house', 'หน้าแรก', cur === '') +
         `<div class="nav-search" role="search"><span aria-hidden="true">${icon('search', 'i16')}</span><input type="search" id="nav-q" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" autocomplete="off" value="${esc(navQ)}"></div>` +
@@ -81,7 +83,10 @@
       });
       filterNav(nav);
     }
-    document.querySelectorAll('.tabbar a[data-tb]').forEach((a) => { const on = a.dataset.tb === cur; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    const mark = (a, on) => { a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); };
+    document.querySelectorAll('.tabbar a[data-tb]').forEach((a) => mark(a, a.dataset.tb === cur));
+    const tv = Store.isIntern() ? (q.v || 'home') : null;  // student teacher bar items by view
+    document.querySelectorAll('.tabbar a[data-tv]').forEach((a) => mark(a, a.dataset.tv === tv));
   }
 
   async function render() {
@@ -543,6 +548,24 @@
   }
   function hideSplash() { const s = document.getElementById('splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 250); } }
 
+  // show / hide password eye (16 Dec 2026): wraps every password field of a form; toggles type password <-> text
+  function pwEye(root) {
+    root.querySelectorAll('input[type=password]').forEach((inp) => {
+      if (inp.parentNode.classList.contains('pw-wrap')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'pw-wrap';
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'pw-eye';
+      const draw = (show) => { b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.setAttribute('aria-label', show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'); b.innerHTML = icon(show ? 'eye-off' : 'eye', 'i16'); };
+      draw(false);
+      b.addEventListener('click', () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; draw(show); refreshIcons(); inp.focus(); });
+      wrap.appendChild(b);
+    });
+    refreshIcons();
+  }
+
   function authScreen(note) {
     document.body.classList.add('auth-body');
     gate(`<div class="hr-auth">
@@ -561,6 +584,7 @@
         </form>
       </div></div>`);
     const f = document.getElementById('hr-login'), msg = document.getElementById('li-msg');
+    pwEye(f);
     const say = (t, tone = 'danger') => { msg.innerHTML = `<div class="notice ${tone}">${icon('circle-alert', 'i16')}<span>${esc(t)}</span></div>`; refreshIcons(); };
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -588,6 +612,7 @@
         <div class="field"><label for="rc-pw2">พิมพ์อีกครั้ง</label><input class="input" id="rc-pw2" type="password" name="pw2" minlength="8" required autocomplete="new-password"></div>
         <button class="btn primary" type="submit">บันทึกรหัสผ่าน</button><div id="rc-msg"></div></form></div></div>`);
     const f = document.getElementById('hr-rec');
+    pwEye(f);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const m = document.getElementById('rc-msg');

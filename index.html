@@ -38,19 +38,23 @@
   <div class="main">
     <header class="topbar">
       <button class="icon-btn menu-btn" data-action="toggle-nav" aria-label="เปิดเมนู"><i data-lucide="menu"></i></button>
+      <div class="hr-ibrand"><img src="img/school-logo.png?v=20261216k" alt="" aria-hidden="true"><div class="hr-ibrand-t"><b>TK HR</b><span>งานฝึกประสบการณ์วิชาชีพ</span></div></div>
       <h1 id="page-title">หน้าแรก</h1>
+      <button class="icon-btn hr-ibell" data-action="intern-bell" aria-label="การแจ้งเตือน"><i data-lucide="bell"></i><span class="bell-n" hidden></span></button>
       <button class="icon-btn hr-logout" data-action="logout" title="ออกจากระบบ" aria-label="ออกจากระบบ"><i data-lucide="log-out"></i></button>
     </header>
     <main class="content" id="content"></main>
   </div>
   <nav class="tabbar" aria-label="เมนูลัด">
     <a href="#/" data-tb=""><i data-lucide="house"></i><span>หน้าแรก</span></a>
+    <a href="#/intern" data-tv="home" class="tb-intern"><i data-lucide="house"></i><span>หน้าแรก</span></a>
     <a href="#/people" data-tb="people"><i data-lucide="users"></i><span>บุคลากร</span></a>
-    <a href="#/intern?go=in-cal" data-tb="cal" class="tb-intern"><i data-lucide="calendar-days"></i><span>ปฏิทิน</span></a>
+    <a href="#/intern?v=cal" data-tv="cal" class="tb-intern"><i data-lucide="calendar-days"></i><span>ปฏิทิน</span></a>
     <button type="button" class="tb-main" data-action="toggle-nav" aria-label="เปิดเมนูทั้งหมด"><i data-lucide="layout-grid"></i><span>เมนู</span></button>
-    <button type="button" class="tb-main tb-intern" data-action="intern-checkin" aria-label="ลงเวลามา / กลับ"><i data-lucide="scan-face"></i><span>ลงเวลา</span></button>
+    <a href="#/intern?v=checkin" data-tv="checkin" class="tb-main tb-intern" aria-label="ลงเวลามา / กลับ"><i data-lucide="scan-face"></i><span>ลงเวลา</span></a>
     <a href="#/me" data-tb="me"><i data-lucide="id-card"></i><span>ของฉัน</span></a>
     <button type="button" class="tb-intern" data-action="intern-photo" aria-label="รูปโปรไฟล์ของฉัน"><i data-lucide="circle-user-round"></i><span>รูปของฉัน</span></button>
+    <a href="#/intern?v=eval" data-tv="eval" class="tb-intern"><i data-lucide="clipboard-check"></i><span>นิเทศ</span></a>
     <button type="button" data-action="logout" aria-label="ออกจากระบบ"><i data-lucide="log-out"></i><span>ออก</span></button>
   </nav>
 </div>

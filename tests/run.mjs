@@ -399,8 +399,8 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(mig.includes('revoke all on function public.hr_intern_photo(text) from public, anon') && mig.includes('is distinct from (select i.photo'));
     const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
     assert.ok(css.includes('.tabbar{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}'));
-    for (const t of ['data-action="intern-checkin"', 'data-action="intern-photo"', 'href="#/intern?go=in-cal"']) assert.ok(html.includes(t), t);
-    assert.equal((html.match(/class="[^"]*tb-intern/g) || []).length, 3);
+    for (const t of ['href="#/intern?v=checkin"', 'data-action="intern-photo"', 'href="#/intern?v=cal"']) assert.ok(html.includes(t), t);
+    assert.equal((html.match(/class="[^"]*tb-intern/g) || []).length, 5);  // home, ปฏิทิน, ลงเวลา, รูปของฉัน, นิเทศ
   });
   test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
     assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));
@@ -602,6 +602,25 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(/'feedback_send'|hr_feedback_send/.test(store));
   });
 }
+// ---- intern app shell (16 Dec 2026): emblem header + bell, bottom bar views, show-password eye
+test('intern app shell (16 Dec 2026): header emblem, bottom bar views, password eye', () => {
+  const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+  assert.ok(fs.existsSync(new URL('../img/school-logo.png', import.meta.url)), 'emblem file');
+  assert.ok(/<div class="hr-ibrand">[\s\S]*img\/school-logo\.png\?v=\d+[a-z]*[\s\S]*TK HR[\s\S]*งานฝึกประสบการณ์วิชาชีพ/.test(html), 'header brand');
+  assert.ok(/data-action="intern-bell"[^>]*aria-label="การแจ้งเตือน"[\s\S]*class="bell-n"/.test(html), 'bell');
+  for (const h of ['#/intern?v=checkin', '#/intern?v=cal', '#/intern?v=eval']) assert.ok(html.includes('href="' + h + '"'), h);
+  assert.ok(html.includes('href="#/intern"') && html.includes('<span>นิเทศ</span>'));
+  for (const v of ['home', 'cal', 'checkin', 'eval']) assert.ok(html.includes('data-tv="' + v + '"'), 'data-tv ' + v);
+  assert.ok(!html.includes('data-action="intern-checkin"'), 'checkin is a link now');
+  assert.ok(html.includes('data-action="intern-photo"'));
+  assert.ok(/body:not\(\.intern-mode\) \.hr-ibrand/.test(css) && /body:not\(\.intern-mode\) \.hr-ibell/.test(css), 'header parts hidden for staff');
+  assert.ok(/body\.intern-mode \.tabbar \[data-action="logout"\]/.test(css), 'bar logout hidden in intern mode');
+  assert.ok(main.includes('function pwEye') && /pwEye\(f\)/.test(main) && main.split('pwEye(').length >= 4, 'eye wired in sign-in and recovery');
+  assert.ok(main.includes("'aria-pressed'") && main.includes('แสดงรหัสผ่าน') && main.includes('ซ่อนรหัสผ่าน'), 'eye accessible');
+  assert.ok(/\.pw-eye\{[^}]*width:44px[^}]*height:44px/.test(css) || /\.pw-eye\{[^}]*height:44px[^}]*width:44px/.test(css), 'eye hit area 44px');
+  assert.ok(main.includes('data-tv') && main.includes("q.v || 'home'"), 'bar marks the active view');
+  for (const [href, label] of [['#/intern', 'หน้าแรก'], ['#/intern?v=checkin', 'ลงเวลา'], ['#/intern?v=cal', 'ปฏิทิน'], ['#/intern?v=eval', 'นิเทศ']]) assert.ok(main.includes(href) && main.includes(label), 'sidebar ' + label);
+});
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
