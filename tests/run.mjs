@@ -181,6 +181,23 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const x = { active: true, start_date: '2026-12-01', end_date: '2026-12-31' };
     assert.ok(I.expected(x, '2026-12-15') && !I.expected(x, '2026-12-13') && !I.expected({ ...x, active: false }, '2026-12-15') && !I.expected(x, '2026-11-30'));
   });
+  test('intern load: every read is sent once (hr_interns select, holidays rpc, scores rpc)', async () => {
+    const calls = {};
+    const hit = (k) => { calls[k] = (calls[k] || 0) + 1; };
+    // thenable builder like supabase-js: a request is sent on every .then
+    const builder = (k, data) => { const b = { select: () => b, order: () => b, limit: () => b, then: (res, rej) => { hit(k); return Promise.resolve({ data, error: null }).then(res, rej); } }; return b; };
+    const sbx = { auth: { onAuthStateChange() {} }, from: (t) => builder(t, t === 'hr_interns' ? [{ id: 'i1', start_date: '2026-12-01', end_date: '2027-03-01' }] : []),
+      rpc: (n) => builder('rpc:' + n, n === 'hr_intern_scores' ? [{ intern_id: 'i1', score: { total: 50 } }] : n === 'hr_intern_holidays' ? [{ day: '2026-12-10', name: 'x' }] : null) };
+    const sctx = { console, Intl, window: { supabase: { createClient: () => sbx } }, SA_CONFIG: { supabaseUrl: 'u', supabaseKey: 'k' }, location: { hash: '', search: '' },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout, clearTimeout };
+    vm.createContext(sctx);
+    vm.runInContext(store, sctx);
+    const St = sctx.window.Store;
+    await St.loadInterns(true);
+    assert.equal(calls.hr_interns, 1); assert.equal(calls['rpc:hr_intern_holidays'], 1); assert.equal(calls['rpc:hr_intern_scores'], 1);
+    assert.equal(calls.hr_intern_days, 1); assert.equal(calls.hr_intern_logs, 1);
+    assert.equal(St.internHolidays.length, 1); assert.equal(St.internScores.get('i1').total, 50);
+  });
   test('intern rights, holidays and score ring (16 Dec 2026)', () => {
     const St = ictx.Store, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
     const yest = new Date(today + 'T00:00:00Z'); yest.setUTCDate(yest.getUTCDate() - 1); const y = yest.toISOString().slice(0, 10);
