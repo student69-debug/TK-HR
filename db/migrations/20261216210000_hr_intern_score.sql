@@ -153,7 +153,8 @@ begin
     raise exception 'แนบรูปได้ไม่เกิน 3 รูป'; end if;
   foreach f in array v_photos loop
     if f !~ ('^' || v_intern::text || '/eval-[0-9]{10,14}\.jpg$')
-       or not exists (select 1 from storage.objects o where o.bucket_id = 'hr-intern' and o.name = f and o.owner_id = auth.uid()::text)
+       or (not (f = any (coalesce(v_e.photos, '{}')))
+           and not exists (select 1 from storage.objects o where o.bucket_id = 'hr-intern' and o.name = f and o.owner_id = auth.uid()::text))
        or exists (select 1 from public.hr_intern_evals e where f = any (e.photos) and e.id is distinct from v_edit) then
       raise exception 'รูปแนบไม่ถูกต้อง · อัปโหลดรูปใหม่แล้วลองอีกครั้ง';
     end if;

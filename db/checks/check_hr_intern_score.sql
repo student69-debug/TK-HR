@@ -177,6 +177,20 @@ begin
   v_e2 := public.hr_intern_eval_save(jsonb_build_object('intern_id', v_a, 'eval_date', v_today - 1, 'scores', '{"trait":1,"know":1,"teach":1,"assess":1,"manage":1}'::jsonb));
   reset role;
 
+  -- 20b the intern job edits the mentor's evaluation and keeps the mentor's photo (it is already held; owner check only for new photos)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform public.hr_intern_eval_save(jsonb_build_object('id', v_e1, 'intern_id', v_a, 'eval_date', v_today - 3, 'scores', s4, 'note', 'ดีมาก', 'photos', jsonb_build_array(fm1)));
+    select count(*) into n from public.hr_intern_evals where id = v_e1 and photos = array[fm1] and by_user = v_mentor;
+    if n = 1 then ok := ok + 1; r := r || E'\nPASS 20b the job edits the mentor''s evaluation and keeps the mentor''s photo (recorder stays)'; else bad := bad + 1; r := r || E'\nFAIL 20b stored wrong'; end if;
+  exception when others then bad := bad + 1; r := r || E'\nFAIL 20b job edit with the mentor''s photo: ' || sqlerrm; end;
+  begin
+    perform public.hr_intern_eval_save(jsonb_build_object('id', v_e1, 'intern_id', v_a, 'eval_date', v_today - 3, 'scores', s4, 'photos', jsonb_build_array(fm1, fo)));
+    bad := bad + 1; r := r || E'\nFAIL 20c the job added a photo it did not upload';
+  exception when others then ok := ok + 1; r := r || E'\nPASS 20c a NEW photo the job did not upload is still refused'; end;
+  reset role;
+
   -- 21 other teacher / student / foreign student: no evaluation rights, no reading
   perform set_config('request.jwt.claims', json_build_object('sub', v_other, 'role', 'authenticated')::text, true);
   set local role authenticated;
