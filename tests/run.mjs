@@ -82,7 +82,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
 
 // ---- ฝึกประสบการณ์วิชาชีพ (js/intern.js): week helpers + escaping + where it is wired in
 {
-  const ictx = { console, UI: { esc: (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), icon: () => '', fmtDate: (d) => d, toast() {}, picImg: (b, v) => '<img data-pic="' + b + ':' + v + '">' }, window: {}, Store: { isIntern: () => false, job: () => false } };
+  const ictx = { console, UI: { esc: (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), icon: () => '', fmtDate: (d) => d, toast() {}, picImg: (b, v) => '<img data-pic="' + b + ':' + v + '">', staffInitial: (n) => String(n || '?').slice(0, 1) }, window: {}, Store: { isIntern: () => false, job: () => false } };
   ictx.Intl = Intl; vm.createContext(ictx);
   vm.runInContext('var window = this.window;', ictx);
   vm.runInContext(fs.readFileSync(new URL('../js/hrlib.js', import.meta.url), 'utf8'), ictx);
@@ -126,7 +126,7 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
     for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
-    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t)), 'the only file input is the Excel import: check-in pictures come from the live camera');
+    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t)), 'file inputs = the Excel import and the profile picture only: check-in pictures come from the live camera');
     assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
   });
   test('intern import: pasted lines with -, | or tab, header line skipped', () => {
@@ -167,6 +167,32 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     assert.ok(store.includes("sb.rpc('hr_intern_import', { p_rows: rows.slice(i, i + 200) })"));
     for (const [k] of I.IMPORT) if (k !== 'mentor') assert.ok(mig.includes("'" + k + "'"), 'database reads ' + k);
     assert.ok(mig.includes("e ->> 'mentor'"));
+  });
+  test('intern calendar (16 Dec 2026): month grid, weekends, only marked days are buttons, bad month = this month', () => {
+    const h = I.calHtml('2026-12', '#/intern?', (k) => (k === '2026-12-15' ? { cls: 'ok', inner: '<i></i>', label: 'ม"า', attrs: 'data-action="intern-day-view" data-id="d1"' } : {}), 'L');
+    assert.equal((h.match(/ic-cal-cell/g) || []).length, 31);
+    assert.equal((h.match(/dv-cell blank/g) || []).length, 2); // 1 Dec 2026 = Tuesday
+    assert.equal((h.match(/<button type="button" class="dv-cell/g) || []).length, 1);
+    assert.ok(h.includes('ok" data-action="intern-day-view"') && h.includes('aria-label="') && !h.includes('ม"า'), 'label escaped');
+    assert.ok(/ic-cal-cell we/.test(h) && h.includes('m=2026-11') && h.includes('m=2027-01'));
+    assert.equal(I.monthOf({ m: '2026-13' }).length, 7); assert.equal(I.monthOf({ m: '2026-02' }), '2026-02');
+    assert.equal(I.shiftM('2026-01', -1), '2025-12');
+    const x = { active: true, start_date: '2026-12-01', end_date: '2026-12-31' };
+    assert.ok(I.expected(x, '2026-12-15') && !I.expected(x, '2026-12-13') && !I.expected({ ...x, active: false }, '2026-12-15') && !I.expected(x, '2026-11-30'));
+  });
+  test('intern profile picture: avatar escapes, page / store / database agree, bottom bar spreads its items', () => {
+    const a = I.avatar({ first_name: '<b>', photo: 'i1/profile-1"x.jpg' }, 'sm');
+    assert.ok(!a.includes('<b>') && a.includes('data-pic="hr-intern:i1/profile-1&#34;x.jpg"'));
+    assert.ok(!I.avatar({ first_name: 'ก' }).includes('<img'));
+    const mig = fs.readFileSync(new URL('../db/migrations/20261216150000_hr_intern_photo.sql', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    assert.ok(store.includes("`${this.intern.id}/profile-${Date.now()}.jpg`") && mig.includes("'/(in|out|profile)-[0-9]{10,14}\\.jpg$'") && mig.includes("'/profile-[0-9]{10,14}\\.jpg$'"));
+    assert.ok(store.includes("sb.rpc('hr_intern_photo', { p_photo: path })") && store.includes('active,photo,updated_at'));
+    assert.ok(mig.includes('revoke all on function public.hr_intern_photo(text) from public, anon') && mig.includes('is distinct from (select i.photo'));
+    const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+    assert.ok(css.includes('.tabbar{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}'));
+    for (const t of ['data-action="intern-checkin"', 'data-action="intern-photo"', 'href="#/intern?go=in-cal"']) assert.ok(html.includes(t), t);
+    assert.equal((html.match(/class="[^"]*tb-intern/g) || []).length, 3);
   });
   test('intern: script loaded before main.js, menu and student-teacher sign-in wired', () => {
     assert.ok(html.indexOf('js/intern.js') > 0 && html.indexOf('js/intern.js') < html.indexOf('js/main.js'));

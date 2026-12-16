@@ -48,7 +48,7 @@
 
   const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name';
 
-  const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,updated_at,updated_by_name';
+  const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name';
 
   const REC_COLS = 'id,kind,user_id,person_id,title,d1,d2,num,status,data,files,decide_name,decide_at,decide_note,by_name,created_at,updated_at';
 
@@ -234,6 +234,15 @@
     async setInternSite(lat, lng, radius) { check(await sb.rpc('hr_intern_site_set', { p_lat: lat, p_lng: lng, p_radius: radius })); this.internSite = undefined; },
     async internLogSave(p) { check(await sb.rpc('hr_intern_log_save', { p })); this.interns = null; },
     async internReview(id, note) { check(await sb.rpc('hr_intern_review', { p_log: id, p_note: note })); this.interns = null; },
+    // own profile picture (hr_intern_photo, 16 Dec 2026): a new file name each time (no stale cached link); the old file is removed after the switch
+    async internPhoto(blob) {
+      const path = blob ? `${this.intern.id}/profile-${Date.now()}.jpg` : null;
+      if (path) check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: 'image/jpeg' }));
+      const old = check(await sb.rpc('hr_intern_photo', { p_photo: path }));
+      if (old && old !== path) sb.storage.from('hr-intern').remove([old]).then(() => {}, () => {}); // a leftover file is harmless
+      this.intern.photo = path; this.interns = null;
+      return path;
+    },
     async internDayOk(id, ok) { check(await sb.rpc('hr_intern_day_ok', { p_day: id, p_ok: ok })); this.interns = null; },
 
     /* ---- งานการลา: own leaves, or every leave for TK HR readers (RLS decides) ---- */

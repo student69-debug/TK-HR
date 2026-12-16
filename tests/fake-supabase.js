@@ -28,7 +28,7 @@
   const interns = Array.from({ length: 9 }, (_, i) => ({ id: 'i' + i, user_id: i === 0 && as === 'intern' ? ME : i % 3 ? 'ui' + i : null, prefix: i % 2 ? 'นางสาว' : 'นาย', first_name: 'นักศึกษา' + (i ? i : 'ทดสอบ'),
     last_name: i === 4 ? 'นามสกุลยาวมากเป็นพิเศษสำหรับทดสอบการตัดบรรทัด' : 'ฝึกสอน', nick: i % 2 ? 'แพร' : null, email: 'intern' + i + '@example.invalid', phone: '0811112222',
     university: 'มหาวิทยาลัยราชภัฏตัวอย่าง', major: i % 2 ? 'ภาษาไทย' : 'คณิตศาสตร์', year: 2569, term: 2, start_date: iso(40), end_date: iso(-60), mentor_id: i < 3 ? 'p0' : 'p' + (i + 2),
-    supervisor: 'อ.ดร.นิเทศ ตัวอย่าง', subjects: 'ภาษาไทย ม.1/1–1/3', note: null, active: i !== 8, updated_at: '2026-12-14T03:00:00Z', updated_by_name: 'เจ้าหน้าที่ทดสอบ' }));
+    supervisor: 'อ.ดร.นิเทศ ตัวอย่าง', subjects: 'ภาษาไทย ม.1/1–1/3', note: null, active: i !== 8, photo: i === 1 ? 'i1/profile-1765790000001.jpg' : null, updated_at: '2026-12-14T03:00:00Z', updated_by_name: 'เจ้าหน้าที่ทดสอบ' }));
   const internDays = interns.flatMap((x, i) => Array.from({ length: 6 + i }, (_, k) => ({ id: x.id + 'd' + k, intern_id: x.id, day: iso(k + (x.id === 'i0' ? 1 : 0)), in_at: iso(k) + 'T00:41:00Z', out_at: k ? iso(k) + 'T09:05:00Z' : null, ok_name: k > 2 ? 'นายสมชาย ใจดี' : null, ok_at: k > 2 ? '2026-12-12T09:00:00Z' : null,
     // made-up check-in pictures / places (no file exists: the signed link comes back empty)
     in_photo: k < 4 ? x.id + '/in-176579000000' + k + '.jpg' : null, in_lat: 14.0716, in_lng: 100.6107, in_acc: 12 + k, in_dist: 40 + k * 30, in_flag: k === 1 ? 'check' : k < 4 ? 'ok' : null,
@@ -94,7 +94,7 @@
   const RPC = { hr_directory: () => people.filter((p) => p.active), hr_accounts: () => accounts, hr_trash_list: () => trash,
     hr_person_save: () => 'p0', hr_seed_from_accounts: () => 0, hr_set_roles: () => null, hr_restore: () => null, hr_person_delete: () => 'bad_password', hr_import: () => ({ added: 0, updated: 0, bad: [] }),
     hr_intern_me: () => (as === 'intern' ? { ...interns[0], mentor_name: 'นายสมชาย ใจดี' } : null), hr_intern_save: () => 'i0', hr_intern_delete: () => 'bad_password',
-    hr_intern_check: () => ({}), hr_intern_site_set: () => null, hr_intern_import: () => ({ added: 1, skipped: [], no_mentor: 0 }), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null,
+    hr_intern_check: () => ({}), hr_intern_photo: () => null, hr_intern_site_set: () => null, hr_intern_import: () => ({ added: 1, skipped: [], no_mentor: 0 }), hr_leave_save: () => 'l0', hr_leave_action: () => null, hr_holiday_set: () => null, hr_leave_file: () => null, hr_intern_log_save: () => 'x', hr_intern_review: () => null, hr_intern_day_ok: () => null,
     hr_my_jobs: () => (as === 'admin' ? JOBS : []), hr_dev_save: () => 'tr0', hr_dev_pin: () => null, hr_dev_delete: () => 'bad_password', hr_feedback_send: () => 'fb9', hr_setting_set: () => null,
     hr_record_save: () => 'r0-0', hr_team_photo: () => null, hr_record_file: () => null, hr_record_action: () => null, hr_record_delete: () => 'bad_password' };
   window.supabase = { createClient() {
@@ -106,7 +106,7 @@
       },
       from: query,
       rpc: (n) => reply(RPC[n] ? RPC[n]() : null),
-      storage: { from: () => ({ createSignedUrls: (paths) => reply(paths.map((p) => ({ path: p, signedUrl: null }))), upload: (path) => reply({ path }) }) },
+      storage: { from: () => ({ createSignedUrls: (paths) => reply(paths.map((p) => ({ path: p, signedUrl: null }))), upload: (path) => reply({ path }), remove: (paths) => reply(paths.map((p) => ({ name: p }))) }) },
     };
   } };
 })();

@@ -65,7 +65,48 @@
 .dialog .hr-log{padding:0 0 12px}
 .hr-review{background:var(--navy-50,#eef0fb);border-radius:var(--radius-md,10px);padding:10px 12px}
 .hr-week-act{display:flex;justify-content:flex-end;padding:0 20px 14px}
-body.intern-mode .tabbar a[data-tb="people"],body.intern-mode .tabbar a[data-tb="me"]{display:none}
+/* phone / tablet bottom bar: as many equal columns as visible items (a hidden item used to leave an empty column = the bar sat to the left; user, 16 Dec 2026)
+   student teachers: หน้าแรก · ปฏิทิน · round ลงเวลา · รูปของฉัน · ออก; staff: หน้าแรก · บุคลากร · round เมนู · ของฉัน · ออก */
+.tabbar{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+body:not(.intern-mode) .tabbar .tb-intern,
+body.intern-mode .tabbar a[data-tb="people"],body.intern-mode .tabbar a[data-tb="me"],body.intern-mode .tabbar [data-action="toggle-nav"]{display:none!important}
+
+/* internship calendar (16 Dec 2026): reuses the .dv-cal month grid of งานพัฒนา */
+.ic-cal .card-head{padding:0 0 8px}
+.ic-cal-cell{font:500 15px Kanit,sans-serif;cursor:default}
+button.ic-cal-cell{cursor:pointer;font:500 15px Kanit,sans-serif}
+button.ic-cal-cell:hover{background:#fff;border-color:#f0c9c9}
+.ic-cal-cell.we>span:first-child{color:var(--ink-400,#64707E)}
+.ic-cal-cell.ok{background:#e8f7ee;border-color:#b5e2c5}
+.ic-cal-cell.wait{background:#fff6dc;border-color:#f1d68a}
+.ic-cal-cell.today{border-color:#A60000;color:#A60000;font-weight:700}
+.ic-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;vertical-align:middle;background:#cfd5de}
+.ic-dot.ok{background:#16a34a}
+.ic-dot.wait{background:#e0a800}
+.ic-ns{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
+.ic-n{font:600 11px/16px Kanit,sans-serif;font-style:normal;min-width:18px;padding:0 4px;border-radius:999px;color:#fff;background:#94a3b8}
+.ic-n.ok{background:#16a34a}
+.ic-n.wait{background:#c78f00}
+.ic-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 2px;font-size:13px;color:var(--ink-600,#4a5563)}
+.ic-legend span{display:inline-flex;align-items:center;gap:6px}
+.ic-daylist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.ic-dayrow{align-items:center;gap:10px;border:1px solid var(--line,#E3E7EF);border-radius:14px;padding:8px 10px}
+.ic-dayrow .grow{min-width:0;overflow-wrap:anywhere}
+.ic-dayact{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.ic-who{display:flex;align-items:center;gap:8px}
+.hr-intern-head{flex-wrap:wrap}
+.hr-intern-head>.grow{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+@media (min-width:641px){.ic-cal .dv-cell{aspect-ratio:auto;min-height:64px}}
+.ic-prof{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ic-prof .grow{min-width:200px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+@media (max-width:640px){
+  .ic-dayrow{flex-wrap:wrap}
+  .ic-dayact{width:100%;justify-content:space-between}
+  .ic-dayact .btn,.hr-intern-head .btn{height:44px}
+  .hr-intern-head>.btn{width:100%;justify-content:center}
+  .ic-cal .dv-cell{min-height:40px;border-radius:10px}
+  .ic-n{font-size:10px;min-width:15px;padding:0 3px}
+}
 @media (max-width:640px){
   .hr-check-row{grid-template-columns:minmax(0,1fr)}
   .hr-week-act .btn{height:44px;width:100%}
