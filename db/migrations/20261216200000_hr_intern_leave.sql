@@ -97,7 +97,7 @@ grant select on public.hr_intern_leaves to authenticated;
 create policy "staff or intern: hr intern leaves" on public.hr_intern_leaves as restrictive for select to authenticated
   using ((select private.is_staff()) or intern_id = (select private.hr_my_intern()));
 create policy "hr readers, mentor or self: hr intern leaves" on public.hr_intern_leaves for select to authenticated
-  using ((select private.hr_reads()) or intern_id = (select private.hr_my_intern()) or intern_id in (select private.hr_my_mentees()));
+  using ((select private.hr_intern_reader()) or intern_id = (select private.hr_my_intern()) or intern_id in (select private.hr_my_mentees()));
 create trigger zz_readonly_guard before insert or update or delete on public.hr_intern_leaves for each statement execute function private.readonly_guard();
 
 -- file / edit a leave (the student teacher; p: id (edit a pending one), kind, start_date, end_date, reason, files)
@@ -213,3 +213,24 @@ begin
 end $$;
 revoke all on function public.hr_intern_leave_act(uuid, text, text) from public, anon;
 grant execute on function public.hr_intern_leave_act(uuid, text, text) to authenticated;
+
+-- ---------------------------------------------------------------- trash keeps the leaves (delete / restore an intern)
+do $$
+declare v_src text := pg_get_functiondef('public.hr_intern_delete(uuid,text)'::regprocedure); v_new text;
+begin
+  v_new := replace(v_src, 'where l.intern_id = p_id), ''[]''::jsonb)),',
+    'where l.intern_id = p_id), ''[]''::jsonb),
+      ''_leaves'', coalesce((select jsonb_agg(to_jsonb(v)) from public.hr_intern_leaves v where v.intern_id = p_id), ''[]''::jsonb)),');
+  if v_new = v_src then raise exception 'delete patch did not apply'; end if;
+  execute v_new;
+end $$;
+
+do $$
+declare v_src text := pg_get_functiondef('public.hr_restore(uuid)'::regprocedure); v_new text;
+begin
+  v_new := replace(v_src, 'from jsonb_array_elements(v_t.row_data -> ''_logs'') e;',
+    'from jsonb_array_elements(v_t.row_data -> ''_logs'') e;
+    insert into public.hr_intern_leaves select (jsonb_populate_record(null::public.hr_intern_leaves, e)).* from jsonb_array_elements(coalesce(v_t.row_data -> ''_leaves'', ''[]''::jsonb)) e;');
+  if v_new = v_src then raise exception 'restore patch did not apply'; end if;
+  execute v_new;
+end $$;

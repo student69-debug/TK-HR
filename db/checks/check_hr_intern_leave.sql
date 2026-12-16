@@ -6,7 +6,7 @@ declare r text := ''; ok int := 0; bad int := 0; v_adm uuid; v_adm_people uuid; 
   v_stu uuid; v_semail text; v_stu2 uuid; v_s2email text;
   v_a uuid; v_b uuid; v_c uuid; v_today date := private.hr_bkk_today(); n int; v_d public.hr_intern_days; v_l public.hr_intern_leaves;
   w date[] := '{}'; d date; v_leave uuid; v_leave2 uuid; v_leave3 uuid; exp_h int; got_h int; v_holi date;
-  f1 text; f2 text; f3 text; f4 text; fx text; fy text; fz text;
+  v_job uuid; v_jobp uuid; v_trash uuid; f1 text; f2 text; f3 text; f4 text; fx text; fy text; fz text;
 begin
   select user_id into v_adm from public.hr_roles where role = 'hr_admin' limit 1;
   select p.id, h.id into v_mentor, v_people from public.profiles p join public.hr_people h on h.user_id = p.id where p.role = 'teacher' limit 1;
@@ -243,6 +243,48 @@ begin
     select count(*) into n from public.hr_notices where user_id = v_mentor and tag = 'hr-intern-leave' and body not like '%ทดสอบ%';
     if n >= 1 then ok := ok + 1; r := r || E'\nPASS 37 the mentor was notified (hr-intern-leave), text without a name'; else bad := bad + 1; r := r || E'\nFAIL 37 no notice'; end if;
   end if;
+
+  -- 41 a teacher holding the intern job (not a mentor, not the admin) reads and approves a leave
+  select h.user_id, h.id into v_job, v_jobp from public.hr_people h join public.profiles p on p.id = h.user_id
+    where p.role = 'teacher' and h.user_id not in (v_adm, v_mentor, v_stu, v_stu2)
+      and not exists (select 1 from public.hr_roles x where x.user_id = h.user_id) limit 1;
+  insert into public.hr_records (kind, person_id, title, status, data, by_name) values ('team', v_jobp, 'เจ้าหน้าที่', 'open', '{"job":"intern","role":"staff"}', 'test');
+  perform set_config('request.jwt.claims', json_build_object('sub', v_stu, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  v_leave2 := public.hr_intern_leave_save(jsonb_build_object('kind', 'personal', 'start_date', v_today + 12, 'end_date', v_today + 13, 'reason', 'ธุระงาน', 'files', '[]'::jsonb));
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_job, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from public.hr_intern_leaves where id = v_leave2;
+  if n = 1 then ok := ok + 1; r := r || E'\nPASS 41 the intern-job holder reads the leave row'; else bad := bad + 1; r := r || E'\nFAIL 41 job holder cannot read'; end if;
+  begin
+    perform public.hr_intern_leave_act(v_leave2, 'approve', null);
+    select count(*) into n from public.hr_intern_leaves where id = v_leave2 and status = 'approved';
+    if n = 1 then ok := ok + 1; r := r || E'\nPASS 42 the intern-job holder approves a leave'; else bad := bad + 1; r := r || E'\nFAIL 42 not approved'; end if;
+  exception when others then bad := bad + 1; r := r || E'\nFAIL 42 job holder approve: ' || sqlerrm; end;
+  reset role;
+
+  -- 43 delete an intern with leaves (hr_admin, real password path), restore it: the leaves are back with their status
+  update auth.users set encrypted_password = extensions.crypt('Chk-pass-1', extensions.gen_salt('bf')) where id = v_adm;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  if public.hr_intern_delete(v_a, 'Chk-pass-1') = 'ok' then
+    reset role;
+    select count(*) into n from public.hr_intern_leaves where intern_id = v_a;
+    select id into v_trash from private.hr_trash where id = v_a;
+    if n = 0 and v_trash is not null and jsonb_array_length((select row_data -> '_leaves' from private.hr_trash where id = v_a)) = 4 then
+      ok := ok + 1; r := r || E'\nPASS 43a deleting an intern keeps its 4 leaves in the trash row';
+    else bad := bad + 1; r := r || E'\nFAIL 43a trash has no leaves (' || n || ')'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    perform public.hr_restore(v_a);
+    reset role;
+    select count(*) into n from public.hr_intern_leaves where intern_id = v_a;
+    if n = 4 and exists (select 1 from public.hr_intern_leaves where id = v_leave and status = 'approved' and files = array[f1, f3])
+       and exists (select 1 from public.hr_intern_leaves where id = v_leave2 and status = 'approved') then
+      ok := ok + 1; r := r || E'\nPASS 43b restore brings the leaves back with their status and files';
+    else bad := bad + 1; r := r || E'\nFAIL 43b leaves after restore: ' || n; end if;
+  else reset role; bad := bad + 1; r := r || E'\nFAIL 43 delete refused'; end if;
 
   -- catalog
   select count(*) into n from pg_proc p where p.oid in ('public.hr_intern_holidays(date,date)'::regprocedure,
