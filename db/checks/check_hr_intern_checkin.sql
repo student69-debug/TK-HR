@@ -1,5 +1,6 @@
 -- TK HR: student-teacher check-in with a live selfie + GPS (migration hr_intern_checkin). One do-block, everything rolled back (ends with ROLLED BACK on purpose).
 -- Real accounts are used only inside the block: the hr_admin, a mentor teacher, another teacher without the intern job, a pending account as the student teacher.
+-- 16 Dec 2026: the day confirmation now calls hr_intern_mark (hr_intern_day_ok was dropped by migration hr_intern_status).
 do $$
 declare r text := ''; ok int := 0; bad int := 0;
   v_off uuid; v_mentor uuid; v_people uuid; v_other uuid; v_pend uuid; v_pemail text; v_in uuid; n int; j jsonb;
@@ -71,13 +72,13 @@ begin
   set local role authenticated;
   select count(*) into n from storage.objects where bucket_id = 'hr-intern' and name like v_in || '/%';
   if n = 2 then ok := ok + 1; r := r || 'PASS 14 mentor reads both pictures' || chr(10); else bad := bad + 1; r := r || 'FAIL 14 mentor reads ' || n || chr(10); end if;
-  perform public.hr_intern_day_ok((select id from public.hr_intern_days where intern_id = v_in), true);
+  perform public.hr_intern_mark(v_in, (select day from public.hr_intern_days where intern_id = v_in), '{"status":"present"}'); -- was hr_intern_day_ok (dropped 16 Dec 2026)
   reset role;
   perform set_config('request.jwt.claims', json_build_object('sub', v_other, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from storage.objects where bucket_id = 'hr-intern';
   if n = 0 then ok := ok + 1; r := r || 'PASS 15 another teacher reads no pictures' || chr(10); else bad := bad + 1; r := r || 'FAIL 15 other reads ' || n || chr(10); end if;
-  begin perform public.hr_intern_day_ok((select id from public.hr_intern_days limit 1), false); bad := bad + 1; r := r || 'FAIL 16 another teacher confirmed' || chr(10);
+  begin perform public.hr_intern_mark(v_in, (select day from public.hr_intern_days where intern_id = v_in), '{"status":""}'); bad := bad + 1; r := r || 'FAIL 16 another teacher confirmed' || chr(10);
   exception when others then ok := ok + 1; r := r || 'PASS 16 another teacher cannot confirm a day' || chr(10); end;
 
   -- 17 removing the area

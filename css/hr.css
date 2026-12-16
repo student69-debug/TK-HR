@@ -93,11 +93,33 @@ button.ic-day:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(16,24,
 .ic-day.ok{background:#dcfce7;border-color:#22c55e}.ic-day.ok small{color:#15803d}
 .ic-day.wait{background:#fef3c7;border-color:#f59e0b}.ic-day.wait small{color:#b45309}
 .ic-day.none{background:#f1f5f9;border-color:#cbd5e1}.ic-day.none small{color:#64748b}
+.ic-day.late{background:#ffedd5;border-color:#f97316}.ic-day.late small{color:#c2410c}
+.ic-day.absent{background:#fee2e2;border-color:#ef4444}.ic-day.absent small{color:#b91c1c}
+.ic-day.leave{background:#dbeafe;border-color:#3b82f6}.ic-day.leave small{color:#1d4ed8}
+/* day decision chips มา / มาสาย / ขาด / ลา (16 Dec 2026) */
+.ic-marks{display:flex;flex-wrap:wrap;gap:8px}
+.ic-mark{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:84px;min-height:44px;padding:0 16px;border:2px solid #cbd5e1;border-radius:999px;background:#fff;font:600 15px Kanit,sans-serif;cursor:pointer}
+.ic-mark input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.ic-mark:has(input:focus-visible){outline:2px solid #A60000;outline-offset:2px}
+.ic-mark.ok:has(input:checked){background:#dcfce7;border-color:#22c55e;color:#15803d}
+.ic-mark.late:has(input:checked){background:#ffedd5;border-color:#f97316;color:#c2410c}
+.ic-mark.absent:has(input:checked){background:#fee2e2;border-color:#ef4444;color:#b91c1c}
+.ic-mark.leave:has(input:checked){background:#dbeafe;border-color:#3b82f6;color:#1d4ed8}
+.ic-mark.off{opacity:.4;cursor:not-allowed}.ic-mark.off input{cursor:not-allowed}
+.ic-markbox{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#E3E7EF);display:grid;gap:10px}
+.ic-markfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.ic-sidebtns{display:flex;flex-wrap:wrap;gap:6px}
+.ic-voided{margin-top:12px;font-size:13px;color:var(--ink-600,#4a5563)}
+.ic-voided summary{cursor:pointer;font-weight:600}
+.ic-voided ul{margin:6px 0 0;padding-left:18px}
 .ic-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
 .ic-foot .ic-legend{margin:0}
 .ic-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;vertical-align:middle;background:#cfd5de}
 .ic-dot.ok{background:#22c55e}
 .ic-dot.wait{background:#f59e0b}
+.ic-dot.late{background:#f97316}
+.ic-dot.absent{background:#ef4444}
+.ic-dot.leave{background:#3b82f6}
 .ic-dot.blank{background:#fff;border:1.5px solid #cbd5e1}
 .ic-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 2px;font-size:13px;color:var(--ink-600,#4a5563)}
 .ic-legend span{display:inline-flex;align-items:center;gap:6px}
@@ -127,6 +149,8 @@ button.ic-day:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(16,24,
   .ic-day.today b{padding:0 6px}
   .ic-day small{font-size:10.5px}
   .ic-day .ic-sub2{display:none}
+  .ic-mark{flex:1 1 calc(50% - 8px)}
+  .ic-sidebtns .btn{min-height:44px}
 }
 @media (max-width:640px){
   .hr-check-row{grid-template-columns:minmax(0,1fr)}

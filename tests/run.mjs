@@ -181,6 +181,20 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
     const x = { active: true, start_date: '2026-12-01', end_date: '2026-12-31' };
     assert.ok(I.expected(x, '2026-12-15') && !I.expected(x, '2026-12-13') && !I.expected({ ...x, active: false }, '2026-12-15') && !I.expected(x, '2026-11-30'));
   });
+  test('intern day status (16 Dec 2026): มา / มาสาย / ขาด / ลา, rules match the database, cancel one side', () => {
+    assert.deepEqual(Object.keys(I.STATUS), ['present', 'late', 'absent', 'leave']);
+    assert.ok(I.stBadge(null).includes('ยังไม่ลงเวลา') && I.stBadge({ in_at: 'x' }).includes('รอเช็ค') && I.stBadge({ status: 'late', in_at: 'x' }).includes('มาสาย') && I.stBadge({ status: 'leave' }).includes('ลา'));
+    assert.ok(!I.isLive({ voided: [{}] }) && I.isLive({ status: 'absent' }) && I.isLive({ out_at: 'x' }));
+    const none = I.markField(null), came = I.markField({ in_at: 'x', note: '<b>' });
+    assert.ok(/value="present" disabled/.test(none) && /value="late" disabled/.test(none) && !/value="absent"[^>]*disabled/.test(none), 'no check-in: only ขาด / ลา');
+    assert.ok(/value="present" checked/.test(came) && /value="absent" disabled/.test(came) && !came.includes('<b>'), 'came: มา preselected, ขาด off, note escaped');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261216180000_hr_intern_status.sql', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    assert.ok(mig.includes("check (status in ('present', 'late', 'absent', 'leave'))") && mig.includes('drop function public.hr_intern_day_ok(uuid, boolean)'));
+    assert.ok(mig.includes('revoke all on function public.hr_intern_mark(uuid, date, jsonb) from public, anon') && mig.includes('revoke all on function public.hr_intern_void(uuid, text, text) from public, anon'));
+    assert.ok(store.includes("sb.rpc('hr_intern_mark', { p_intern: intern, p_day: day, p: { status: status || '', note: note || '' } })") && store.includes("sb.rpc('hr_intern_void', { p_day: id, p_kind: kind, p_note: note || '' })"));
+    assert.ok(store.includes('ok_at,status,note,voided,') && !store.includes('hr_intern_day_ok'));
+  });
   test('intern profile picture: avatar escapes, page / store / database agree, bottom bar spreads its items', () => {
     const a = I.avatar({ first_name: '<b>', photo: 'i1/profile-1"x.jpg' }, 'sm');
     assert.ok(!a.includes('<b>') && a.includes('data-pic="hr-intern:i1/profile-1&#34;x.jpg"'));

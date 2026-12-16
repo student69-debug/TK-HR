@@ -197,7 +197,7 @@
       if (this.interns && !fresh) return this.interns;
       const [a, b, c] = await Promise.all([
         sb.from('hr_interns').select(INTERN_COLS).order('first_name').limit(1000),
-        sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
+        sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
         sb.from('hr_intern_logs').select('id,intern_id,week_start,taught,problems,learned,submitted_at,review_note,review_name,review_at').order('week_start', { ascending: false }).limit(5000),
       ]);
       this.interns = check(a); this.internDays = check(b); this.internLogs = check(c);
@@ -243,7 +243,10 @@
       this.intern.photo = path; this.interns = null;
       return path;
     },
-    async internDayOk(id, ok) { check(await sb.rpc('hr_intern_day_ok', { p_day: id, p_ok: ok })); this.interns = null; },
+    // the mentor / intern job's decision for a day: present | late | absent | leave, '' = take it back (16 Dec 2026)
+    async internMark(intern, day, status, note) { check(await sb.rpc('hr_intern_mark', { p_intern: intern, p_day: day, p: { status: status || '', note: note || '' } })); this.interns = null; },
+    // cancel only the arrival or only the departure of a day
+    async internVoid(id, kind, note) { check(await sb.rpc('hr_intern_void', { p_day: id, p_kind: kind, p_note: note || '' })); this.interns = null; },
 
     /* ---- งานการลา: own leaves, or every leave for TK HR readers (RLS decides) ---- */
     leaves: null, holidays: null,
