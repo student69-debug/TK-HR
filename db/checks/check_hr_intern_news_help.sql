@@ -1,7 +1,7 @@
 -- check hr_intern_news_help (16 Dec 2026): one do-block, rolled back by the final raise. Run AFTER 20261216230000_hr_intern_news_help.sql (same batch is fine).
 -- Actors are picked by role / link only; no names or e-mails are read or printed.
 do $$
-declare r text := ''; ok int := 0; bad int := 0; e text; n int; b boolean; t text;
+declare r text := ''; ok int := 0; bad int := 0; e text; m text; n int; x1 int; x2 int; x3 int; b boolean; t text; v_job2 uuid; v_job2p uuid;
   v_adm uuid; v_mentor uuid; v_people uuid; v_teacher uuid; v_parent uuid; v_stu uuid; v_semail text; v_stu2 uuid; v_s2email text;
   v_a uuid; v_c uuid; v_today date := private.hr_bkk_today();
   n1 uuid; n2 uuid; n3 uuid; seen_t text; h1 uuid; h2 uuid; h3 uuid; h4 uuid; hc uuid; long_t text := repeat('ก', 1001);
@@ -36,6 +36,7 @@ begin
   -- storage rows for the picture checks: one owned by someone else, one owned by the job
   insert into storage.objects (bucket_id, name, owner_id) values ('hr-intern', 'news/1765800000001.jpg', v_mentor::text);
   insert into storage.objects (bucket_id, name, owner_id) values ('hr-intern', 'news/1765800000002.jpg', v_adm::text);
+  insert into storage.objects (bucket_id, name, owner_id, metadata) values ('hr-intern', 'news/1765800000003.jpg', v_adm::text, '{"mimetype": "application/pdf"}'::jsonb);
 
   -- ======================================================= the intern job
   perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
@@ -71,14 +72,15 @@ begin
   if e = 'P0001' then ok := ok + 1; r := r || E'\nPASS 3c http:// link refused'; else bad := bad + 1; r := r || E'\nFAIL 3c -> ' || coalesce(e, 'accepted'); end if;
   e := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'link', 'javascript:alert(1)')); exception when others then e := sqlstate; end;
   if e = 'P0001' then ok := ok + 1; r := r || E'\nPASS 3d javascript: link refused'; else bad := bad + 1; r := r || E'\nFAIL 3d -> ' || coalesce(e, 'accepted'); end if;
-
-  -- 4: a news/ picture must exist in storage and belong to the caller
-  e := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'news/1234567890.jpg')); exception when others then e := sqlstate; end;
-  if e = 'P0001' then ok := ok + 1; r := r || E'\nPASS 4a news/ picture not in storage refused'; else bad := bad + 1; r := r || E'\nFAIL 4a -> ' || coalesce(e, 'accepted'); end if;
-  e := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'news/1765800000001.jpg')); exception when others then e := sqlstate; end;
-  if e = 'P0001' then ok := ok + 1; r := r || E'\nPASS 4b news/ picture owned by someone else refused'; else bad := bad + 1; r := r || E'\nFAIL 4b -> ' || coalesce(e, 'accepted'); end if;
-  e := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'news/x.jpg')); exception when others then e := sqlstate; end;
-  if e = 'P0001' then ok := ok + 1; r := r || E'\nPASS 4c malformed news/ name refused'; else bad := bad + 1; r := r || E'\nFAIL 4c -> ' || coalesce(e, 'accepted'); end if;
+  -- 4: a news/ picture must exist in storage, be a jpeg and belong to the caller (the refusal message is matched, not only the code)
+  e := null; m := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'news/1234567890.jpg')); exception when others then e := sqlstate; m := sqlerrm; end;
+  if e = 'P0001' and m like 'รูปประกาศไม่ถูกต้อง · อัปโหลด%' then ok := ok + 1; r := r || E'\nPASS 4a news/ picture not in storage refused (upload message)'; else bad := bad + 1; r := r || E'\nFAIL 4a -> ' || coalesce(e, 'accepted') || ' ' || coalesce(m, ''); end if;
+  e := null; m := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'news/1765800000001.jpg')); exception when others then e := sqlstate; m := sqlerrm; end;
+  if e = 'P0001' and m like 'รูปประกาศไม่ถูกต้อง · อัปโหลด%' then ok := ok + 1; r := r || E'\nPASS 4b news/ picture owned by someone else refused (upload message)'; else bad := bad + 1; r := r || E'\nFAIL 4b -> ' || coalesce(e, 'accepted') || ' ' || coalesce(m, ''); end if;
+  e := null; m := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'news/x.jpg')); exception when others then e := sqlstate; m := sqlerrm; end;
+  if e = 'P0001' and m = 'รูปประกาศไม่ถูกต้อง' then ok := ok + 1; r := r || E'\nPASS 4c malformed news/ name refused (format message)'; else bad := bad + 1; r := r || E'\nFAIL 4c -> ' || coalesce(e, 'accepted') || ' ' || coalesce(m, ''); end if;
+  e := null; m := null; begin perform public.hr_intern_news_save(jsonb_build_object('title', 'x', 'image', 'news/1765800000003.jpg')); exception when others then e := sqlstate; m := sqlerrm; end;
+  if e = 'P0001' and m like 'รูปประกาศไม่ถูกต้อง · อัปโหลด%' then ok := ok + 1; r := r || E'\nPASS 4e own object that is not a jpeg (pdf) refused'; else bad := bad + 1; r := r || E'\nFAIL 4e -> ' || coalesce(e, 'accepted') || ' ' || coalesce(m, ''); end if;
   n2 := public.hr_intern_news_save(jsonb_build_object('title', 'มีรูป', 'body', '', 'image', 'news/1765800000002.jpg'));
   reset role;
   if exists (select 1 from public.hr_intern_news where id = n2 and image = 'news/1765800000002.jpg' and link is null and body = '') then
@@ -178,6 +180,13 @@ begin
   -- push reached the mentor (in-app inbox of the HR site) and carries no name
   select count(*) into n from public.hr_notices where user_id = v_mentor and tag = 'hr-intern-help';
   if n >= 1 then ok := ok + 1; r := r || E'\nPASS 10h the mentor got a notice (tag hr-intern-help)'; else bad := bad + 1; r := r || E'\nFAIL 10h no notice for the mentor'; end if;
+  select count(*) into n from public.hr_notices where tag = 'hr-intern-help' and user_id in (v_mentor, v_adm)
+    and (position((select first_name from public.hr_interns where id = v_a) in title || ' ' || body) > 0
+      or position((select last_name from public.hr_interns where id = v_a) in title || ' ' || body) > 0);
+  if n = 0 and not exists (select 1 from unnest(private.hr_job_users('intern')) u
+        where not exists (select 1 from public.hr_notices z where z.user_id = u and z.tag = 'hr-intern-help')) then
+    ok := ok + 1; r := r || E'\nPASS 10j notice text carries neither the first nor the last name; every intern-job holder got a notice';
+  else bad := bad + 1; r := r || E'\nFAIL 10j name in notice = ' || n; end if;
 
   -- ======================================================= student teacher 2
   perform set_config('request.jwt.claims', json_build_object('sub', v_stu2, 'role', 'authenticated')::text, true);
@@ -275,8 +284,8 @@ begin
   b := private.hr_news_upload_ok('news/1234567890.jpg');
   reset role;
   if not b then ok := ok + 1; r := r || E'\nPASS 19c a student teacher cannot upload news pictures'; else bad := bad + 1; r := r || E'\nFAIL 19c student teacher upload allowed'; end if;
-  -- the daily cap: 19 more own files (1 of the job's exists) = 20 -> refused
-  insert into storage.objects (bucket_id, name, owner_id) select 'hr-intern', 'news/17658100000' || lpad(g::text, 2, '0') || '.jpg', v_adm::text from generate_series(1, 19) g;
+  -- the daily cap: 18 more own files (2 of the job's exist) = 20 -> refused
+  insert into storage.objects (bucket_id, name, owner_id) select 'hr-intern', 'news/17658100000' || lpad(g::text, 2, '0') || '.jpg', v_adm::text from generate_series(1, 18) g;
   perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
   set local role authenticated;
   b := private.hr_news_upload_ok('news/1234567899.jpg');
@@ -287,6 +296,39 @@ begin
      and (select count(*) from pg_policy where polrelid = 'storage.objects'::regclass and polname = 'hr intern news read' and polcmd = 'r') = 1 then
     ok := ok + 1; r := r || E'\nPASS 19e storage policies "hr intern news photo" (insert) and "hr intern news read" (select) exist';
   else bad := bad + 1; r := r || E'\nFAIL 19e storage policies'; end if;
+  -- the read policy works (not only exists): student teacher 1, plain teacher 1, parent 0
+  perform set_config('request.jwt.claims', json_build_object('sub', v_stu, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into x1 from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000002.jpg';
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_teacher, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into x2 from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000002.jpg';
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_parent, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into x3 from storage.objects where bucket_id = 'hr-intern' and name = 'news/1765800000002.jpg';
+  reset role;
+  if x1 = 1 and x2 = 1 and x3 = 0 then ok := ok + 1; r := r || E'\nPASS 19f news object read: student teacher 1, plain teacher 1, parent 0';
+  else bad := bad + 1; r := r || E'\nFAIL 19f news object read = ' || x1 || '/' || x2 || '/' || x3 || ' (want 1/1/0)'; end if;
+
+  -- notices: the mentor who is ALSO an intern-job holder gets exactly one, another job holder gets one (arranged inside this check)
+  select p.id, h.id into v_job2, v_job2p from public.profiles p join public.hr_people h on h.user_id = p.id
+    where p.role = 'teacher' and p.id not in (v_adm, v_mentor, v_teacher, v_parent, v_stu, v_stu2)
+      and not exists (select 1 from public.hr_roles q where q.user_id = p.id) limit 1;
+  insert into public.hr_records (kind, title, person_id, status, data) values ('team', 'ทดสอบ', v_people, 'open', '{"job":"intern"}'::jsonb);
+  insert into public.hr_records (kind, title, person_id, status, data) values ('team', 'ทดสอบ', v_job2p, 'open', '{"job":"intern"}'::jsonb);
+  select count(*) into x1 from public.hr_notices where user_id = v_mentor and tag = 'hr-intern-help';
+  select count(*) into x2 from public.hr_notices where user_id = v_job2 and tag = 'hr-intern-help';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_stu2, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.hr_intern_help_send('suggest', 'ทดสอบแจ้งเตือน');
+  reset role;
+  select count(*) into x3 from public.hr_notices where user_id = v_mentor and tag = 'hr-intern-help';
+  select count(*) into n from public.hr_notices where user_id = v_job2 and tag = 'hr-intern-help';
+  if v_job2 is not null and x3 - x1 = 1 and n - x2 = 1 then
+    ok := ok + 1; r := r || E'\nPASS 10i mentor who is also a job holder gets exactly ONE notice (de-dup); another intern-job holder gets one';
+  else bad := bad + 1; r := r || E'\nFAIL 10i mentor delta ' || (x3 - x1) || ', job holder delta ' || (n - x2) || ', job2 found = ' || (v_job2 is not null); end if;
 
   -- ======================================================= catalog
   if (select count(*) = 4 and bool_and(p.prosecdef and 'search_path=""' = any(p.proconfig)) from pg_proc p

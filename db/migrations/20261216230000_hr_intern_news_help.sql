@@ -53,6 +53,7 @@ create policy "hr intern sees: hr intern help" on public.hr_intern_help for sele
 create trigger zz_readonly_guard before insert or update or delete on public.hr_intern_help for each statement execute function private.readonly_guard();
 
 -- ---------------------------------------------------------------- storage: announcement pictures (intern job only)
+-- Note: the 20-a-day cap below is a soft cap (parallel uploads can each count fewer than 20 before any of them is stored).
 create function private.hr_news_upload_ok(p_name text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -96,7 +97,8 @@ begin
     if v_image like 'news/%' then
       if v_image !~ '^news/[0-9]{10,14}\.jpg$' then raise exception 'รูปประกาศไม่ถูกต้อง'; end if;
       if v_image is distinct from v_row.image
-         and not exists (select 1 from storage.objects o where o.bucket_id = 'hr-intern' and o.name = v_image and o.owner_id = auth.uid()::text) then
+         and not exists (select 1 from storage.objects o where o.bucket_id = 'hr-intern' and o.name = v_image and o.owner_id = auth.uid()::text
+                        and coalesce(o.metadata ->> 'mimetype', 'image/jpeg') = 'image/jpeg') then
         raise exception 'รูปประกาศไม่ถูกต้อง · อัปโหลดรูปใหม่แล้วลองอีกครั้ง'; end if;
     elsif not (private.hr_url_ok(v_image) and v_image like 'https://%') then
       raise exception 'ลิงก์รูปต้องขึ้นต้นด้วย https://';
@@ -140,7 +142,7 @@ language plpgsql security definer set search_path = '' as $$
 declare v_id uuid := private.hr_my_intern(); v_i public.hr_interns; v_msg text := btrim(coalesce(p_message, '')); v_new uuid; v_to uuid[];
 begin
   if v_id is null then raise exception 'บัญชีนี้ไม่ได้ลงทะเบียนเป็นนักศึกษาฝึกประสบการณ์' using errcode = '42501'; end if;
-  select * into v_i from public.hr_interns where id = v_id and active;
+  select * into v_i from public.hr_interns where id = v_id and active for update;  -- serializes one student teacher's sends (5-a-day cap)
   if not found then raise exception 'บัญชีนี้ไม่ได้ลงทะเบียนเป็นนักศึกษาฝึกประสบการณ์' using errcode = '42501'; end if;
   if p_kind is null or p_kind not in ('help', 'suggest') then raise exception 'เลือกประเภทข้อความ'; end if;
   if char_length(v_msg) = 0 then raise exception 'พิมพ์ข้อความ'; end if;
