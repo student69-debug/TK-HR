@@ -161,7 +161,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.deepEqual({ ...I.fixBounds({ start_date: '2026-12-15', end_date: '2027-01-01' }, '2026-12-17') }, { min: '2026-12-15', max: '2026-12-17' }, 'clipped to the period');
     assert.deepEqual({ ...I.fixBounds({}, '2026-12-17') }, { min: '2026-12-10', max: '2026-12-17' }, '7 days back, not ahead');
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
-    assert.ok(src.includes("if (v === 'checkin') return todayCard(x) + fixSection(x, true) + checkinHistory(x, q);"), 'ลงเวลา view lists the requests');
+    assert.ok(src.includes("if (v === 'checkin') return IW().reminder(x) + todayCard(x) + fixSection(x, true) + checkinHistory(x, q);"), 'ลงเวลา view lists the requests');
     assert.ok(src.includes('${fixSection(x, false)}'), 'staff detail page lists them');
     assert.ok(!src.includes('ลืมลงเวลาให้แจ้งครูพี่เลี้ยง'), 'old "tell the mentor" text gone');
     const mig = fs.readFileSync(new URL('../db/migrations/20261217130000_hr_intern_checkin_window.sql', import.meta.url), 'utf8');
@@ -255,7 +255,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     const one = I.reportHtml('one', [xs[0]]);
     assert.ok(one.includes('ครูพี่เลี้ยง') && one.includes('ผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพ'), 'two signature lines');
     assert.ok(one.includes('<td>5</td><td>1</td><td>1</td><td>2</td><td>1</td>'), 'counts from the score');
-    assert.ok(one.includes('ธันวาคม') && one.includes('หยุด&#60;b&#62;') && !one.includes('สัปดาห์') && one.includes('<h3>5. รายละเอียดการลงเวลา</h3>'));
+    assert.ok(one.includes('ธันวาคม') && one.includes('หยุด&#60;b&#62;') && !one.includes('สัปดาห์') && one.includes('<h3>8. รายละเอียดการลงเวลา</h3>'));
     assert.ok(one.includes('&#60;i&#62;สาย') && !one.includes('ยกเลิกแล้ว') && one.includes('ยังประเมินไม่ครบ 2 ครั้ง'));
     for (const h of [all, uni, one]) assert.ok(!/<(b|u|i)>[^<]*(กข|ก<|สาย|พี่)/.test(h.replace(/<b>(\d|—)/g, '')) && !h.includes('<b>กข') && !h.includes('<u>ก') && !h.includes('<i>สาย') && !h.includes('ครู<b>'), 'hostile text escaped');
     const sh = I.reportSheets('one', [xs[0]]);
@@ -676,6 +676,69 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   });
 }
 
+// ---- ช่วยงานฝ่าย / เวร / เตือน / ใบสรุปผลการฝึก (js/internwork.js, 17 Dec 2026)
+{
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  const wctx = { console, Intl, UI: { esc, icon: () => '', fmtDate: (d) => d, toast() {}, picImg: (b, v) => '<img data-pic="' + b + ':' + v + '">', staffInitial: (n) => String(n || '?').slice(0, 1) }, window: {},
+    Store: { isIntern: () => false, job: () => false, profile: { id: 'me' }, internDays: [], internHolidays: [], internLeaves: [], internEvals: [], internScores: new Map(), internDuties: [], internAssists: [], internConf: null } };
+  vm.createContext(wctx);
+  vm.runInContext('var window = this.window;', wctx);
+  for (const f of ['hrlib.js', 'intern.js', 'internwork.js']) vm.runInContext(fs.readFileSync(new URL('../js/' + f, import.meta.url), 'utf8'), wctx);
+  const W = wctx.window.InternWork._test, IWk = wctx.window.InternWork;
+  const src = fs.readFileSync(new URL('../js/internwork.js', import.meta.url), 'utf8');
+  const mig = fs.readFileSync(new URL('../db/migrations/20261217150000_hr_intern_work.sql', import.meta.url), 'utf8');
+  test('intern work: departments, Monday, reminder windows, duty states, grade words', () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(W.DEPTS.map((d) => d[0]))), ['academic', 'budget', 'personnel', 'general', 'student']);
+    assert.ok(mig.includes("array['academic', 'budget', 'personnel', 'general', 'student']"), 'same 5 keys as the database');
+    assert.equal(W.monOf('2026-12-16'), '2026-12-14'); assert.equal(W.monOf('2026-12-14'), '2026-12-14'); assert.equal(W.monOf('2026-12-20'), '2026-12-14');
+    const x = { id: 'z', active: true, start_date: '2026-12-01', end_date: '2026-12-31' };
+    assert.deepEqual(JSON.parse(JSON.stringify(W.reminderOf(x, null, '07:45', '2026-12-16'))), { kind: 'in', left: 15 });
+    assert.equal(W.reminderOf(x, null, '07:29', '2026-12-16'), null);
+    assert.equal(W.reminderOf(x, null, '08:01', '2026-12-16'), null);
+    assert.equal(W.reminderOf(x, { in_at: 't' }, '07:45', '2026-12-16'), null, 'arrived = no reminder');
+    assert.equal(W.reminderOf(x, { in_at: 't' }, '18:40', '2026-12-16').left, 20);
+    assert.equal(W.reminderOf(x, null, '18:40', '2026-12-16'), null, 'no arrival = the back-dated request, not a reminder');
+    assert.equal(W.reminderOf(x, null, '07:45', '2026-12-19'), null, 'Saturday');
+    assert.equal(W.reminderOf({ ...x, end_date: '2026-12-10' }, null, '07:45', '2026-12-16'), null, 'outside the period');
+    wctx.Store.internLeaves = [{ intern_id: 'z', status: 'approved', start_date: '2026-12-16', end_date: '2026-12-16' }];
+    assert.equal(W.reminderOf(x, null, '07:45', '2026-12-16'), null, 'approved leave');
+    wctx.Store.internLeaves = [];
+    assert.equal(W.dutyState({ day: '2026-12-10', photo: 'p' }, '2026-12-16'), 'done');
+    assert.equal(W.dutyState({ day: '2026-12-17', photo: null }, '2026-12-16'), 'soon');
+    assert.equal(W.dutyState({ day: '2026-12-13', photo: null }, '2026-12-16'), 'open', 'three days to attach');
+    assert.equal(W.dutyState({ day: '2026-12-12', photo: null }, '2026-12-16'), 'missed');
+    assert.equal(W.periodsOk([{ status: 'approved', periods: 2 }, { status: 'pending', periods: 5 }, { status: 'approved', periods: '3' }]), 5);
+    assert.deepEqual([80, 79.9, 70, 60, 59.9, null].map(W.gradeWord), ['ดีมาก', 'ดี', 'ดี', 'พอใช้', 'ควรปรับปรุง', '—']);
+    assert.equal(W.fbOpen({ end_date: '2026-12-30' }, '2026-12-16'), true); assert.equal(W.fbOpen({ end_date: '2026-12-31' }, '2026-12-16'), false);
+  });
+  test('intern work: watch list reasons, official summary escapes and signers', () => {
+    wctx.Store.internDuties = [{ id: 'd', intern_id: 'w', day: '2026-12-01', start_time: '07:00:00', end_time: '08:00:00', place: 'x', photo: null }];
+    const r = IWk.watchReasons({ id: 'w', active: true }, '2026-12-16');
+    assert.ok(r.some((t) => t.includes('ขาดเวร 1')), 'missed duty');
+    assert.equal(IWk.watchReasons({ id: 'w', active: false }, '2026-12-16').length, 0, 'ended = not watched');
+    wctx.Store.internConf = { director_name: 'ผอ.<b>', director_position: null, head_name: null };
+    const c = W.certOne({ id: 'w', prefix: 'นาย', first_name: '<img src=x>', last_name: 'ข', university: 'ม.<x>', start_date: '2026-11-01', end_date: '2027-02-28' });
+    assert.ok(!c.includes('<img src=x>') && c.includes('&#60;img src=x&#62;') && c.includes('ผอ.&#60;b&#62;'));
+    assert.ok(c.includes('ผู้อำนวยการโรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม') && c.includes('ครูพี่เลี้ยง') && c.includes('ใบสรุปผลการฝึกประสบการณ์วิชาชีพครู'));
+    const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+    assert.ok(/\.rp-official\{[^}]*"TH SarabunPSK"[^}]*Sarabun[^}]*16pt/.test(css), 'TH SarabunPSK then Sarabun, 16 pt');
+    assert.ok(/\.rp-official\+\.rp-official\{break-before:page\}/.test(css), 'one sheet per page');
+  });
+  test('intern work: every database value goes through esc(); page, store and database agree', () => {
+    const raw = src.match(/\$\{(?:h|d|x|f|t|w)\.(?:task|place|teacher_name|intern_name|comment|decide_note|name|periods|university|major|dept)\}/g);
+    assert.equal(raw, null, 'unescaped: ' + raw);
+    for (const fn of ['hr_intern_teachers', 'hr_intern_help_save', 'hr_intern_help_act', 'hr_intern_duty_set', 'hr_intern_duty_delete', 'hr_intern_duty_done', 'hr_intern_dept_set', 'hr_intern_feedback_save', 'hr_intern_conf_set']) {
+      assert.ok(store.includes("'" + fn + "'"), 'store calls ' + fn); assert.ok(mig.includes('function public.' + fn + '('), 'migration has ' + fn);
+    }
+    assert.ok(store.includes('/helpsign-') && mig.includes('/helpsign-%'), 'signature path'); assert.ok(store.includes('/duty-') && mig.includes('duty-[0-9]{10,14}'), 'duty path');
+    const i1 = html.indexOf('js/intern.js'), i2 = html.indexOf('js/internwork.js'), i3 = html.indexOf('js/main.js');
+    assert.ok(i1 > 0 && i2 > i1 && i3 > i2, 'internwork.js loads after intern.js, before main.js');
+    const isrc = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    assert.ok(isrc.includes('IW().reminder(x) + heroHtml(x)') && isrc.includes('IW().reminder(x) + todayCard(x)') && isrc.includes('IW().staffWork(x)'), 'wired into the pages');
+    for (const a of Object.keys(IWk.ACTIONS)) assert.ok(a.startsWith('iw-') && wctx.window.Intern.ACTIONS[a], a + ' registered');
+    assert.ok(!src.includes('confirm(') || !/[^.]confirm\(/.test(src.replace(/UI\.confirm\(/g, '')), 'no browser pop-ups');
+  });
+}
 // ---- the 5 modules menu (js/modules.js)
 {
   const mctx = { console, window: {}, Store: { readsAll: () => true, peopleReader: () => true, internReader: () => true, leaveReader: () => true, job: () => true, interns: [] } };

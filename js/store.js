@@ -56,6 +56,9 @@
   const EVAL_COLS = 'id,intern_id,eval_date,scores,note,photos,by_user,by_name,at,cancelled_at,cancelled_name';
   const NEWS_COLS = 'id,title,body,image,link,by_name,at,updated_at,hidden_at';
   const HELP_COLS = 'id,intern_id,kind,message,status,reply,reply_by_name,reply_at,at';
+  // work outside teaching (17 Dec 2026, migration hr_intern_work)
+  const ASSIST_COLS = 'id,intern_id,intern_name,dept,teacher_id,teacher_name,task,periods,at,status,sign,decide_at,decide_note';
+  const DUTY_COLS = 'id,intern_id,day,start_time,end_time,place,photo,done_at,by_name';
 
   const REC_COLS = 'id,kind,user_id,person_id,title,d1,d2,num,status,data,files,decide_name,decide_at,decide_note,by_name,created_at,updated_at';
 
@@ -202,6 +205,7 @@
     internLeaves: [],         // leave requests of the interns the reader may see (hr_intern_leaves, RLS decides)
     internFixes: [],          // back-dated check-in requests (hr_intern_fixes, 17 Dec 2026; RLS decides; [] while the table is missing)
     internDeds: [], internEvals: [], // deductions / evaluations of the interns the reader may see (cancelled ones included, shown struck through)
+    internAssists: [], internDuties: [], internDeptWeeks: [], internFeedback: [], internConf: null, // department help records (RLS: own, mentees, readers, the named teacher) / duties / department weeks / feedback (intern job + self) / summary signers
     internNews: [], internHelp: [], // announcements of the intern job (staff also get hidden ones) / help messages (RLS: own, mentees, readers); [] while the tables do not exist
     internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
     async internMe() { this.intern = check(await sb.rpc('hr_intern_me')); return this.intern; },
@@ -231,11 +235,17 @@
       const nwP = soft(() => sb.from('hr_intern_news').select(NEWS_COLS).order('at', { ascending: false }).limit(200));
       const hpP = soft(() => sb.from('hr_intern_help').select(HELP_COLS).order('at', { ascending: false }).limit(2000));
       const fxP = soft(() => sb.from('hr_intern_fixes').select(FIX_COLS).order('day', { ascending: false }).limit(3000));
-      const [a, b, hol, sc, lv, de, ev, nw, hp, fx] = await Promise.all([
+      const asP = soft(() => sb.from('hr_intern_helps').select(ASSIST_COLS).order('at', { ascending: false }).limit(3000));
+      const duP = soft(() => sb.from('hr_intern_duties').select(DUTY_COLS).order('day', { ascending: false }).limit(3000));
+      const dwP = soft(() => sb.from('hr_intern_dept_weeks').select('intern_id,week,dept').order('week', { ascending: false }).limit(3000));
+      const fbP = soft(() => sb.from('hr_intern_feedback').select('intern_id,scores,comment,at,updated_at').limit(1000));
+      const cfP = soft(() => sb.from('hr_intern_conf').select('director_name,director_position,head_name,head_position').limit(1));
+      const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
-        holP, scP, leP, deP, evP, nwP, hpP, fxP,
+        holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP,
       ]);
+      this.internAssists = as; this.internDuties = du; this.internDeptWeeks = dw; this.internFeedback = fb; this.internConf = cf[0] || null;
       this.interns = check(a); this.internDays = check(b);  // weekly logs are no longer read (16 Dec 2026: the school has none; the table stays)
       this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv; this.internDeds = de; this.internEvals = ev;
       this.internNews = nw; this.internHelp = hp; this.internFixes = fx;
@@ -315,6 +325,31 @@
       this.interns = null;
       return id;
     },
+    /* ---- work outside teaching (17 Dec 2026) ---- */
+    async internTeachers(q) { return check(await sb.rpc('hr_intern_teachers', { p_q: q })) || []; },
+    async internAssistSave(p) { const id = check(await sb.rpc('hr_intern_help_save', { p })); this.interns = null; return id; },
+    // approve = the named teacher uploads the signature FIRST into the student teacher's folder (the database checks owner + name), then decides
+    async internAssistAct(id, action, note, signBlob) {
+      let sign = null;
+      if (action === 'approve') {
+        const h = (this.internAssists || []).find((y) => y.id === id); if (!h) throw new Error('ไม่พบรายการ');
+        sign = `${h.intern_id}/helpsign-${Date.now()}.jpg`;
+        check(await sb.storage.from('hr-intern').upload(sign, signBlob, { contentType: 'image/jpeg' }));
+      }
+      check(await sb.rpc('hr_intern_help_act', { p_id: id, p_action: action, p_note: note || null, p_sign: sign }));
+      await this.loadInterns(true);
+    },
+    async internDutySet(p) { const r = check(await sb.rpc('hr_intern_duty_set', { p })); await this.loadInterns(true); return r; },
+    async internDutyDelete(id) { check(await sb.rpc('hr_intern_duty_delete', { p_id: id })); await this.loadInterns(true); },
+    async internDutyDone(id, file) {
+      const blob = await window.UI.shrinkImage(file, 1280, 0.82), path = `${this.intern.id}/duty-${Date.now()}.jpg`;
+      check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: 'image/jpeg' }));
+      check(await sb.rpc('hr_intern_duty_done', { p_id: id, p_photo: path }));
+      this.interns = null;
+    },
+    async internDeptSet(week, rows) { const n = check(await sb.rpc('hr_intern_dept_set', { p_week: week, p_rows: rows })); await this.loadInterns(true); return n; },
+    async internFeedbackSave(p) { check(await sb.rpc('hr_intern_feedback_save', { p })); this.interns = null; },
+    async internConfSet(p) { check(await sb.rpc('hr_intern_conf_set', { p })); await this.loadInterns(true); },
     // present | late (approve: writes the time into the day) / reject (note required) — mentor or intern job · cancel — own pending
     async internFixAct(id, action, note) { check(await sb.rpc('hr_intern_fix_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },
     // approve (writes ลา on the workdays: the page reloads the intern data) / reject (note required) / cancel (own pending)

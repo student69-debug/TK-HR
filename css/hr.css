@@ -360,6 +360,7 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
   .tbl-wrap>.tbl td:first-child{white-space:nowrap}
   .tbl-wrap>.tbl td:first-child .hr-who>span{white-space:nowrap}
 }
+.tbl-wrap>.tbl td.nowrap{white-space:nowrap}  /* cells the page marks (names, dates) never break; the table scrolls sideways in its box */
 .hr-cellw{display:inline-block;min-width:180px}
 .hr-cellw .hr-bar{display:block}
 /* home launcher (user, 14 Dec 2026: "ไม่สวยลองดีไซน์ใหม่ … professional หน่อย"): one glass panel per module, app tiles inside */
@@ -785,3 +786,45 @@ button.ib-card:focus-visible{outline:2px solid #A60000;outline-offset:2px}
 .itt-grid .itt-sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .itt-grid .itt-where{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 @media print{.itt-add{display:none}}
+
+/* ---- ฝึกประสบการณ์: ช่วยงานฝ่าย / เวร / เตือน / ใบสรุปผลการฝึก (17 Dec 2026, js/internwork.js) ---- */
+.iw-remind{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.iw-remind>span{flex:1 1 220px}
+.iw-remind .btn{min-height:44px}
+.iw-pad{padding:0 16px 14px}
+.iw-week{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 16px 12px;padding:10px 12px;border-radius:12px;background:var(--navy-50)}
+.iw-row{align-items:flex-start;gap:10px}
+.iw-row .grow{min-width:0;overflow-wrap:anywhere}
+.iw-top{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:2px}
+.iw-sign img{display:block;width:140px;max-width:100%;height:56px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px}
+.iw-pic img{display:block;width:120px;height:90px;object-fit:cover;border-radius:8px;margin-top:6px}
+.iw-thumb img{width:48px;height:48px;object-fit:cover;border-radius:6px;vertical-align:middle}
+.iw-big img{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:10px}
+.iw-tlist{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;margin-top:8px}
+.iw-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:300px;overflow:auto}
+.iw-t{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+.iw-t input{width:20px;height:20px;flex:none;accent-color:var(--navy-800)}
+.iw-t:has(input:checked){border-color:var(--navy-800);background:var(--navy-50)}
+.iw-wks{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+.iw-why{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;white-space:normal}
+.iw-rate .ic-mark{min-width:56px}
+.iw-signbar{justify-content:space-between;flex-wrap:wrap;gap:6px}
+.iw-task{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+/* the official summary: TH SarabunPSK when the computer has it, else Sarabun (same design family), 16 pt */
+@page ro{size:A4 portrait;margin:16mm 18mm}
+.rp-official{page:ro;font-family:"TH SarabunPSK","TH Sarabun New",Sarabun,sans-serif;font-size:16pt;line-height:1.3;color:#000;background:#fff}
+.rp-preview .rp-official{min-width:640px;padding:24px 28px;border:1px solid var(--line);border-radius:6px;margin-bottom:16px}
+.rp-official+.rp-official{break-before:page}
+.rp-official .ro-head{text-align:center;margin-bottom:10px}
+.rp-official .ro-logo{width:56px;height:56px;display:block;margin:0 auto 4px}
+.rp-official h1{font:700 20pt/1.3 "TH SarabunPSK","TH Sarabun New",Sarabun,sans-serif;margin:0}
+.rp-official h3{font:700 16pt/1.25 "TH SarabunPSK","TH Sarabun New",Sarabun,sans-serif;margin:8px 0 3px}
+.rp-official .ro-p{text-indent:2.5em;text-align:justify;margin:0 0 6px}
+.ro-tbl{width:100%;border-collapse:collapse;font-size:15pt;break-inside:avoid}
+.ro-tbl th,.ro-tbl td{border:1px solid #000;padding:1px 6px;line-height:1.25;text-align:center;font-weight:400}
+.ro-tbl th{font-weight:700}
+.ro-tbl .ro-l{text-align:left}
+.rp-official .ro-date{text-align:right;margin:12px 0 4px}
+.ro-signs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center;margin-top:20px;break-inside:avoid}
+body.printing-sheet #print-sheet:has(.rp-official){padding:0}
+@media (max-width:640px){.iw-picks{grid-template-columns:1fr}}

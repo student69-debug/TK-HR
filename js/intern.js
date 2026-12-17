@@ -22,6 +22,10 @@
 
   // a day row counts when it has a check-in / out or a decision (a row whose check-ins were all cancelled stays for the record only)
   const isLive = (d) => !!(d.in_at || d.out_at || d.status);
+  // work outside teaching lives in js/internwork.js (17 Dec 2026); read at call time, a stub when it is not loaded
+  const IW_STUB = { reminder: () => '', selfWork: () => '', staffWork: () => '', workTab: () => '', signTab: () => '', feedbackCard: () => '', feedbackTab: () => '',
+    watchReasons: () => [], watchBadges: () => '', certHtml: () => '', reportPart: () => '', reportSheets: () => ({}), pendingSigns: () => [], mySigns: () => [] };
+  const IW = () => window.InternWork || IW_STUB;
   const days = (id) => (Store.internDays || []).filter((d) => d.intern_id === id && isLive(d));
   /* the mentor / intern job's decision for a day (user, 16 Dec 2026: "เพิ่มสถานะ มาสาย ขาด ลา"); no decision = รอเช็ค */
   const STATUS = { present: ['b-success', 'มา', 'ok'], late: ['b-orange', 'มาสาย', 'late'], absent: ['b-danger', 'ขาด', 'absent'], leave: ['b-info', 'ลา', 'leave'] };
@@ -691,6 +695,7 @@
       ${fixSection(x, false)}
       ${dedSection(x)}
       ${evalSection(x)}
+      ${IW().staffWork(x)}
       <div class="card" id="in-days"><div class="card-head"><h3>${icon('calendar-check', 'i16')} การลงเวลา</h3></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ผลการเช็ค</th>${canRev ? '<th><span class="sr-only">เช็ค</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
   }
@@ -898,10 +903,10 @@
   }
   function selfView(x, v, q = {}) {
     v = VIEWS.includes(v) ? v : 'home';
-    if (v === 'checkin') return todayCard(x) + fixSection(x, true) + checkinHistory(x, q);
+    if (v === 'checkin') return IW().reminder(x) + todayCard(x) + fixSection(x, true) + checkinHistory(x, q);
     if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
     if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + evalSection(x);
-    return heroHtml(x) + helpCard(x);
+    return IW().reminder(x) + heroHtml(x) + IW().selfWork(x) + IW().feedbackCard(x) + helpCard(x);
   }
   // คะแนนของฉัน: the score parts + the deduction list (read only for the student; shown nowhere else on the student's page)
   function scoreDialog() {
@@ -1183,7 +1188,8 @@
       <h3>3. การหักคะแนน</h3>${deds.length ? `<table class="rp-tbl" data-no-page><thead><tr><th>วันที่</th><th>เหตุผล</th><th>หัก</th><th>โดย</th></tr></thead><tbody>${deds.map((d) => `<tr><td class="nowrap">${esc(fmtDate(d.at, true))}</td><td>${esc(d.reason || '')}</td><td>${esc(d.points)}</td><td>${esc(d.by_name || '')}</td></tr>`).join('')}<tr><td colspan="2"><b>รวม</b></td><td colspan="2"><b>${esc(dedTot)}</b></td></tr></tbody></table>` : '<p>ไม่มีการหักคะแนน</p>'}
       <h3>4. การประเมิน / นิเทศ</h3>${evs.length ? `<table class="rp-tbl" data-no-page><thead><tr><th>วันที่</th>${EVAL_ITEMS.map(([, t]) => `<th>${esc(t)}</th>`).join('')}<th>รวม (25)</th><th>โดย</th></tr></thead><tbody>${evs.map((e) => `<tr><td class="nowrap">${esc(dateTh(e.eval_date))}</td>${EVAL_ITEMS.map(([k]) => `<td>${esc((e.scores && e.scores[k]) ?? '—')}</td>`).join('')}<td>${esc(evalSum(e))}</td><td>${esc(e.by_name || '')}</td></tr>`).join('')}</tbody></table>` : '<p>ยังไม่มีการประเมิน</p>'}
       ${evs.length < 2 ? '<p><b>ยังประเมินไม่ครบ 2 ครั้ง</b></p>' : ''}
-      <h3>5. รายละเอียดการลงเวลา</h3>${mt || '<p>ยังไม่มีข้อมูล</p>'}${rpSigns()}</div>`;
+      ${IW().reportPart(x)}
+      <h3>8. รายละเอียดการลงเวลา</h3>${mt || '<p>ยังไม่มีข้อมูล</p>'}${rpSigns()}</div>`;
   }
   function reportTable(list, title) {
     return `<div class="rp ir rp-a4">${reportHead(title)}<p>จำนวน ${esc(list.length)} คน</p><table class="rp-tbl" data-no-page><thead><tr><th>ที่</th><th>ชื่อ - สกุล</th><th>มหาวิทยาลัย</th><th>การมา (50)</th><th>พฤติกรรม (20)</th><th>ประเมิน (30)</th><th>รวม (100)</th></tr></thead><tbody>
@@ -1191,6 +1197,7 @@
   }
   function reportHtml(type, list) {
     list = list || [];
+    if (type === 'cert') return IW().certHtml(list);
     if (type === 'one') return list[0] ? reportOne(list[0]) : `<div class="rp ir rp-a4">${reportHead('รายงานการฝึกประสบการณ์วิชาชีพรายบุคคล')}<p>เลือกนักศึกษาก่อน</p></div>`;
     const u = type === 'uni' && list[0] ? ' · ' + (list[0].university || '') : '';
     return reportTable(list, (type === 'uni' ? 'รายงานคะแนนการฝึกประสบการณ์วิชาชีพ ตามมหาวิทยาลัย' : 'รายงานคะแนนการฝึกประสบการณ์วิชาชีพ ทั้งหมด') + u);
@@ -1200,7 +1207,7 @@
     list = list || [];
     const head = ['ชื่อ - สกุล', 'มหาวิทยาลัย', 'สาขา', 'การมาปฏิบัติงาน (50)', 'พฤติกรรม (20)', 'การประเมิน (30)', 'รวม (100)'];
     const line = (x) => { const s = scoreOfId(x.id); return [fullName(x), x.university || '', x.major || '', partNum(s && s.att), partNum(s && s.ded), partNum(s && s.ev), totalNum(s)]; };
-    if (type !== 'one') return { 'คะแนน': [head, ...list.map(line)] };
+    if (type !== 'one') return { 'คะแนน': [head, ...list.map(line)] };  // cert = the same score sheet as "ทั้งหมด"
     const x = list[0]; if (!x) return { 'สรุป': [['ไม่มีข้อมูล']] };
     const att = (scoreOfId(x.id) || {}).att || {};
     return {
@@ -1208,6 +1215,7 @@
       'การลงเวลา': [['วันที่', 'ผลการเช็ค', 'มา', 'กลับ'], ...reportDays(x).map((r) => [r.k, dayStatusText(r), r.d ? timeTh(r.d.in_at) : '', r.d ? timeTh(r.d.out_at) : ''])],
       'การหักคะแนน': [['วันที่', 'เหตุผล', 'คะแนนที่หัก', 'โดย'], ...dedsOf(x.id).filter((d) => !d.cancelled_at).map((d) => [d.at ? bkk(new Date(d.at)) : '', d.reason || '', d.points, d.by_name || ''])],
       'การประเมิน': [['วันที่', ...EVAL_ITEMS.map(([, t]) => t), 'รวม (25)', 'โดย'], ...evalsOf(x.id).filter((e) => !e.cancelled_at).map((e) => [e.eval_date, ...EVAL_ITEMS.map(([k]) => (e.scores && e.scores[k]) ?? ''), evalSum(e), e.by_name || ''])],
+      ...IW().reportSheets(x),
     };
   }
   async function reportXlsx(type, list) {
@@ -1227,18 +1235,22 @@
   }
   let lastReport = { type: 'one', list: [] };
   const reportList = (all, q) => {
-    const type = ['one', 'all', 'uni'].includes(q.rt) ? q.rt : 'one';
+    const type = ['one', 'all', 'uni', 'cert'].includes(q.rt) ? q.rt : 'one';
     const unis = [...new Set(all.map((x) => x.university).filter(Boolean))].sort();
     const rid = q.rid && all.some((x) => x.id === q.rid) ? q.rid : (all[0] && all[0].id) || '';
     const ru = q.ru && unis.includes(q.ru) ? q.ru : unis[0] || '';
-    const list = type === 'one' ? all.filter((x) => x.id === rid) : type === 'uni' ? all.filter((x) => x.university === ru) : all;
-    return { type, unis, rid, ru, list };
+    // official summary (17 Dec 2026): rc = '*' everyone shown · 'u:<university>' · one student teacher id
+    const rc = typeof q.rc === 'string' && (q.rc === '*' || (q.rc.startsWith('u:') && unis.includes(q.rc.slice(2))) || all.some((x) => x.id === q.rc)) ? q.rc : rid;
+    const list = type === 'one' ? all.filter((x) => x.id === rid) : type === 'uni' ? all.filter((x) => x.university === ru)
+      : type === 'cert' ? (rc === '*' ? all : rc.startsWith('u:') ? all.filter((x) => x.university === rc.slice(2)) : all.filter((x) => x.id === rc)) : all;
+    return { type, unis, rid, ru, rc, list };
   };
   function reportTab(all, q) {
     const r = reportList(all, q);
     lastReport = { type: r.type, list: r.list };
     return `<div class="card no-print"><form class="toolbar" data-filter>
-        <select class="select" name="rt" aria-label="ประเภทรายงาน">${opts([['one', 'รายบุคคล'], ['all', 'ทั้งหมด'], ['uni', 'ตามมหาวิทยาลัย']], r.type)}</select>
+        <select class="select" name="rt" aria-label="ประเภทรายงาน">${opts([['one', 'รายบุคคล'], ['all', 'ทั้งหมด'], ['uni', 'ตามมหาวิทยาลัย'], ['cert', 'ใบสรุปผลการฝึก (ทางการ)']], r.type)}</select>
+        ${r.type === 'cert' ? `<select class="select" name="rc" aria-label="ออกใบสรุปให้">${opts([['*', 'ทุกคน (คนละหน้า)'], ...r.unis.map((u) => ['u:' + u, 'มหาวิทยาลัย: ' + u]), ...all.map((x) => [x.id, fullName(x)])], r.rc)}</select>${Store.job('intern') ? `<button type="button" class="btn ghost" data-action="iw-conf">${icon('pen-line', 'i16')} ผู้ลงนาม</button>` : ''}` : ''}
         ${r.type === 'one' ? `<select class="select" name="rid" aria-label="นักศึกษา">${opts(all.map((x) => [x.id, fullName(x)]), r.rid)}</select>` : ''}
         ${r.type === 'uni' ? `<select class="select" name="ru" aria-label="มหาวิทยาลัย">${opts(r.unis.map((u) => [u, u]), r.ru)}</select>` : ''}
         <input type="hidden" name="tab" value="report">
@@ -1260,6 +1272,9 @@
     const reads = Store.internReader(), off = Store.job('intern');
     await Promise.all([Store.loadInterns(), reads ? Store.loadPeople() : null, off ? Store.loadInternSite() : null]);
     const all = Store.interns || [];
+    const signs = IW().mySigns(), pendSign = IW().pendingSigns().length;
+    // a teacher picked to sign who is not a mentor / reader: the signing list only
+    if (!reads && !all.length) return { title: 'ลงนามรับรองนักศึกษา', html: IW().signTab() };
     if (q.id) {
       const x = all.find((y) => y.id === q.id);
       if (x) await Store.internTt(x.id);
@@ -1270,20 +1285,25 @@
     const term = (q.q || '').trim();
     const terms = [...new Set(all.map(termText).filter(Boolean))].sort().reverse();
     const shown = all.filter((x) => (q.active === 'no' ? !x.active : x.active) && (!term || fullName(x).includes(term) || (x.university || '').includes(term) || (x.major || '').includes(term))
-      && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.today !== '1' || days(x.id).some((d) => d.day === today && d.in_at)) && (q.pend !== '1' || days(x.id).some((d) => !d.status)) && (q.leave !== '1' || leavesOf(x.id).some((l) => l.status === 'pending') || fixesOf(x.id).some((f) => f.status === 'pending')));
+      && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.today !== '1' || days(x.id).some((d) => d.day === today && d.in_at)) && (q.pend !== '1' || days(x.id).some((d) => !d.status)) && (q.leave !== '1' || leavesOf(x.id).some((l) => l.status === 'pending') || fixesOf(x.id).some((f) => f.status === 'pending'))
+      && (q.watch !== '1' || IW().watchReasons(x).length > 0));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
-    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
+    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'work' ? 'work' : q.tab === 'sign' ? 'sign' : q.tab === 'fb' && off ? 'fb'
+      : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'watch', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
+    const watchN = active.filter((x) => IW().watchReasons(x).length).length;
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
     const helpNew = (Store.internHelp || []).filter((h) => h.status === 'new' && !h.reply_at).length; // still waiting for an answer
     const pendLeave = all.reduce((n, x) => n + (canDecideLeave(x) ? leavesOf(x.id).filter((l) => l.status === 'pending').length + fixesOf(x.id).filter((f) => f.status === 'pending').length : 0), 0);
-    const cards = `<div class="grid g6">
+    const cards = `<div class="grid g4">
       ${stat('users', reads ? 'นักศึกษาฝึกประสบการณ์' : 'นักศึกษาในความดูแล', active.length, 'คน', '', 'ที่ยังฝึกอยู่', '#/intern?tab=list', tab === 'list' && !q.acc && !q.today && !q.pend && q.active !== 'no')}
       ${stat('calendar-check', 'มาฝึกวันนี้', active.filter((x) => days(x.id).some((d) => d.day === today && d.in_at)).length, 'คน', 'green', dateTh(today), href({ today: 1 }), q.today === '1')}
       ${stat('camera', 'รอเช็คการลงเวลา', pend, 'วัน', 'amber', 'ดูรูปและตำแหน่งแล้วเลือกผลการเช็ค', href({ pend: 1 }), q.pend === '1')}
       ${stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'รอคำตอบ', '#/intern?tab=help', tab === 'help')}
       ${stat('calendar-x', 'คำขอรออนุมัติ', pendLeave, 'รายการ', 'amber', 'ขอลา / ขอลงเวลาย้อนหลัง', href({ leave: 1 }), q.leave === '1')}
-      ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}</div>`;
+      ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}
+      ${stat('triangle-alert', 'นักศึกษาที่น่าห่วง', watchN, 'คน', 'red', 'สาย / ขาด / ไม่ลงเวลา / คะแนน / นิเทศ / เวร', href({ watch: 1 }), q.watch === '1')}
+      ${signs.length ? stat('pen-line', 'รอคุณลงนามรับรอง', pendSign, 'รายการ', 'amber', 'การช่วยงานฝ่ายของนักศึกษา', '#/intern?tab=sign', tab === 'sign') : ''}</div>`;
     const actions = off ? `<button class="btn primary" data-action="intern-new">${icon('user-plus', 'i16')} เพิ่มนักศึกษา</button>
       <button class="btn green" data-action="intern-import">${icon('file-up', 'i16')} นำเข้าหลายคน</button>
       <button class="btn blue" data-action="intern-export">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '';
@@ -1296,15 +1316,15 @@
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button>${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button>` : ''}</div>`
-        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
+      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button>` : ''}</div>`
+        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
-          <input type="hidden" name="tab" value="list">${['acc', 'today', 'pend', 'leave'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
+          <input type="hidden" name="tab" value="list">${['acc', 'today', 'pend', 'leave', 'watch'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
           <span class="muted small">พบ ${shown.length} คน</span></form>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>มหาวิทยาลัย / สาขา</th><th>ภาคเรียน / ช่วงฝึก</th><th>ครูพี่เลี้ยง</th><th>มาฝึก</th><th>บัญชี</th><th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>
-        ${shown.length ? shown.map((x) => `<tr><td><div class="ic-who">${avatar(x, 'sm')}<span><a href="#/intern?id=${esc(x.id)}"><b>${esc(fullName(x))}</b></a>${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></div></td>
+        ${shown.length ? shown.map((x) => `<tr><td><div class="ic-who">${avatar(x, 'sm')}<span><a href="#/intern?id=${esc(x.id)}"><b>${esc(fullName(x))}</b></a>${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}${q.watch === '1' ? `<div class="iw-why">${IW().watchBadges(x)}</div>` : ''}</span></div></td>
           <td>${esc([x.university, x.major].filter(Boolean).join(' · ') || '—')}</td>
           <td class="nowrap">${esc(termText(x) || '—')}<div class="muted small">${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))}</div></td>
           <td>${esc(mentorName(x) || '—')}</td><td class="num">${days(x.id).length} วัน</td>
@@ -1316,7 +1336,7 @@
         </tbody></table></div></div>`) + `
         ${off && tab === 'list' ? '<p class="muted small">นักศึกษาที่ลบแล้วอยู่ในแท็บ "ที่ลบไว้ (30 วัน)" ของทะเบียนบุคลากร · ประวัติการแก้ไขอยู่ในแท็บ "ประวัติการเปลี่ยนแปลง"</p>' : ''}`,
       after: () => { const on = document.querySelector('.tabs .on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'nearest', block: 'nearest' }); // phones: the chosen tab stays visible
-        if (tab === 'list' || tab === 'report' || tab === 'help') App.bindFilter('#/intern'); if (tab === 'news') extErr(document.getElementById('content')); },
+        if (tab === 'list' || tab === 'report' || tab === 'help' || tab === 'work') App.bindFilter('#/intern'); if (tab === 'news') extErr(document.getElementById('content')); },
     };
   }
 
@@ -1618,5 +1638,6 @@
     'intern-tt-pick': (b) => ttPickDialog(b.dataset.intern),
   };
 
-  window.Intern = { page, ACTIONS, viewOf, updateBell, _test: { WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();
