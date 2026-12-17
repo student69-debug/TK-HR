@@ -828,3 +828,162 @@ button.ib-card:focus-visible{outline:2px solid #A60000;outline-offset:2px}
 .ro-signs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center;margin-top:20px;break-inside:avoid}
 body.printing-sheet #print-sheet:has(.rp-official){padding:0}
 @media (max-width:640px){.iw-picks{grid-template-columns:1fr}}
+
+/* ---- top bar buttons (17 Dec 2026): sun / moon, staff bell, sign-out; the first of them pushes the group to the right ---- */
+.topbar .hr-theme,.topbar .hr-sbell{width:42px;height:42px;border-radius:50%;background:var(--glass);border:1px solid var(--glass-rim);color:var(--navy-800);box-shadow:var(--shadow-1);position:relative}
+.topbar .hr-theme:hover,.topbar .hr-sbell:hover{background:#fff;color:var(--navy-900)}
+.topbar .hr-theme{margin-left:auto}
+.topbar .hr-logout{margin-left:0}
+body:not(.staff-mode) .hr-sbell{display:none!important}
+.hr-sbell .bell-n{top:-4px;right:-4px;background:#e11d2e;box-shadow:0 0 0 2px #fff}
+.hr-theme .th-sun{display:none}
+html[data-theme=dark] .hr-theme .th-sun{display:block}
+html[data-theme=dark] .hr-theme .th-moon{display:none}
+body.intern-mode .topbar .hr-theme{flex:none;margin-left:0;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;box-shadow:none}
+body.intern-mode .topbar .hr-theme:hover{background:rgba(255,255,255,.3);color:#fff}
+@media (max-width:640px){.topbar .hr-theme,.topbar .hr-sbell{width:44px;height:44px}body.intern-mode .topbar{gap:8px}.hr-ibrand-t span{display:none}}
+
+/* ---- โหมดกลางคืน / dark mode (user, 17 Dec 2026, picture of a dark dashboard: "เพิ่มโหมดกลางคืน … theme สี … สอดคล้องกับของเรา"):
+   html[data-theme=dark] (set before paint in index.html: saved choice, else the device). Near-black violet canvas with red + violet glows,
+   dark glass cards with a thin light rim, red stays the accent. --white is NOT changed (it is also the text colour on coloured buttons).
+   Paper sheets (reports, the official summary, signatures) stay white. Remove this block to roll back. */
+@media screen{
+html[data-theme=dark]{color-scheme:dark;
+  --ink-900:#F4EEF3;--ink-700:#D9D0D7;--ink-500:#AA9EA8;--ink-400:#91858F;--ink-300:#625966;--ink-200:#3C3542;--ink-100:#2B2532;--ink-50:#1D1923;
+  --navy-900:#FFE2E2;--navy-800:#FF6E74;--navy-700:#FF878B;--navy-600:#F2575C;--navy-500:#E14B50;--navy-300:#8A3236;--navy-100:rgba(255,92,98,.20);--navy-50:rgba(255,92,98,.10);
+  --red-300:#F08A8D;--red-100:rgba(239,68,68,.20);--red-50:rgba(239,68,68,.12);
+  --green-700:#6FDC9A;--green-600:#4CC274;--green-100:rgba(34,197,94,.16);
+  --amber-700:#F5BE55;--amber-100:rgba(245,158,11,.16);
+  --blue-600:#7AB0FF;--blue-100:rgba(96,165,250,.15);
+  --glass:rgba(32,27,40,.62);--glass-strong:rgba(27,23,34,.94);--glass-rim:rgba(255,255,255,.08);
+  --line:rgba(255,255,255,.08);--line-soft:rgba(255,255,255,.06);--surface:#221D29;
+  --focus-ring:0 0 0 3px rgba(255,92,98,.35);
+  --shadow-1:0 4px 18px rgba(0,0,0,.30),0 1px 2px rgba(0,0,0,.25);
+  --shadow-2:0 12px 30px rgba(0,0,0,.40);
+  --shadow-3:0 24px 60px rgba(0,0,0,.55)}
+html[data-theme=dark] body{color:var(--ink-700);background:
+  radial-gradient(circle at 8% 4%,rgba(214,42,42,.22),transparent 34%),
+  radial-gradient(circle at 95% 14%,rgba(124,58,237,.18),transparent 34%),
+  radial-gradient(circle at 72% 96%,rgba(166,0,0,.18),transparent 42%),
+  radial-gradient(circle at 18% 82%,rgba(91,33,182,.14),transparent 38%),#0F0C13;background-attachment:fixed}
+html[data-theme=dark] *{scrollbar-color:rgba(255,255,255,.18) transparent}
+html[data-theme=dark] ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);background-clip:padding-box}
+html[data-theme=dark] a:hover{color:#FFB0B3}
+
+/* surfaces */
+html[data-theme=dark] .sidebar{background:rgba(18,15,24,.78);border-right-color:var(--glass-rim);box-shadow:4px 0 30px rgba(0,0,0,.35)}
+html[data-theme=dark] .sidebar-about,html[data-theme=dark] .nav-search input{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.10)}
+html[data-theme=dark] .nav a:hover{background:rgba(255,92,98,.10)}
+html[data-theme=dark] body:not(.intern-mode) .topbar{background:rgba(18,15,24,.66);border-bottom-color:var(--glass-rim)}
+html[data-theme=dark] .card{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),var(--shadow-1)}
+html[data-theme=dark] a.card.stat:hover,html[data-theme=dark] a.stat.link:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,92,98,.25),var(--shadow-2)}
+html[data-theme=dark] .stat .ic{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+html[data-theme=dark] .grid>.card.stat:first-child{box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 12px 30px rgba(166,0,0,.45),0 0 40px rgba(214,42,42,.18)}
+html[data-theme=dark] .tabs{background:rgba(32,27,40,.7)}
+html[data-theme=dark] .tabs button:hover{background:rgba(255,92,98,.10)}
+html[data-theme=dark] .tabbar{background:rgba(18,15,24,.82);border-top-color:var(--glass-rim)}
+html[data-theme=dark] .scrim,html[data-theme=dark] .cf-scrim{background:rgba(0,0,0,.52)}
+html[data-theme=dark] .dialog-foot{background:rgba(255,255,255,.03);border-top-color:rgba(255,255,255,.07)}
+html[data-theme=dark] .topbar .hr-logout,html[data-theme=dark] body:not(.intern-mode) .topbar .hr-theme,html[data-theme=dark] .topbar .hr-sbell{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:#FF9DA1}
+html[data-theme=dark] .topbar .hr-logout:hover,html[data-theme=dark] body:not(.intern-mode) .topbar .hr-theme:hover,html[data-theme=dark] .topbar .hr-sbell:hover{background:rgba(255,255,255,.12);color:#fff}
+html[data-theme=dark] body.intern-mode .topbar .hr-logout{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.38);color:#fff}
+html[data-theme=dark] .hr-sbell .bell-n{box-shadow:0 0 0 2px #1D1923}
+html[data-theme=dark] .hr-auth{background:transparent}
+html[data-theme=dark] .hr-mod,html[data-theme=dark] .hr-post,html[data-theme=dark] .hr-fame,html[data-theme=dark] .hr-day,html[data-theme=dark] .dv-cell,html[data-theme=dark] .dv-news,html[data-theme=dark] .ih-msg,html[data-theme=dark] .in-news-item{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08)}
+html[data-theme=dark] .hr-post.urgent,html[data-theme=dark] .dv-cell.has,html[data-theme=dark] .dv-news.pinned,html[data-theme=dark] .dv-count,html[data-theme=dark] .ib-card.new{background:rgba(255,92,98,.10);border-color:rgba(255,92,98,.28)}
+html[data-theme=dark] .dv-news-ic,html[data-theme=dark] .dv-cover,html[data-theme=dark] .dv-tag{background:rgba(255,92,98,.14)}
+html[data-theme=dark] a.dv-cell:hover,html[data-theme=dark] .hr-tile:hover,html[data-theme=dark] .tm-act:hover{background:rgba(255,255,255,.08)}
+html[data-theme=dark] .hr-group{background:linear-gradient(160deg,rgba(40,34,48,.8),rgba(28,24,34,.7))}
+html[data-theme=dark] .hr-tile-ic{background:linear-gradient(180deg,rgba(255,255,255,.10),color-mix(in srgb,var(--tc) 18%,transparent))}
+
+/* white boxes from the copied Student Life styles */
+html[data-theme=dark] :is(.user-chip select,.chip,.qs-box,.login-tabs button.on,.seg button.on,.dc-cell,.fb-hint,.vw-step,.vr-type,.vg-tile,.dc-topics label,.tel-link,.chip-check,.kind-pick .kind,.help-answer,.stu-card,.cv-card,.bell-box,.cf,.lf-tile,.hm-search,.hm-seg,.hm-tool,.fg-sum,.fg-b,.tm-card,.ib-card,.iw-t,.ic-mark,.update-bar,.m-q-ic,.dv-count-box span,.tm-act,.st-card,.inc-box,.pending-req,.session .card-head,.temp-pw,.cv-me,.cv-note,.bell-sub,.inq-statement,.input.static-val,.pk-auto){background:var(--surface);border-color:rgba(255,255,255,.10)}
+html[data-theme=dark] :is(.hr-thumb,.ic-photo:not([src]),.ic-map,.ib-fullimg,.ic-dot.blank,.dv-closed,.dv-count.over,.lf-tile img,.lf-big,.vg-pic,.gt-pic img,.ph-item,.pk-task-pic,.input.locked,.cf-foot .btn.ghost){background:#2B2532}
+html[data-theme=dark] :is(.tbl td.pin-acts,.tbl td.acts-cell,.itt-grid tbody th,.dc-grid thead th,.dc-grid td:nth-child(2),.dc-grid th:nth-child(2)){background:#1E1A25}
+html[data-theme=dark] :is(.tbl th.pin-acts,.tbl th.acts-cell){background:#1E1A25}
+html[data-theme=dark] .tbl th{background:transparent;color:var(--ink-500)}
+html[data-theme=dark] .tbl td{border-bottom-color:rgba(255,255,255,.06)}
+html[data-theme=dark] .tbl tbody tr:hover td,html[data-theme=dark] .tbl tbody tr:hover td.pin-acts,html[data-theme=dark] .tbl tbody tr:hover td.acts-cell{background:#26202D}
+html[data-theme=dark] :is(.bell-item.unread,.bulk-bar,tr.fg-me td,.hm-sch tr.on td,.iw-week){background:rgba(255,92,98,.10)}
+
+/* inputs */
+html[data-theme=dark] :is(.input,.select,.textarea){background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:var(--ink-900)}
+html[data-theme=dark] :is(.input,.select,.textarea):focus{background:rgba(255,255,255,.08);border-color:#FF6E74}
+html[data-theme=dark] :is(.input,.textarea)::placeholder{color:var(--ink-400)}
+html[data-theme=dark] select option{background:#221D29;color:var(--ink-900)}
+
+/* badges + notices: dark tint, light text */
+html[data-theme=dark] .b-success{color:#86EFAC}html[data-theme=dark] .b-warning{color:#FCD34D}html[data-theme=dark] .b-danger{color:#FCA5A5}
+html[data-theme=dark] .b-info{color:#93C5FD}html[data-theme=dark] .b-neutral{color:var(--ink-700)}
+html[data-theme=dark] .b-orange{background:rgba(249,115,22,.18);color:#FDBA74}
+html[data-theme=dark] .b-navy{background:#A60000;color:#fff}
+html[data-theme=dark] .notice{background:rgba(96,165,250,.12);color:#C9DDFE}
+html[data-theme=dark] .notice.warn{background:rgba(245,158,11,.14);color:#FCD98A}
+html[data-theme=dark] .notice.danger{background:rgba(239,68,68,.14);color:#FCB3B3}
+html[data-theme=dark] :is(.notice.ok,.notice.success){background:rgba(34,197,94,.13);color:#9CEFB9}
+html[data-theme=dark] .notice.mute{background:rgba(255,255,255,.05);color:var(--ink-700)}
+html[data-theme=dark] .cf-ic{background:rgba(255,92,98,.14)}
+html[data-theme=dark] .cf.warn .cf-ic{background:rgba(245,158,11,.16)}html[data-theme=dark] .cf.danger .cf-ic{background:rgba(239,68,68,.16)}
+
+/* coloured things that used the (now light) red tokens as a fill */
+html[data-theme=dark] :is(.switch input:checked+span,.auth-remember input:checked + .sw){background:#C62828}
+html[data-theme=dark] :is(.pv-filter button.on,.lang-switch button.on){background:#A60000;color:#fff}
+html[data-theme=dark] :is(.kbar .bar i,.hs-bar.prog i,.hr-bar>i){background:linear-gradient(90deg,#D42A2A,#FF6B6B)}
+html[data-theme=dark] .tl-dot{background:#E14B50}
+html[data-theme=dark] :is(.m-hero,.pv-hero,.gt-head){background:linear-gradient(135deg,#7A0000,#A60000 55%,#D42A2A)}
+
+/* glass buttons, dark version: smoked glass tinted with the colour, light rim fading into the colour, soft glow */
+html[data-theme=dark] .btn{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:var(--ink-900)}
+html[data-theme=dark] .btn.primary{--c:#FF4D55}html[data-theme=dark] .btn.accent,html[data-theme=dark] .btn.danger{--c:#FF5A5F}
+html[data-theme=dark] .btn.blue{--c:#6EA8FF}html[data-theme=dark] .btn.green{--c:#4CD07D}html[data-theme=dark] .btn.amber{--c:#F5B544}
+html[data-theme=dark] .btn.secondary,html[data-theme=dark] .btn.ghost{--c:#CDBFCA}
+html[data-theme=dark] :is(.btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amber,.btn.secondary,.btn.ghost,.btn.danger){
+  color:color-mix(in srgb,var(--c) 62%,#fff);
+  background:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 55%,rgba(255,255,255,.05) 100%),color-mix(in srgb,var(--c) 16%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -8px 14px -8px color-mix(in srgb,var(--c) 40%,transparent),0 8px 20px -8px color-mix(in srgb,var(--c) 55%,transparent)}
+html[data-theme=dark] :is(.btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amber,.btn.secondary,.btn.ghost,.btn.danger)::before{
+  background:linear-gradient(135deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,.10) 30%,color-mix(in srgb,var(--c) 55%,transparent) 68%,color-mix(in srgb,var(--c) 90%,transparent) 100%)}
+html[data-theme=dark] :is(.btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amber,.btn.secondary,.btn.ghost,.btn.danger):hover{
+  color:color-mix(in srgb,var(--c) 45%,#fff);
+  background:linear-gradient(180deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.05) 55%,rgba(255,255,255,.07) 100%),color-mix(in srgb,var(--c) 26%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -10px 16px -8px color-mix(in srgb,var(--c) 50%,transparent),0 12px 26px -8px color-mix(in srgb,var(--c) 65%,transparent)}
+html[data-theme=dark] .btn svg{filter:none}
+
+/* calendars of the student teachers: same colours, dark tints */
+html[data-theme=dark] .ic-day{color:var(--ink-900)}
+html[data-theme=dark] .ic-day.ok{background:rgba(34,197,94,.14)}html[data-theme=dark] .ic-day.ok small{color:#86EFAC}
+html[data-theme=dark] .ic-day.wait{background:rgba(245,158,11,.16)}html[data-theme=dark] .ic-day.wait small{color:#FCD34D}
+html[data-theme=dark] .ic-day.none,html[data-theme=dark] .ic-day.hol{background:rgba(148,163,184,.10);border-color:rgba(148,163,184,.35)}html[data-theme=dark] :is(.ic-day.none,.ic-day.hol) small{color:#AEB9C7}
+html[data-theme=dark] .ic-day.late{background:rgba(249,115,22,.16)}html[data-theme=dark] .ic-day.late small{color:#FDBA74}
+html[data-theme=dark] .ic-day.absent{background:rgba(239,68,68,.16)}html[data-theme=dark] .ic-day.absent small{color:#FCA5A5}
+html[data-theme=dark] .ic-day.leave{background:rgba(59,130,246,.16)}html[data-theme=dark] .ic-day.leave small{color:#93C5FD}
+html[data-theme=dark] button.ic-day:hover{box-shadow:0 6px 16px rgba(0,0,0,.4)}
+html[data-theme=dark] .ic-mark{border-color:rgba(255,255,255,.18);color:var(--ink-900)}
+html[data-theme=dark] .ic-mark.ok:has(input:checked){background:rgba(34,197,94,.18);color:#86EFAC}
+html[data-theme=dark] .ic-mark.late:has(input:checked){background:rgba(249,115,22,.18);color:#FDBA74}
+html[data-theme=dark] .ic-mark.absent:has(input:checked){background:rgba(239,68,68,.18);color:#FCA5A5}
+html[data-theme=dark] .iw-t:has(input:checked){background:rgba(255,92,98,.14)}
+
+/* dark red / dark green text written as fixed colours elsewhere in this file: lighter on the dark canvas */
+html[data-theme=dark] :is(.ic-nav .icon-btn,.ic-wd.we,.tm-sec-head h3 svg,.tm-go:hover,.tm-act,.tm-act:hover,.dv-cell.today,.dv-news-ic,.dv-open:hover,.dv-tag,.dv-count-box b,.ih-more,.ib-kick,.ib-empty svg,.in-news-txt a,.ic-minus){color:#FF8A8E}
+html[data-theme=dark] :is(.ih-ptitle,.ib-full h3){color:#FFE2E2}
+html[data-theme=dark] :is(.ib-card.reply .ib-kick,.ih-reply svg,.toast>svg,.pw-rules li.ok){color:#86EFAC}
+html[data-theme=dark] .ic-mark.leave:has(input:checked){background:rgba(59,130,246,.18);color:#93C5FD}
+html[data-theme=dark] .dc-cell.warn{color:#FCD34D}html[data-theme=dark] .cf.warn .cf-ic{color:#FCD34D}html[data-theme=dark] .t-red{color:#FCA5A5}
+/* the student teacher's score box on the red hero: smoked glass instead of white */
+html[data-theme=dark] .ih-ring{background:rgba(22,18,28,.84);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 12px 28px rgba(0,0,0,.4)}
+html[data-theme=dark] .ih-ring:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 16px 32px rgba(0,0,0,.5)}
+/* paper stays paper: reports, the official summary and signatures keep the light colours */
+html[data-theme=dark] :is(.rp,.rp-a4,.rp-official,.rp-preview,#print-sheet,.pk22,.pk03){color-scheme:light;
+  --ink-900:#082133;--ink-700:#2A3F4F;--ink-500:#5B6B78;--ink-400:#64707E;--ink-300:#B7C0C8;--ink-200:#D9DFE4;--ink-100:#ECEFF2;--ink-50:#F6F7F9;
+  --navy-900:#6B0000;--navy-800:#A60000;--navy-700:#B81414;--navy-600:#C62828;--navy-100:#FBE0E0;--navy-50:#FFF4F4;--line:rgba(166,0,0,.10);--line-soft:#EEF1F6;
+  background:#fff;color:#2A3F4F}
+html[data-theme=dark] :is(.rp,.rp-a4,.rp-official,.rp-preview) :is(h2,h3,b,th,td){color:inherit}
+
+/* "less transparency" (Windows transparency effects off): solid dark surfaces */
+@media (prefers-reduced-transparency:reduce){
+  html[data-theme=dark] :is(.card,.sidebar,.tabs,.tabbar,.dialog,.cf-card,.cf-box){background:#1E1A24}
+  html[data-theme=dark] body:not(.intern-mode) .topbar{background:#18141E}
+  html[data-theme=dark] .scrim,html[data-theme=dark] .cf-scrim{background:rgba(0,0,0,.55)}}
+@media (max-width:640px){html[data-theme=dark] :is(.dialog,.dialog.sm){background:rgba(24,20,30,.97)}}
+}

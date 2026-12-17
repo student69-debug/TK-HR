@@ -906,7 +906,7 @@
     if (v === 'checkin') return IW().reminder(x) + todayCard(x) + fixSection(x, true) + checkinHistory(x, q);
     if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
     if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + evalSection(x);
-    return IW().reminder(x) + heroHtml(x) + IW().selfWork(x) + IW().feedbackCard(x) + helpCard(x);
+    return IW().reminder(x) + (typeof window !== 'undefined' && window.Push ? window.Push.slot() : '') + heroHtml(x) + IW().selfWork(x) + IW().feedbackCard(x) + helpCard(x);
   }
   // คะแนนของฉัน: the score parts + the deduction list (read only for the student; shown nowhere else on the student's page)
   function scoreDialog() {
@@ -986,6 +986,7 @@
     const n = Store.isIntern() ? bellCount() : 0;
     document.querySelectorAll('.hr-ibell .bell-n').forEach((b) => { b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; });
     document.querySelectorAll('.hr-ibell').forEach((b) => b.setAttribute('aria-label', n ? `การแจ้งเตือน · ใหม่ ${n} รายการ` : 'การแจ้งเตือน'));
+    if (Store.isIntern() && typeof window !== 'undefined' && window.Push) window.Push.badge(n);  // red number on the installed app's icon
   }
   const clip = (t, n) => { const s = String(t || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
   function bellHtml(items, seen) {

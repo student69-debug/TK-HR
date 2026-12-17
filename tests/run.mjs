@@ -734,7 +734,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     const i1 = html.indexOf('js/intern.js'), i2 = html.indexOf('js/internwork.js'), i3 = html.indexOf('js/main.js');
     assert.ok(i1 > 0 && i2 > i1 && i3 > i2, 'internwork.js loads after intern.js, before main.js');
     const isrc = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
-    assert.ok(isrc.includes('IW().reminder(x) + heroHtml(x)') && isrc.includes('IW().reminder(x) + todayCard(x)') && isrc.includes('IW().staffWork(x)'), 'wired into the pages');
+    assert.ok(/IW\(\)\.reminder\(x\) \+ [^\n]*heroHtml\(x\)/.test(isrc) && isrc.includes('IW().reminder(x) + todayCard(x)') && isrc.includes('IW().staffWork(x)'), 'wired into the pages');
     for (const a of Object.keys(IWk.ACTIONS)) assert.ok(a.startsWith('iw-') && wctx.window.Intern.ACTIONS[a], a + ' registered');
     assert.ok(!src.includes('confirm(') || !/[^.]confirm\(/.test(src.replace(/UI\.confirm\(/g, '')), 'no browser pop-ups');
   });
@@ -954,6 +954,45 @@ test('intern app shell (16 Dec 2026): header emblem, bottom bar views, password 
   assert.ok(/\.pw-eye\{[^}]*width:44px[^}]*height:44px/.test(css) || /\.pw-eye\{[^}]*height:44px[^}]*width:44px/.test(css), 'eye hit area 44px');
   assert.ok(main.includes('data-tv') && !main.includes("q.v || 'home'") && main.includes('const iv = Store.isIntern() ? Intern.viewOf(q) : null;') && !/'checkin', 'cal', 'eval'/.test(main), 'bar and sidebar mark the view by the one rule (Intern.viewOf)');
   for (const [href, label] of [['#/intern', 'หน้าแรก'], ['#/intern?v=checkin', 'ลงเวลา'], ['#/intern?v=cal', 'ปฏิทิน'], ['#/intern?v=eval', 'นิเทศ']]) assert.ok(main.includes(href) && main.includes(label), 'sidebar ' + label);
+});
+test('PWA + push + staff bell + dark mode (17 Dec 2026)', () => {
+  const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+  const man = JSON.parse(fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(man.start_url, './'); assert.equal(man.scope, './'); assert.equal(man.display, 'standalone');
+  for (const [i, n] of [[0, 192], [1, 512]]) {
+    const png = fs.readFileSync(new URL('../' + man.icons[i].src.split('?')[0], import.meta.url));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [n, n], 'icon ' + n);
+  }
+  const stamp = (html.match(/\?v=(\d+[a-z]*)/) || [])[1];
+  assert.ok(man.icons.every((x) => x.src.endsWith('?v=' + stamp)), 'manifest icons carry the page stamp');
+  assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest?v=' + stamp + '">'), 'manifest linked with the stamp');
+  assert.ok(html.indexOf('hr-theme') < html.indexOf('css/styles.css'), 'theme set before the styles load (no flash)');
+  assert.ok(/<script src="js\/push\.js\?v=/.test(html) && html.indexOf('js/push.js') < html.indexOf('js/main.js'), 'push.js before main.js');
+  assert.ok(/data-action="theme"/.test(html) && /data-action="hr-bell"[^>]*aria-label="การแจ้งเตือน"[\s\S]*?class="bell-n"/.test(html), 'theme + staff bell buttons');
+  // the head script: saved choice wins, else the device
+  const theme = (html.match(/<script>\n\/\* dark mode[\s\S]*?<\/script>/) || [''])[0].replace(/<\/?script>/g, '');
+  const run = (saved, devDark) => { const attrs = {}; const meta = { setAttribute: (k, v) => { attrs.meta = v; } };
+    vm.runInNewContext(theme, { localStorage: { getItem: () => saved }, window: { matchMedia: true }, matchMedia: () => ({ matches: devDark }),
+      document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v; } }, querySelector: () => meta } }); return attrs; };
+  assert.equal(run(null, true)['data-theme'], 'dark'); assert.equal(run(null, false)['data-theme'], 'light');
+  assert.equal(run('light', true)['data-theme'], 'light'); assert.equal(run('dark', false)['data-theme'], 'dark'); assert.equal(run('dark', false).meta, '#14111A');
+  // push: registers as app 'hr', the student-teacher text, TK HR link; the worker caches only stamped files in its own cache
+  const push = fs.readFileSync(new URL('../js/push.js', import.meta.url), 'utf8'), sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.ok(push.includes("const MAIN = 'https://student69-debug.github.io/TK-HR/'") && push.includes('Store.isIntern()') && !push.includes('Store.user'), 'push.js adapted');
+  assert.ok(/push_subscribe', \{[^}]*p_app: 'hr'/.test(store) && /push_test', \{ p_app: 'hr' \}/.test(store), 'devices + test as app hr');
+  assert.ok(sw.includes("'hr-static'") && sw.includes("'hr-badge'") && !sw.includes('sa-static'), 'own caches');
+  // staff bell: escaped, only #/ links (javascript: refused), read marks + clear go to the hr_ functions
+  const line = main.split('\n').find((l) => l.includes('const bellUrl'));
+  const bellUrl = vm.runInNewContext(line.replace('const bellUrl =', '(').replace(/;\s*$/, ')'));
+  assert.equal(bellUrl('#/leave?tab=wait'), '#/leave?tab=wait'); assert.equal(bellUrl('javascript:alert(1)'), '#/'); assert.equal(bellUrl('https://x.y/'), '#/');
+  assert.ok(main.includes('esc(x.title') && main.includes('esc(x.body)') && main.includes('esc(bellUrl(x.url))'), 'bell texts escaped');
+  assert.ok(/hr_notices_seen/.test(store) && /hr_bell_clear/.test(store) && /from\('hr_notices'\)\.select\('id,title,body,url,tag,at,read_at'\)/.test(store), 'store calls');
+  assert.ok(/setInterval\(pollBell, 60000\)/.test(main) && /document\.hidden/.test(main), 'bell read once a minute while visible');
+  // dark css: inside @media screen (print stays light), --white untouched, paper reset to light, red accent kept
+  const dark = css.slice(css.indexOf('/* ---- โหมดกลางคืน'));
+  assert.ok(dark.includes('@media screen{') && !/--white:/.test(dark), 'screen only, --white kept');
+  assert.ok(/:is\(\.rp,\.rp-a4,\.rp-official,\.rp-preview,#print-sheet,\.pk22,\.pk03\)\{color-scheme:light;/.test(dark), 'paper stays light');
+  assert.ok(/\.btn\.primary\{--c:#FF4D55\}/.test(dark), 'red accent');
 });
 await chain;
 console.log(`${pass} pass, ${fail} fail`);

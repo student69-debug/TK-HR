@@ -107,6 +107,7 @@
       if (out.after) out.after();
       UI.paginate(content);
       UI.hydratePhotos(content);
+      if (window.Push) Push.fillAll(content);
       if (q.go) { const el = document.getElementById(q.go); if (el) el.scrollIntoView({ block: 'start' }); } else window.scrollTo(0, 0);
     } catch (e) {
       content.innerHTML = `<div class="notice danger">${icon('circle-alert', 'i16')}<span>โหลดหน้านี้ไม่สำเร็จ: ${esc(errText(e))}</span></div>`;
@@ -169,7 +170,7 @@
           </div>
           <div class="hr-hero-av">${UI.staffAvatar(p.id, name, 'lg')}</div>
         </section>`;
-      return { title: 'หน้าแรก', html: hero + (me ? meDetail(me) : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`) };
+      return { title: 'หน้าแรก', html: hero + (window.Push ? Push.slot() : '') + (me ? meDetail(me) : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`) };
     },
 
     // ---- my own data
@@ -529,6 +530,58 @@
     },
   };
   Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS, Develop.ACTIONS);
+  ACTIONS.theme = () => setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  ACTIONS['hr-bell'] = () => staffBell();
+
+  /* ---------------------------------------------------------------- dark mode (17 Dec 2026)
+     index.html sets html[data-theme] before the first paint (saved choice, else the device setting); the sun / moon button saves a choice */
+  const THEME_BAR = { dark: '#14111A', light: '#A60000' };
+  function setTheme(t, save = true) {
+    document.documentElement.setAttribute('data-theme', t);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', THEME_BAR[t] || THEME_BAR.light);
+    document.querySelectorAll('.hr-theme').forEach((b) => { b.setAttribute('aria-pressed', String(t === 'dark')); b.setAttribute('aria-label', t === 'dark' ? 'โหมดกลางวัน' : 'โหมดกลางคืน'); });
+    if (save) { try { localStorage.setItem('hr-theme', t); } catch (e) { /* private mode */ } }
+  }
+  setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light', false);
+  try {
+    // no saved choice = follow the device when it switches (e.g. automatic night mode)
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { let saved = null; try { saved = localStorage.getItem('hr-theme'); } catch (x) { /* */ } if (!saved) setTheme(e.matches ? 'dark' : 'light', false); });
+  } catch (e) { /* old browser */ }
+
+  /* ---------------------------------------------------------------- staff bell (17 Dec 2026)
+     own hr_notices (written by private.push_notify for every hr-… tag, RLS = own rows); the red number = unread; read once a minute while visible */
+  const bellUrl = (u) => (typeof u === 'string' && /^#\/[^\s"'<>]*$/.test(u) ? u : '#/');
+  function staffBellCount() {
+    const n = (Store.notices || []).filter((x) => !x.read_at).length;
+    document.querySelectorAll('.hr-sbell .bell-n').forEach((b) => { b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; });
+    document.querySelectorAll('.hr-sbell').forEach((b) => b.setAttribute('aria-label', n ? `การแจ้งเตือน · ใหม่ ${n} รายการ` : 'การแจ้งเตือน'));
+    if (window.Push) Push.badge(n);
+    return n;
+  }
+  let bellBusy = false;
+  async function pollBell() {
+    if (bellBusy || document.hidden || !Store.isStaff() || Store.isIntern()) return;
+    bellBusy = true;
+    try { await Store.loadNotices(); staffBellCount(); } catch (e) { /* offline: keep the old count */ } finally { bellBusy = false; }
+  }
+  function staffBellHtml(list) {
+    if (!list.length) return `<div class="ib-empty">${icon('bell-off', 'i28')}<b>ยังไม่มีการแจ้งเตือน</b><span class="muted small">งานที่รอคุณ ผลใบลา และคำขอต่าง ๆ จะขึ้นที่นี่ (เก็บไว้ 30 วัน)</span></div>`;
+    return `<div class="ib-list">${list.map((x) => `<a class="ib-card${x.read_at ? '' : ' new'}" href="${esc(bellUrl(x.url))}" data-bell-go>
+        <span class="ib-ic">${icon('bell', 'i20')}</span>
+        <span class="ib-txt"><span class="ib-kick">${x.read_at ? 'การแจ้งเตือน' : 'ใหม่'}</span><b class="ib-title">${esc(x.title || '')}</b>
+          ${x.body ? `<span class="ib-body">${esc(x.body)}</span>` : ''}<span class="ib-date">${esc(fmtDate(x.at, true))}</span></span></a>`).join('')}</div>`;
+  }
+  async function staffBell() {
+    try { await Store.loadNotices(); } catch (e) { toast('โหลดการแจ้งเตือนไม่สำเร็จ: ' + errText(e)); return; }
+    const list = Store.notices || [];
+    const d = UI.dialog({ title: 'การแจ้งเตือน', cancelLabel: 'ปิด', body: staffBellHtml(list),
+      footer: list.length ? `<button type="button" class="btn ghost" data-clear>${icon('trash-2', 'i16')} ล้างการแจ้งเตือน</button><button type="button" class="btn primary" data-close>ปิด</button>` : undefined });
+    d.form.querySelectorAll('[data-bell-go]').forEach((a) => a.addEventListener('click', () => { const c = d.form.querySelector('[data-close]'); if (c) c.click(); else d.close && d.close(); }));
+    const clr = d.form.querySelector('[data-clear]');
+    if (clr) clr.addEventListener('click', () => UI.confirm('ล้างการแจ้งเตือนทั้งหมดในกล่องนี้? (ล้างทุกเครื่องที่เข้าด้วยบัญชีนี้)', { title: 'ล้างการแจ้งเตือน', ok: 'ล้าง',
+      run: async () => { await Store.bellClear(list[0].at); staffBellCount(); const c = d.form.querySelector('[data-close]'); if (c) c.click(); toast('ล้างการแจ้งเตือนแล้ว'); } }));
+    if (list.some((x) => !x.read_at)) Store.noticesSeen().then(staffBellCount, () => {});
+  }
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-href]');
     if (t && !e.target.closest('[data-action]')) { e.preventDefault(); go(t.dataset.href); return; }
@@ -662,6 +715,9 @@
         if (!Store.internReader()) await Store.loadInterns().catch(() => null);
       }
       if (/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
+      // installable app + notifications on this device (staff and student teachers); the staff bell reads its inbox once a minute while visible
+      if (window.Push) Push.register();
+      if (Store.isStaff()) { document.body.classList.add('staff-mode'); pollBell(); setInterval(pollBell, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) pollBell(); }); }
       gateEl.hidden = true;
       shell.hidden = false;
       hideSplash();

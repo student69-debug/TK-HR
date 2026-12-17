@@ -210,6 +210,16 @@
     internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
     async internMe() { this.intern = check(await sb.rpc('hr_intern_me')); return this.intern; },
     isIntern() { return !!this.intern; },
+    // Web Push (17 Dec 2026): devices register as app 'hr'; the database (push_notify, tags hr-…) decides who is told what
+    async pushKey() { return check(await sb.rpc('push_public_key')); },
+    async pushSubscribe(endpoint, p256dh, auth, ua) { check(await sb.rpc('push_subscribe', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_ua: ua || null, p_app: 'hr' })); },
+    async pushUnsubscribe(endpoint) { check(await sb.rpc('push_unsubscribe', { p_endpoint: endpoint })); },
+    async pushTest() { return check(await sb.rpc('push_test', { p_app: 'hr' })); },
+    // staff bell = own hr_notices (RLS: own rows, staff only), 30 newest
+    async loadNotices() { this.notices = check(await sb.from('hr_notices').select('id,title,body,url,tag,at,read_at').order('at', { ascending: false }).limit(30)) || []; return this.notices; },
+    async noticesSeen() { const n = check(await sb.rpc('hr_notices_seen')); (this.notices || []).forEach((x) => { if (!x.read_at) x.read_at = new Date().toISOString(); }); return n; },
+    async bellClear(before) { const n = check(await sb.rpc('hr_bell_clear', { p_before: before })); this.notices = (this.notices || []).filter((x) => x.at > before); return n; },
+    notices: null,
     async loadInterns(fresh) {
       if (this.interns && !fresh) return this.interns;
       const bkk = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
