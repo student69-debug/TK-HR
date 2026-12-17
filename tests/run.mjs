@@ -129,6 +129,47 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(/private\.hr_job\('intern'\)/.test(mig) && /hr_intern_sees/.test(mig), 'database checks the intern job (write) and hr_intern_sees (read)');
     assert.ok(store.includes(".from('tt_slots')") && store.includes(".eq('kind', 'class')"), 'teacher picker reads class periods only');
   });
+  test('check-in hours + back-dated requests (17 Dec 2026): arrival 05:00–08:00, departure 15:20–19:00, request with pictures, mentor decides มา / สาย', () => {
+    const St = ictx.Store, U = ictx.UI, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    U.empty = (t) => '<div class="empty">' + t + '</div>'; U.refreshIcons = () => {}; U.hydratePhotos = () => {};
+    assert.deepEqual([...I.WIN.in], ['05:00', '08:00']); assert.deepEqual([...I.WIN.out], ['15:20', '19:00']);
+    assert.deepEqual(['04:59', '05:00', '07:59', '08:00', '08:01'].map((h) => I.inWin('in', h)), [false, true, true, true, false], 'arrival edges');
+    assert.deepEqual(['15:19', '15:20', '19:00', '19:01'].map((h) => I.inWin('out', h)), [false, true, true, false], 'departure edges');
+    assert.ok(/^\d\d:\d\d$/.test(I.hmNow()), 'Bangkok HH:MM');
+    const x = { id: 'i7', first_name: 'ทดสอบ', start_date: '2026-11-01', end_date: '2099-03-01', active: true, mentor_id: 'm7' };
+    St.isIntern = () => true; St.intern = x; St.interns = [x]; St.me = null; St.job = () => false; St.internDays = []; St.internLeaves = [];
+    let c = I.todayCard(x, '09:10');
+    assert.ok(/data-action="intern-in" disabled/.test(c) && c.includes('เปิด 05:00–08:00 น.'), 'arrival closed after 08:00, the hours shown');
+    assert.ok(c.includes('data-action="intern-fix-new"'), 'the request button is under today\'s buttons');
+    c = I.todayCard(x, '06:30');
+    assert.ok(!/data-action="intern-in" disabled/.test(c), 'arrival open at 06:30');
+    St.internDays = [{ id: 'd7', intern_id: 'i7', day: today, in_at: today + 'T00:30:00Z', status: null }];
+    assert.ok(/data-action="intern-out" disabled/.test(I.todayCard(x, '12:00')) && !/data-action="intern-out" disabled/.test(I.todayCard(x, '15:20')), 'departure only 15:20–19:00');
+    St.internFixes = [{ id: 'f1', intern_id: 'i7', day: today, kind: 'both', in_time: '08:25:00', out_time: '16:10:00', reason: 'ลืม<b>', files: ['i7/fix-1765790000000.jpg'], status: 'pending' },
+      { id: 'f2', intern_id: 'i7', day: today, kind: 'in', in_time: '08:40:00', out_time: null, reason: 'รถติด', files: [], status: 'approved', decision: 'late', decide_name: 'ครู<i>', decide_at: today + 'T05:00:00Z' },
+      { id: 'f3', intern_id: 'other', day: today, kind: 'in', in_time: '07:00:00', reason: 'x', files: [], status: 'pending' }];
+    const own = I.fixSection(x, true);
+    assert.ok(own.includes('id="in-fix"') && own.includes('ลืม&#60;b&#62;') && !own.includes('ลืม<b>') && own.includes('ครู&#60;i&#62;'), 'escaped');
+    assert.ok(own.includes('มา 08:25 น. · กลับ 16:10 น.') && own.includes('อนุมัติแล้ว · สาย'), 'times + decision shown');
+    assert.ok(own.includes('data-action="intern-fix-cancel"') && !own.includes('intern-fix-present'), 'the student teacher cancels, never approves');
+    assert.ok(own.includes('รถติด') && (own.match(/class="list-row ic-leave"/g) || []).length === 2, 'only own requests (2 of 3)');
+    St.isIntern = () => false; St.intern = null; St.me = { id: 'm7' };
+    const staff = I.fixSection(x, false);
+    for (const a of ['intern-fix-present', 'intern-fix-late', 'intern-fix-reject']) assert.ok(staff.includes('data-action="' + a + '"'), 'mentor gets ' + a);
+    assert.ok(!staff.includes('intern-fix-cancel') && !staff.includes('data-action="intern-fix-new"'), 'staff cannot file or cancel');
+    St.me = { id: 'zz' }; assert.ok(!I.fixSection(x, false).includes('intern-fix-present'), 'another teacher cannot decide');
+    assert.deepEqual({ ...I.fixBounds({ start_date: '2026-12-15', end_date: '2027-01-01' }, '2026-12-17') }, { min: '2026-12-15', max: '2026-12-17' }, 'clipped to the period');
+    assert.deepEqual({ ...I.fixBounds({}, '2026-12-17') }, { min: '2026-12-10', max: '2026-12-17' }, '7 days back, not ahead');
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    assert.ok(src.includes("if (v === 'checkin') return todayCard(x) + fixSection(x, true) + checkinHistory(x, q);"), 'ลงเวลา view lists the requests');
+    assert.ok(src.includes('${fixSection(x, false)}'), 'staff detail page lists them');
+    assert.ok(!src.includes('ลืมลงเวลาให้แจ้งครูพี่เลี้ยง'), 'old "tell the mentor" text gone');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261217130000_hr_intern_checkin_window.sql', import.meta.url), 'utf8');
+    assert.ok(mig.includes("not between ''05:00'' and ''08:00''") && mig.includes("not between ''15:20'' and ''19:00''"), 'the database checks the same hours');
+    for (const fn of ['hr_intern_fix_save', 'hr_intern_fix_act']) { assert.ok(store.includes("'" + fn + "'"), 'store calls ' + fn); assert.ok(mig.includes('public.' + fn), 'migration has ' + fn); }
+    assert.ok(store.includes(".from('hr_intern_fixes')") && store.includes('/fix-${t0 + i}.jpg'), 'store reads the requests and uploads fix-<ms>.jpg');
+    St.internFixes = []; St.internDays = []; St.me = null;
+  });
   test('intern self views (16 Dec 2026): one screen per tab, score dialog, no weekly logs', () => {
     const St = ictx.Store, U = ictx.UI, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
     U.empty = (t) => '<div class="empty">' + t + '</div>'; U.refreshIcons = () => {}; U.hydratePhotos = () => {};
@@ -256,7 +297,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
     for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
-    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t) || /id="ev-files"/.test(t) || /id="nw-file"/.test(t)), 'file inputs = the Excel import, the profile picture, the leave attachment, the evaluation photos and the announcement picture only: check-in pictures come from the live camera');
+    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t) || /id="ev-files"/.test(t) || /id="nw-file"/.test(t) || /id="fx-files"/.test(t)), 'file inputs = the Excel import, the profile picture, the leave attachment, the evaluation photos, the announcement picture and the back-dated check-in evidence only: check-in pictures come from the live camera');
     assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
   });
   test('intern import: pasted lines with -, | or tab, header line skipped', () => {
