@@ -67,7 +67,8 @@
       nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'house', 'หน้าแรก', iv === 'home') + navLink('#/intern?v=checkin', 'scan-face', 'ลงเวลา', iv === 'checkin') +
         navLink('#/intern?v=cal', 'calendar-days', 'ปฏิทิน', iv === 'cal') + navLink('#/intern?v=eval', 'clipboard-check', 'นิเทศ', iv === 'eval');
     } else {
-      nav.innerHTML = navLink('#/', 'house', 'หน้าแรก', cur === '') +
+      // TK Life asked (17 Dec 2026): back to TK Life's department chooser, like THK-Academic / TK-ONE (staff only: student teachers use TK HR alone)
+      nav.innerHTML = `<a href="../TK-Life/" class="nav-hub" title="กลับไปหน้าเลือกฝ่าย (TK Life)">${icon('arrow-left', 'i16')}<span>กลับไปหน้าเลือกฝ่าย</span></a>` + navLink('#/', 'house', 'หน้าแรก', cur === '') +
         `<div class="nav-search" role="search"><span aria-hidden="true">${icon('search', 'i16')}</span><input type="search" id="nav-q" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" autocomplete="off" value="${esc(navQ)}"></div>` +
         HRMods.MODULES.map((m) => {
           const items = m.items.filter(HRMods.visible);

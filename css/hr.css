@@ -229,6 +229,7 @@ a:hover{color:var(--navy-700)}
 .nav a:hover svg{color:var(--navy-700)}
 .nav a.active{background:var(--grad-red);color:#fff;box-shadow:0 8px 18px rgba(166,0,0,.28)}
 .nav a.active svg{color:#fff}
+.nav a.nav-hub{background:var(--navy-50);color:var(--navy-800);margin-bottom:6px}.nav a.nav-hub svg{color:var(--navy-700)}
 .nav a.active::before{display:none}
 .sidebar-about{color:var(--ink-500);border:1px solid var(--glass-rim);margin:8px 12px 12px;padding:12px;border-radius:16px;background:rgba(255,255,255,.5)}
 .sidebar-about b{color:var(--navy-900)}

@@ -80,6 +80,13 @@ test('sign-in storage is shared with Student Life (sa-remember)', () => {
   assert.ok(store.includes("'sa-remember'"));
 });
 
+test('staff menu starts with กลับไปหน้าเลือกฝ่าย → TK Life (17 Dec 2026); student teachers do not get it', () => {
+  const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+  const iv = main.indexOf('if (iv) {'), el = main.indexOf('} else {', iv), hub = main.indexOf('class="nav-hub"');
+  assert.ok(hub > el, 'hub link only in the staff branch');
+  assert.ok(/<a href="\.\.\/TK-Life\/" class="nav-hub"[^>]*>\$\{icon\('arrow-left'[^)]*\)\}<span>กลับไปหน้าเลือกฝ่าย<\/span><\/a>` \+ navLink\('#\/', 'house'/.test(main), 'first item, before หน้าแรก');
+  assert.ok(/\.nav a\.nav-hub\{/.test(css), 'styled');
+});
 // ---- ฝึกประสบการณ์วิชาชีพ (js/intern.js): week helpers + escaping + where it is wired in
 {
   const ictx = { console, UI: { esc: (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), icon: () => '', fmtDate: (d) => d, toast() {}, picImg: (b, v) => '<img data-pic="' + b + ':' + v + '">', staffInitial: (n) => String(n || '?').slice(0, 1) }, window: {}, Store: { isIntern: () => false, job: () => false } };
