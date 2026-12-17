@@ -300,6 +300,30 @@
     // deductions (1-5 points + reason; mentor or intern job) and their cancel (intern job only); the score is computed in the database, the page reloads
     async internDeduct(intern, points, reason) { check(await sb.rpc('hr_intern_deduct', { p_intern: intern, p_points: points, p_reason: reason })); this.interns = null; },
     async internDeductCancel(id) { check(await sb.rpc('hr_intern_deduct_cancel', { p_id: id })); this.interns = null; },
+    // teaching timetable of one student teacher (17 Dec 2026): {year, term, periods, slots} through hr_intern_tt (null = not allowed / not installed);
+    // cached per intern until a save. Only the นิเทศ view and the staff detail page ask for it.
+    internTts: new Map(),
+    async internTt(id, fresh) {
+      if (!fresh && this.internTts.has(id)) return this.internTts.get(id);
+      let v = null;
+      try { const r = await sb.rpc('hr_intern_tt', { p_intern: id }); v = r && !r.error ? r.data : null; } catch (e) { v = null; }
+      this.internTts.set(id, v); return v;
+    },
+    async internSlotsSave(id, add, remove) {
+      const r = check(await sb.rpc('hr_intern_slots_save', { p_intern: id, p_add: add || [], p_remove: remove || [] }));
+      this.internTts.delete(id); return r;
+    },
+    // TK-Academic's timetable (staff read): printed teacher names of a term (+ confirmed account) and one teacher's class periods
+    ttNames: null,
+    async ttTeachers(year, term) {
+      const k = year + '/' + term;
+      if (this.ttNames && this.ttNames.k === k) return this.ttNames.list;
+      const list = check(await sb.from('tt_teachers').select('name,user_id,confirmed').eq('year', year).eq('term', term).order('name').limit(2000));
+      this.ttNames = { k, list }; return list;
+    },
+    async ttTeacherSlots(name, year, term) {
+      return check(await sb.from('tt_slots').select('day,period,subject,grade,room,place').eq('year', year).eq('term', term).eq('teacher', name).eq('kind', 'class').limit(200));
+    },
     // an evaluation: new photos (File[]) are uploaded FIRST (1280 px jpg, distinct ms per file); p.photos = the photos to KEEP (on edit the full list is sent, a missing key would clear them)
     async internEvalSave(p, files) {
       const list = Array.from(files || []), kept = Array.isArray(p.photos) ? p.photos : [];

@@ -590,6 +590,7 @@
           : canDecide(x, d.day) ? `<button class="btn sm ghost" data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(d.day)}">แก้ผลการเช็ค</button>` : ''}</td>` : ''}</tr>`).join('')
       : `<tr><td colspan="${canRev ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
     return `${head}${scoreOf(x)}${ownCal(x, monthOf(q), base, canRev)}<div class="grid g4 ih-stats">${daysStat(x, base + 'go=in-days')}</div>
+      ${ttCard(x, Store.internTts.get(x.id), canTt())}
       ${leaveSection(x, false)}
       ${dedSection(x)}
       ${evalSection(x)}
@@ -597,11 +598,136 @@
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>มา</th><th>กลับ</th><th>ผลการเช็ค</th>${canRev ? '<th><span class="sr-only">เช็ค</span></th>' : ''}</tr></thead><tbody>${dayRows}</tbody></table></div></div>`;
   }
 
+  /* ---------------------------------------------------------------- ตารางสอน (17 Dec 2026): one timetable per student teacher, TK-Academic's look
+     (rows = Mon–Fri, columns = periods with times). The intern, the mentor and readers see it; only the intern job adds / removes (hr_intern_slots_save). */
+  const TT_DAYS = ['', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์'];
+  const hm = (t) => String(t || '').slice(0, 5);
+  const ttCls = (s) => (s && s.grade && s.room ? `ม.${s.grade}/${s.room}` : '');
+  // periods 0–9 always (the printed school day), later periods only when this grid uses them
+  const ttUsed = (periods, slots) => (periods || []).filter((p) => p.period <= 9 || (slots || []).some((s) => s.period === p.period));
+  // subject (2 lines at most, full text on hover) + one line of class · place
+  const ttInner = (s) => { const sub = [ttCls(s), s.place || ''].filter(Boolean).join(' · ');
+    return `<b class="itt-sub" title="${esc(s.subject || '')}">${esc(s.subject || '')}</b>${sub ? `<div class="muted small itt-where">${esc(sub)}</div>` : ''}`; };
+  function ttTable(periods, slots, cell) {
+    const used = ttUsed(periods, slots);
+    return `<div class="tbl-wrap"><table class="tbl itt-grid" data-no-page><thead><tr><th>วัน</th>${used.map((p) => `<th>${esc(p.period)}<div class="muted small">${esc(hm(p.starts))}–${esc(hm(p.ends))}</div></th>`).join('')}</tr></thead>
+      <tbody>${[1, 2, 3, 4, 5].map((d) => `<tr><th>${TT_DAYS[d]}</th>${used.map((p) => cell(d, p.period)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  // the intern's grid; edit = the intern job: "+" in empty cells, a filled cell opens edit / delete
+  function ttHtml(tt, internId, edit) {
+    const slots = (tt && tt.slots) || [], at = new Map(slots.map((s) => [s.day + ':' + s.period, s]));
+    return ttTable(tt && tt.periods, slots, (d, p) => {
+      const s = at.get(d + ':' + p), where = `${TT_DAYS[d]} คาบ ${p}`;
+      // buttons sit in a div: a last column of bare buttons would be pinned right like a จัดการ column (ui.js pinActions)
+      if (!s) return edit ? `<td class="itt-empty"><div class="itt-c"><button type="button" class="itt-add" data-action="intern-tt-cell" data-intern="${esc(internId)}" data-day="${d}" data-period="${esc(p)}" aria-label="เพิ่มคาบ ${esc(where)}">${icon('plus', 'i16')}</button></div></td>` : '<td></td>';
+      return edit ? `<td class="itt-has"><div class="itt-c"><button type="button" class="itt-cellbtn" data-action="intern-tt-cell" data-intern="${esc(internId)}" data-day="${d}" data-period="${esc(p)}" aria-label="แก้ไข ${esc(where)}">${ttInner(s)}</button></div></td>`
+        : `<td class="itt-has">${ttInner(s)}</td>`;
+    });
+  }
+  function ttCard(x, tt, edit) {
+    const term = tt && tt.year ? ` <span class="muted small">ภาคเรียนที่ ${esc(tt.term)}/${esc(tt.year)}</span>` : '';
+    const btn = edit && tt ? `<button type="button" class="btn sm blue" data-action="intern-tt-pick" data-intern="${esc(x.id)}">${icon('copy-plus', 'i16')} เพิ่มคาบจากตารางครู</button>` : '';
+    const head = `<div class="card" id="in-tt"><div class="card-head"><h3>${icon('calendar-days', 'i16')} ตารางสอน${term}</h3>${btn}</div>`;
+    if (!tt) return head + `<p class="muted ic-pad">ยังเปิดตารางสอนไม่ได้ในตอนนี้ ลองโหลดหน้าใหม่อีกครั้ง</p></div>`;
+    const n = (tt.slots || []).length;
+    const note = n ? `สอน ${n} คาบต่อสัปดาห์${edit ? ' · แตะช่องว่างเพื่อเพิ่มคาบ แตะคาบเพื่อแก้ไขหรือลบ' : ''}`
+      : edit ? 'ยังไม่มีคาบสอน · กด "เพิ่มคาบจากตารางครู" แล้วติ๊กคาบที่นักศึกษาสอน หรือแตะช่องว่างเพื่อเพิ่มเอง' : 'ยังไม่มีตารางสอน · งานฝึกประสบการณ์จะเพิ่มให้';
+    return head + ttHtml(tt, x.id, edit) + `<p class="muted small ic-pad">${esc(note)}</p></div>`;
+  }
+  // a teacher's slot → a row the database accepts (class needs both grade and room; lengths capped like the table)
+  const ttRow = (day, period, s, src) => { const c = s.grade && s.room; return { day, period, subject: String(s.subject || '').trim().slice(0, 120), grade: c ? Number(s.grade) : null, room: c ? Number(s.room) : null, place: String(s.place || '').trim().slice(0, 60), src: String(src || '').slice(0, 80) }; };
+  const canTt = () => !Store.isIntern() && Store.job('intern');
+  // one cell: add / edit / delete (intern job)
+  function ttCellDialog(internId, day, period) {
+    const x = (Store.interns || []).find((y) => y.id === internId), tt = Store.internTts.get(internId);
+    if (!x || !tt || !canTt()) return;
+    const s = (tt.slots || []).find((y) => y.day === day && y.period === period);
+    const p = (tt.periods || []).find((y) => y.period === period);
+    const d = UI.dialog({
+      title: s ? 'แก้ไขคาบสอน' : 'เพิ่มคาบสอน', submitLabel: s ? 'บันทึกการแก้ไข' : 'เพิ่มคาบ',
+      body: `<p class="muted small">${esc(fullName(x))} · วัน${esc(TT_DAYS[day])} คาบ ${esc(period)}${p ? ` (${esc(hm(p.starts))}–${esc(hm(p.ends))} น.)` : ''}</p><div class="form-grid">
+        <div class="field full"><label for="tt-subj">วิชา <span class="req">*</span></label><input class="input" id="tt-subj" name="subject" required maxlength="120" value="${esc(s ? s.subject : '')}"></div>
+        <div class="field"><label for="tt-grade">ชั้น</label><select class="select" id="tt-grade" name="grade">${opts([1, 2, 3, 4, 5, 6].map((g) => [g, 'ม.' + g]), s && s.grade, '— ไม่ระบุ —')}</select></div>
+        <div class="field"><label for="tt-room">ห้อง</label><input class="input" type="number" id="tt-room" name="room" min="1" max="40" inputmode="numeric" value="${esc(s && s.room ? s.room : '')}"></div>
+        <div class="field full"><label for="tt-place">ห้องเรียน / สถานที่</label><input class="input" id="tt-place" name="place" maxlength="60" value="${esc(s && s.place ? s.place : '')}" placeholder="เช่น 321, ห้องคอมพิวเตอร์ 2"></div>
+        ${s ? `<div class="field full"><button type="button" class="btn danger" id="tt-del">${icon('trash-2', 'i16')} ลบคาบนี้</button></div>` : ''}</div>`,
+      onSubmit: async (v) => {
+        const grade = v.grade ? Number(v.grade) : null, room = v.room ? Number(v.room) : null;
+        if ((grade == null) !== (room == null)) throw new Error('ใส่ทั้งชั้นและห้อง หรือเว้นว่างทั้งคู่');
+        await Store.internSlotsSave(internId, [{ day, period, subject: String(v.subject || '').trim(), grade, room, place: String(v.place || '').trim(), src: s ? s.src || '' : '' }], []);
+        await Store.internTt(internId, true); App.render();
+      },
+    });
+    const del = d.form.querySelector('#tt-del');
+    if (del) del.addEventListener('click', async () => {
+      const ok = await UI.confirm(`ลบคาบ "${s.subject}" วัน${TT_DAYS[day]} คาบ ${period} ออกจากตารางสอน?`, { title: 'ลบคาบสอน', ok: 'ลบคาบ', tone: 'danger',
+        run: async () => { try { await Store.internSlotsSave(internId, [], [s.id]); await Store.internTt(internId, true); } catch (er) { toast('ลบไม่สำเร็จ: ' + errText(er)); return false; } } });
+      if (ok) { d.close(); toast('ลบคาบแล้ว'); App.render(); }
+    });
+  }
+  // copy ticked class periods of a teacher's TK-Academic timetable (the mentor first; any teacher may be chosen)
+  async function ttPickDialog(internId) {
+    const x = (Store.interns || []).find((y) => y.id === internId), tt = Store.internTts.get(internId);
+    if (!x || !tt || !canTt()) return;
+    let names = [];
+    try { names = await Store.ttTeachers(tt.year, tt.term); } catch (er) { toast('โหลดรายชื่อครูไม่สำเร็จ: ' + errText(er)); return; }
+    const mentor = (Store.people || []).find((p) => p.id === x.mentor_id);
+    const mine = mentor && mentor.user_id ? names.find((n) => n.confirmed && n.user_id === mentor.user_id) : null;
+    const uniq = [...new Set(names.map((n) => n.name))];
+    const have = new Set((tt.slots || []).map((s) => s.day + ':' + s.period));
+    const d = UI.dialog({
+      title: 'เพิ่มคาบจากตารางครู', size: 'lg', submitLabel: 'เพิ่มคาบที่เลือก',
+      body: `<p class="muted small">${esc(fullName(x))} · เลือกครู แล้วติ๊กคาบที่นักศึกษาสอน (เลือกครูคนอื่นต่อได้) · คาบที่ช่องนั้นมีอยู่แล้วจะถูกแทนที่</p>
+        <div class="field"><label for="tt-t">ครู (ชื่อตามตารางสอน TK-Academic)</label><input class="input" id="tt-t" list="tt-tl" autocomplete="off" value="${esc(mine ? mine.name : '')}" placeholder="พิมพ์ชื่อครู">
+          <datalist id="tt-tl">${uniq.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>${mine ? '<p class="muted small">ขึ้นชื่อครูพี่เลี้ยงไว้ให้</p>' : ''}</div>
+        <div id="tt-pk"></div><p class="muted small" id="tt-cnt"></p>`,
+      onSubmit: async () => {
+        const add = [...picked.values()];  // ticks of every teacher looked at, one per cell
+        if (!add.length) throw new Error('ติ๊กคาบที่ต้องการก่อน');
+        const r = await Store.internSlotsSave(internId, add, []);
+        await Store.internTt(internId, true);
+        d.close(); App.render();
+        toast(`เพิ่ม ${r && r.added != null ? r.added : add.length} คาบแล้ว`);
+        return false;
+      },
+    });
+    const box = d.form.querySelector('#tt-pk'), inp = d.form.querySelector('#tt-t'), cnt = d.form.querySelector('#tt-cnt');
+    const picked = new Map();  // "d:p" → row, kept across teachers
+    const count = () => { cnt.textContent = picked.size ? `เลือกแล้ว ${picked.size} คาบ` : ''; };
+    let seq = 0;
+    const load = async () => {
+      const name = inp.value.trim(), my = ++seq;
+      if (!uniq.includes(name)) { box.innerHTML = name ? `<p class="muted small">ไม่พบชื่อนี้ในตารางสอน · เลือกจากรายการ</p>` : ''; return; }
+      box.innerHTML = `<p class="muted small">กำลังโหลด…</p>`;
+      let slots = [];
+      try { slots = await Store.ttTeacherSlots(name, tt.year, tt.term); } catch (er) { if (my === seq) box.innerHTML = `<p class="muted small">โหลดไม่สำเร็จ: ${esc(errText(er))}</p>`; return; }
+      if (my !== seq) return;
+      if (!slots.length) { box.innerHTML = `<p class="muted small">ครูคนนี้ไม่มีคาบสอนในภาคเรียนนี้</p>`; return; }
+      const at = new Map(slots.map((s) => [s.day + ':' + s.period, s]));
+      box.innerHTML = ttTable(tt.periods, slots, (dd, p) => {
+        const s = at.get(dd + ':' + p), k = dd + ':' + p;
+        if (!s) return '<td></td>';
+        const row = ttRow(dd, p, s, name);
+        return `<td class="itt-has"><label class="itt-pick"><input type="checkbox" name="pk" value="${esc(JSON.stringify(row))}" data-k="${esc(k)}"${picked.has(k) && picked.get(k).src === name ? ' checked' : ''}>${ttInner(s)}${have.has(k) ? '<span class="badge b-warning">มีแล้ว · จะแทนที่</span>' : ''}</label></td>`;
+      });
+      UI.refreshIcons();
+    };
+    box.addEventListener('change', (e) => {
+      const b = e.target.closest && e.target.closest('input[name=pk]'); if (!b) return;
+      if (b.checked) picked.set(b.dataset.k, JSON.parse(b.value)); else picked.delete(b.dataset.k);
+      count();
+    });
+    inp.addEventListener('change', load);
+    inp.addEventListener('input', () => { if (uniq.includes(inp.value.trim())) load(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
+    if (inp.value) load();
+  }
+
   /* ---------------------------------------------------------------- the student teacher's own app (16 Dec 2026): one screen per bottom-bar view
      home = profile + score (deductions behind the ring) + help · checkin = today + history · cal = calendar + days + leave · eval = supervision */
   const VIEWS = ['checkin', 'cal', 'eval'];
   const viewOf = (q) => (VIEWS.includes(q && q.v) ? q.v : 'home');  // main.js drawNav uses the same rule
-  const viewTitle = (v) => ({ checkin: 'ลงเวลา', cal: 'ปฏิทิน', eval: 'ผลนิเทศ' }[v] || 'หน้าแรก');
+  const viewTitle = (v) => ({ checkin: 'ลงเวลา', cal: 'ปฏิทิน', eval: 'นิเทศ' }[v] || 'หน้าแรก');
   const chip = (ic, label, val, wide) => `<span class="ih-chip${wide ? ' wide' : ''}">${icon(ic, 'i16')}<span><small>${esc(label)}</small>${esc(val)}</span></span>`;
   // the ring + three parts inside the hero; tap = คะแนนของฉัน (parts + deduction list)
   function heroRing(s) {
@@ -675,7 +801,7 @@
     v = VIEWS.includes(v) ? v : 'home';
     if (v === 'checkin') return todayCard(x) + checkinHistory(x, q);
     if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
-    if (v === 'eval') return evalSection(x);
+    if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + evalSection(x);
     return heroHtml(x) + helpCard(x);
   }
   // คะแนนของฉัน: the score parts + the deduction list (read only for the student; shown nowhere else on the student's page)
@@ -1022,6 +1148,7 @@
       const x = (Store.interns || []).find((y) => y.id === Store.intern.id) || Store.intern;
       x.mentor_name = Store.intern.mentor_name;
       const v = viewOf(q);
+      if (v === 'eval') await Store.internTt(x.id);
       return { title: viewTitle(v), html: selfView(x, v, q), after: () => { updateBell(); if (v === 'checkin') App.bindFilter('#/intern'); } };
     }
     const reads = Store.internReader(), off = Store.job('intern');
@@ -1029,6 +1156,7 @@
     const all = Store.interns || [];
     if (q.id) {
       const x = all.find((y) => y.id === q.id);
+      if (x) await Store.internTt(x.id);
       if (!x) return { title: 'ฝึกประสบการณ์วิชาชีพ', html: `<div class="notice danger">${icon('circle-alert', 'i16')}<span>ไม่พบนักศึกษาคนนี้ หรือคุณไม่ได้เป็นครูพี่เลี้ยง</span></div>` };
       return { title: 'ฝึกประสบการณ์วิชาชีพ', actions: `<a class="btn blue" href="#/intern">${icon('arrow-left', 'i16')} กลับรายชื่อ</a>${off ? `<button class="btn primary" data-action="intern-edit" data-id="${esc(x.id)}">${icon('pencil', 'i16')} แก้ไขข้อมูล</button>` : ''}`, html: detailHtml(x, q) };
     }
@@ -1375,7 +1503,9 @@
     'intern-news-new': () => newsEditDialog(null),
     'intern-news-edit': (b) => newsEditDialog(b.dataset.id),
     'intern-news-hide': (b) => newsHide(b.dataset.id),
+    'intern-tt-cell': (b) => ttCellDialog(b.dataset.intern, Number(b.dataset.day), Number(b.dataset.period)),
+    'intern-tt-pick': (b) => ttPickDialog(b.dataset.intern),
   };
 
-  window.Intern = { page, ACTIONS, viewOf, updateBell, _test: { bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, _test: { ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();
