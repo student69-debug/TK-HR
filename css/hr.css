@@ -824,6 +824,8 @@ body.printing-sheet #print-sheet:has(.rp-official){padding:0}
 .topbar .hr-theme,.topbar .hr-sbell{width:42px;height:42px;border-radius:50%;background:var(--glass);border:1px solid var(--glass-rim);color:var(--navy-800);box-shadow:var(--shadow-1);position:relative}
 .topbar .hr-theme:hover,.topbar .hr-sbell:hover{background:#fff;color:var(--navy-900)}
 .topbar .hr-theme{margin-left:auto}
+.topbar .hr-theme,.topbar .hr-sbell,.topbar .hr-logout{flex:none;aspect-ratio:1/1;padding:0}  /* never squeezed into ovals by a long page title (user, 18 Dec 2026) */
+.topbar h1,.topbar #page-title{min-width:0}
 .topbar .hr-logout{margin-left:0}
 body:not(.staff-mode) .hr-sbell{display:none!important}
 .hr-sbell .bell-n{top:-4px;right:-4px;background:#e11d2e;box-shadow:0 0 0 2px #fff}
@@ -833,7 +835,7 @@ html[data-theme=dark] .hr-theme .th-sun{display:block}
 html[data-theme=dark] .hr-theme .th-moon{display:none}
 body.intern-mode .topbar .hr-theme{flex:none;margin-left:0;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;box-shadow:none}
 body.intern-mode .topbar .hr-theme:hover{background:rgba(255,255,255,.3);color:#fff}
-@media (max-width:640px){.topbar .hr-theme,.topbar .hr-sbell{width:44px;height:44px}body.intern-mode .topbar{gap:8px}.hr-ibrand-t span{display:none}}
+@media (max-width:640px){.topbar .hr-theme,.topbar .hr-sbell,.topbar .hr-logout{width:44px;height:44px}body.intern-mode .topbar{gap:8px}.hr-ibrand-t span{display:none}}
 
 /* ---- โหมดกลางคืน / dark mode (user, 17 Dec 2026, picture of a dark dashboard: "เพิ่มโหมดกลางคืน … theme สี … สอดคล้องกับของเรา"):
    html[data-theme=dark] (set before paint in index.html: saved choice, else the device). Near-black violet canvas with red + violet glows,
@@ -880,6 +882,7 @@ html[data-theme=dark] .topbar .hr-logout,html[data-theme=dark] body:not(.intern-
 html[data-theme=dark] .topbar .hr-logout:hover,html[data-theme=dark] body:not(.intern-mode) .topbar .hr-theme:hover,html[data-theme=dark] .topbar .hr-sbell:hover{background:rgba(255,255,255,.12);color:#fff}
 html[data-theme=dark] body.intern-mode .topbar .hr-logout{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.38);color:#fff}
 html[data-theme=dark] .hr-sbell .bell-n{box-shadow:0 0 0 2px #1D1923}
+html[data-theme=dark] .dv-cell.blank{background:none;border-color:transparent}
 html[data-theme=dark] .hr-auth{background:transparent}
 html[data-theme=dark] .hr-mod,html[data-theme=dark] .hr-post,html[data-theme=dark] .hr-fame,html[data-theme=dark] .hr-day,html[data-theme=dark] .dv-cell,html[data-theme=dark] .dv-news,html[data-theme=dark] .ih-msg,html[data-theme=dark] .in-news-item{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08)}
 html[data-theme=dark] .hr-post.urgent,html[data-theme=dark] .dv-cell.has,html[data-theme=dark] .dv-news.pinned,html[data-theme=dark] .dv-count,html[data-theme=dark] .ib-card.new{background:rgba(255,92,98,.10);border-color:rgba(255,92,98,.28)}
