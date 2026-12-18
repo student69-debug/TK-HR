@@ -553,7 +553,7 @@
   const bellUrl = (u) => (typeof u === 'string' && /^#\/[^\s"'<>]*$/.test(u) ? u : '#/');
   function staffBellCount() {
     const n = (Store.notices || []).filter((x) => !x.read_at).length;
-    document.querySelectorAll('.hr-sbell .bell-n').forEach((b) => { b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; });
+    document.querySelectorAll('.hr-sbell .bell-n').forEach((b) => { b.textContent = n > 9 ? '9+' : String(n); b.hidden = !n; });
     document.querySelectorAll('.hr-sbell').forEach((b) => b.setAttribute('aria-label', n ? `การแจ้งเตือน · ใหม่ ${n} รายการ` : 'การแจ้งเตือน'));
     if (window.Push) Push.badge(n);
     return n;

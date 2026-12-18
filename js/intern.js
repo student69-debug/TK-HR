@@ -237,7 +237,7 @@
     const cells = '<span class="ic-day blank" aria-hidden="true"></span>'.repeat(first.getUTCDay()) + Array.from({ length: n }, (_, i) => {
       const k = m + '-' + String(i + 1).padStart(2, '0'), c = cell(k) || {};
       const cls = `ic-day${c.cls ? ' has ' + c.cls : ''}${k === today ? ' today' : ''}${weekend(k) ? ' we' : ''}`;
-      const inner = `<b>${i + 1}</b>${c.sub ? `<small>${esc(c.sub)}</small>` : ''}${c.sub2 ? `<small class="ic-sub2">${esc(c.sub2)}</small>` : ''}`;
+      const inner = `<b>${i + 1}</b>${c.cls ? '<i class="ic-cdot" aria-hidden="true"></i>' : ''}${c.sub ? `<small>${esc(c.sub)}</small>` : ''}${c.sub2 ? `<small class="ic-sub2">${esc(c.sub2)}</small>` : ''}`;
       return c.attrs ? `<button type="button" class="${cls}" ${c.attrs} aria-label="${esc(dateTh(k) + (c.label ? ' · ' + c.label : ''))}">${inner}</button>`
         : `<span class="${cls}"${c.label ? ` title="${esc(c.label)}"` : ''}>${inner}</span>`;
     }).join('');
@@ -984,7 +984,7 @@
   function updateBell() {
     if (typeof document === 'undefined') return;
     const n = Store.isIntern() ? bellCount() : 0;
-    document.querySelectorAll('.hr-ibell .bell-n').forEach((b) => { b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; });
+    document.querySelectorAll('.hr-ibell .bell-n').forEach((b) => { b.textContent = n > 9 ? '9+' : String(n); b.hidden = !n; });
     document.querySelectorAll('.hr-ibell').forEach((b) => b.setAttribute('aria-label', n ? `การแจ้งเตือน · ใหม่ ${n} รายการ` : 'การแจ้งเตือน'));
     if (Store.isIntern() && typeof window !== 'undefined' && window.Push) window.Push.badge(n);  // red number on the installed app's icon
   }

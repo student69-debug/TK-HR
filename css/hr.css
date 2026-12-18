@@ -64,29 +64,28 @@ body.intern-mode .tabbar a[data-tb="people"],body.intern-mode .tabbar a[data-tb=
 
 /* internship calendar (16 Dec 2026, restyled to the user's picture): title left, month + red arrows right,
    weekend names red, days with data = coloured boxes "n คน" (green all checked, yellow waiting, grey nobody came) */
-.ic-cal{padding:20px 22px}
-.ic-head{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-bottom:14px}
-.ic-head h3{margin:0;font:700 24px Kanit,sans-serif;color:var(--ink-900,#1b2330)}
-.ic-nav{display:flex;align-items:center;gap:6px}
-.ic-nav b{font:600 20px Kanit,sans-serif;min-width:170px;text-align:center}
-.ic-nav .icon-btn{color:#A60000;background:none;border:0;box-shadow:none}
-.ic-nav .icon-btn svg{width:26px;height:26px;stroke-width:2.4}
-.ic-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
-.ic-wd{text-align:center;font:500 16px Kanit,sans-serif;color:var(--ink-700,#334155);padding:6px 0 12px}
-.ic-wd.we{color:#A60000}
-.ic-day{min-height:86px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid transparent;border-radius:10px;background:none;color:var(--ink-900,#1b2330);font:inherit;padding:4px 2px}
-.ic-day b{font:600 19px Kanit,sans-serif;line-height:1.3}
-.ic-day small{font:400 14px Kanit,sans-serif;line-height:1.25;white-space:nowrap}
+/* calendar = the งานพัฒนาบุคลากร look (user, 18 Dec 2026): month between two arrows, soft square days, status = tint + dot */
+.ic-cal{padding:16px}
+.ic-head{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-bottom:10px}
+.ic-head h3{margin:0;font-size:18px}
+.ic-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ic-nav b{font:600 18px Kanit,sans-serif;text-align:center;min-width:0}
+.ic-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.ic-wd{text-align:center;font:600 13px Kanit,sans-serif;color:var(--ink-500,#64707E);padding:4px 0}
+.ic-day{position:relative;height:clamp(44px,10vw,92px);min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid transparent;border-radius:12px;background:rgba(255,255,255,.5);color:inherit;font:500 15px Kanit,sans-serif;padding:2px;text-decoration:none}
+.ic-day b{font:inherit;line-height:1.2}
+.ic-day small{font:400 12px Kanit,sans-serif;line-height:1.2;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .ic-day.blank{visibility:hidden}
-.ic-day.today b{color:#fff;background:#A60000;border-radius:999px;padding:0 9px}
-button.ic-day{cursor:pointer;transition:transform .15s,box-shadow .15s}
-button.ic-day:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(16,24,40,.12)}
-.ic-day.ok{background:#dcfce7;border-color:#22c55e}.ic-day.ok small{color:#15803d}
-.ic-day.wait{background:#fef3c7;border-color:#f59e0b}.ic-day.wait small{color:#b45309}
-.ic-day.none{background:#f1f5f9;border-color:#cbd5e1}.ic-day.none small{color:#64748b}
-.ic-day.late{background:#ffedd5;border-color:#f97316}.ic-day.late small{color:#c2410c}
-.ic-day.absent{background:#fee2e2;border-color:#ef4444}.ic-day.absent small{color:#b91c1c}
-.ic-day.leave{background:#dbeafe;border-color:#3b82f6}.ic-day.leave small{color:#1d4ed8}
+.ic-day.today{border-color:#A60000;color:#A60000;font-weight:700}
+button.ic-day{cursor:pointer;transition:background .15s,border-color .15s}
+button.ic-day:hover{background:#fff;border-color:#f0c9c9}
+.ic-cdot{display:block;width:6px;height:6px;border-radius:50%;background:#A60000;flex:none}
+.ic-day.ok{background:#ecfdf3}.ic-day.ok .ic-cdot{background:#22c55e}.ic-day.ok small{color:#15803d}
+.ic-day.wait{background:#fff8e6}.ic-day.wait .ic-cdot{background:#f59e0b}.ic-day.wait small{color:#b45309}
+.ic-day.none{background:#f4f6f9}.ic-day.none .ic-cdot{background:#94a3b8}.ic-day.none small{color:#64748b}
+.ic-day.late{background:#fff3e8}.ic-day.late .ic-cdot{background:#f97316}.ic-day.late small{color:#c2410c}
+.ic-day.absent{background:#fff1f1}.ic-day.absent .ic-cdot{background:#ef4444}.ic-day.absent small{color:#b91c1c}
+.ic-day.leave{background:#eff5ff}.ic-day.leave .ic-cdot{background:#3b82f6}.ic-day.leave small{color:#1d4ed8}
 /* day decision chips มา / มาสาย / ขาด / ลา (16 Dec 2026) */
 .ic-marks{display:flex;flex-wrap:wrap;gap:8px}
 .ic-mark{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:84px;min-height:44px;padding:0 16px;border:2px solid #cbd5e1;border-radius:999px;background:#fff;font:600 15px Kanit,sans-serif;cursor:pointer}
@@ -129,17 +128,9 @@ button.ic-day:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(16,24,
   .ic-dayact .btn,.hr-intern-head .btn{height:44px}
   .hr-intern-head>.btn{width:100%;justify-content:center}
   .ic-cal{padding:14px 10px}
-  .ic-head h3{font-size:19px;width:100%}
-  .ic-nav{width:100%;justify-content:space-between}
-  .ic-nav b{font-size:17px;min-width:0}
   .ic-nav .icon-btn{width:44px;height:44px}
-  .ic-grid{gap:4px}
-  .ic-wd{font-size:13px;padding:2px 0 6px}
-  .ic-day{min-height:54px;border-width:1.5px;border-radius:8px;padding:2px 0}
-  .ic-day b{font-size:15px}
-  .ic-day.today b{padding:0 6px}
-  .ic-day small{font-size:10.5px}
-  .ic-day .ic-sub2{display:none}
+  .ic-day{border-radius:10px;font-size:14px}
+  .ic-day small{display:none}
   .ic-mark{flex:1 1 calc(50% - 8px)}
   .ic-sidebtns .btn{min-height:44px}
 }
@@ -567,7 +558,7 @@ a.dv-cell:hover{background:#fff;border-color:#f0c9c9}
 .ic-parts h3{margin:0 0 2px;font-size:16px}
 .ic-part{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line,#E3E7EF);padding:4px 0;min-width:0}
 .ic-part span{min-width:0;overflow-wrap:anywhere}.ic-part b{white-space:nowrap}
-.ic-day.hol{background:#f1f5f9;border-color:#e2e8f0;color:#94a3b8}.ic-day.hol small{color:#64748b;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.2}
+.ic-day.hol{background:#f4f6f9;color:#94a3b8}.ic-day.hol .ic-cdot{background:#cbd5e1}.ic-day.hol small{color:#64748b;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.2}
 @media (max-width:640px){.ic-score .pv-ring{width:108px;height:108px}.ic-score-top{gap:12px}}
 
 /* intern leave requests (16 Dec 2026) */
@@ -836,6 +827,7 @@ body.printing-sheet #print-sheet:has(.rp-official){padding:0}
 .topbar .hr-logout{margin-left:0}
 body:not(.staff-mode) .hr-sbell{display:none!important}
 .hr-sbell .bell-n{top:-4px;right:-4px;background:#e11d2e;box-shadow:0 0 0 2px #fff}
+.hr-sbell .bell-n,body.intern-mode .hr-ibell .bell-n,.tabbar .bell-n{width:20px;min-width:20px;height:20px;padding:0;border-radius:50%;font:700 11px/20px Kanit,sans-serif;text-align:center;letter-spacing:-.3px}
 .hr-theme .th-sun{display:none}
 html[data-theme=dark] .hr-theme .th-sun{display:block}
 html[data-theme=dark] .hr-theme .th-moon{display:none}
@@ -950,7 +942,7 @@ html[data-theme=dark] :is(.btn.primary,.btn.accent,.btn.blue,.btn.green,.btn.amb
 html[data-theme=dark] .btn svg{filter:none}
 
 /* calendars of the student teachers: same colours, dark tints */
-html[data-theme=dark] .ic-day{color:var(--ink-900)}
+html[data-theme=dark] .ic-day{color:var(--ink-900);background:rgba(255,255,255,.04)}html[data-theme=dark] button.ic-day:hover{background:rgba(255,255,255,.08);border-color:rgba(255,92,98,.35)}html[data-theme=dark] .ic-day.today{border-color:#FF6E74;color:#FF8A8E}
 html[data-theme=dark] .ic-day.ok{background:rgba(34,197,94,.14)}html[data-theme=dark] .ic-day.ok small{color:#86EFAC}
 html[data-theme=dark] .ic-day.wait{background:rgba(245,158,11,.16)}html[data-theme=dark] .ic-day.wait small{color:#FCD34D}
 html[data-theme=dark] .ic-day.none,html[data-theme=dark] .ic-day.hol{background:rgba(148,163,184,.10);border-color:rgba(148,163,184,.35)}html[data-theme=dark] :is(.ic-day.none,.ic-day.hol) small{color:#AEB9C7}
