@@ -216,6 +216,7 @@
     internFixes: [],          // back-dated check-in requests (hr_intern_fixes, 17 Dec 2026; RLS decides; [] while the table is missing)
     internDeds: [], internEvals: [], // deductions / evaluations of the interns the reader may see (cancelled ones included, shown struck through)
     internAssists: [], internDuties: [], internDeptWeeks: [], internFeedback: [], internConf: null, // department help records (RLS: own, mentees, readers, the named teacher) / duties / department weeks / feedback (intern job + self) / summary signers
+    internEvents: [],         // calendar events of the student teachers (hr_intern_calendar: academic + the intern job's layer; hidden ones only for the intern job)
     internCodes: [],          // registration codes (hr_intern_codes; RLS: intern job only, [] for everyone else / while the table is missing)
     internDocs: [],           // documents per student teacher (เอกสารส่งตัว …; RLS: intern job / readers, mentor, self; [] while the table is missing)
     internNews: [], internHelp: [], // announcements of the intern job (staff also get hidden ones) / help messages (RLS: own, mentees, readers); [] while the tables do not exist
@@ -240,13 +241,21 @@
       const iaP = Promise.resolve(ia); // a supabase-js builder sends a request on EVERY .then: resolve it once and share the promise
       // holidays: ONE call per load over min(start_date)..max(end_date) of the loaded interns (fallback today ± 400 days, span ≤ 400 days = the database limit);
       // a failed call = no holidays, the page keeps working
-      const holP = iaP.then(async (r) => {
+      const rngP = iaP.then((r) => {
         const list = (r && r.data) || [], t = bkk();
         const st = list.map((x) => x.start_date).filter(Boolean).sort(), en = list.map((x) => x.end_date).filter(Boolean).sort();
         let from = st[0] || addD(t, -400), to = en[en.length - 1] || addD(t, 400);
         if (to < from) to = from;
         if ((new Date(to) - new Date(from)) / 864e5 > 399) to = addD(from, 399);
+        return { from, to };
+      });
+      const holP = rngP.then(async ({ from, to }) => {
         try { const h = await sb.rpc('hr_intern_holidays', { p_from: from, p_to: to }); return h && !h.error && Array.isArray(h.data) ? h.data : []; } catch (e) { return []; }
+      });
+      // holidays / special days of the student teachers' calendar (academic events + the intern job's layer, 19 Dec 2026); same range, [] when missing
+      const calP = rngP.then(async ({ from, to }) => {
+        this.internCalRange = { from, to };
+        try { const h = await sb.rpc('hr_intern_calendar', { p_from: from, p_to: to }); return h && !h.error && Array.isArray(h.data) ? h.data : []; } catch (e) { return []; }
       });
       const scP = Promise.resolve(sb.rpc('hr_intern_scores')).then((r) => new Map(((r && !r.error && r.data) || []).map((o) => [o.intern_id, o.score])), () => new Map());
       const leP = Promise.resolve(sb.from('hr_intern_leaves').select(LEAVE_COLS).order('start_date', { ascending: false }).limit(2000)).then((r) => ((r && !r.error && r.data) || []), () => []);
@@ -264,12 +273,12 @@
       const ccP = soft(() => sb.from('hr_intern_codes').select(CODE_COLS).order('created_at', { ascending: false }).limit(200));
       const dcP = soft(() => sb.from('hr_intern_docs').select(DOC_COLS).is('removed_at', null).order('at', { ascending: false }).limit(3000));
       const cfP = soft(() => sb.from('hr_intern_conf').select('director_name,director_position,head_name,head_position').limit(1));
-      const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf, dc, cc] = await Promise.all([
+      const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf, dc, cc, cal] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
-        holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP, dcP, ccP,
+        holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP, dcP, ccP, calP,
       ]);
-      this.internDocs = dc; this.internCodes = cc;
+      this.internDocs = dc; this.internCodes = cc; this.internEvents = cal;
       this.internAssists = as; this.internDuties = du; this.internDeptWeeks = dw; this.internFeedback = fb; this.internConf = cf[0] || null;
       this.interns = check(a); this.internDays = check(b);  // weekly logs are no longer read (16 Dec 2026: the school has none; the table stays)
       this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv; this.internDeds = de; this.internEvals = ev;
@@ -298,6 +307,8 @@
       this.interns = null; return id;
     },
     async internCodeSave(p) { const r = check(await sb.rpc('hr_intern_code_save', { p })); this.interns = null; return r; },
+    async internEventSave(p) { const id = check(await sb.rpc('hr_intern_event_save', { p })); this.interns = null; return id; },
+    async internEventDelete(id) { check(await sb.rpc('hr_intern_event_delete', { p_id: id })); this.interns = null; },
     async internConfirm(id) { check(await sb.rpc('hr_intern_confirm', { p_id: id })); this.interns = null; },
     async internDocRemove(id) { check(await sb.rpc('hr_intern_doc_remove', { p_id: id })); this.internDocs = (this.internDocs || []).filter((d) => d.id !== id); this.interns = null; },
     async saveIntern(p) { const id = check(await sb.rpc('hr_intern_save', { p })); this.interns = null; return id; },

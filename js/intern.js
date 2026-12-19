@@ -235,9 +235,12 @@
     const first = new Date(m + '-01T00:00:00Z');
     const n = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
     const cells = '<span class="ic-day blank" aria-hidden="true"></span>'.repeat(first.getUTCDay()) + Array.from({ length: n }, (_, i) => {
-      const k = m + '-' + String(i + 1).padStart(2, '0'), c = cell(k) || {};
+      const k = m + '-' + String(i + 1).padStart(2, '0'), ev = evDay(k).filter((e) => e.kind !== 'holiday');
+      let c = cell(k) || {};
+      if (ev.length) c = c.cls ? { ...c, label: (c.label ? c.label + ' · ' : '') + ev.map((e) => e.title).join(' · ') }
+        : { cls: 'evt', sub: ev[0].title, label: ev.map((e) => e.title).join(' · '), attrs: `data-action="intern-ev-day" data-day="${esc(k)}"` };
       const cls = `ic-day${c.cls ? ' has ' + c.cls : ''}${k === today ? ' today' : ''}${weekend(k) ? ' we' : ''}`;
-      const inner = `<b>${i + 1}</b>${c.cls ? '<i class="ic-cdot" aria-hidden="true"></i>' : ''}${c.sub ? `<small>${esc(c.sub)}</small>` : ''}${c.sub2 ? `<small class="ic-sub2">${esc(c.sub2)}</small>` : ''}`;
+      const inner = `<b>${i + 1}</b>${ev.length ? '<i class="ic-evmark" aria-hidden="true"></i>' : ''}${c.cls ? '<i class="ic-cdot" aria-hidden="true"></i>' : ''}${c.sub ? `<small>${esc(c.sub)}</small>` : ''}${c.sub2 ? `<small class="ic-sub2">${esc(c.sub2)}</small>` : ''}`;
       return c.attrs ? `<button type="button" class="${cls}" ${c.attrs} aria-label="${esc(dateTh(k) + (c.label ? ' · ' + c.label : ''))}">${inner}</button>`
         : `<span class="${cls}"${c.label ? ` title="${esc(c.label)}"` : ''}>${inner}</span>`;
     }).join('');
@@ -247,6 +250,80 @@
       <div class="ic-foot">${legend ? `<div class="ic-legend">${legend}</div>` : ''}
       ${m !== today.slice(0, 7) ? `<a class="btn sm ghost" href="${esc(base + 'm=' + today.slice(0, 7))}">${icon('calendar-check', 'i16')} เดือนปัจจุบัน</a>` : ''}</div>`;
   }
+  /* ---------------------------------------------------------------- holidays / special days of the student teachers (19 Dec 2026)
+     Store.internEvents = THK-Academic's events (origin acad) + the intern job's layer (edit = an academic event changed for the students only,
+     hr = own entry, hidden = an academic event hidden from the students; hidden rows reach only the intern job). The academic rows are never changed. */
+  const EV_KIND = { holiday: ['วันหยุด', 'b-danger'], online: ['สอนออนไลน์', 'b-info'], onsite: ['สอนออนไซต์', 'b-success'], activity: ['กิจกรรม', 'b-orange'],
+    exam: ['สอบ', 'b-warning'], meeting: ['ประชุม', 'b-neutral'], other: ['อื่น ๆ', 'b-neutral'] };
+  const evKind = (k) => EV_KIND[k] || EV_KIND.other;
+  const evRange = (e) => (e.start_date === e.end_date ? dateTh(e.start_date) : `${dateTh(e.start_date)} – ${dateTh(e.end_date)}`);
+  const evShown = () => (Store.internEvents || []).filter((e) => !e.hidden);
+  const evDay = (k) => evShown().filter((e) => e.start_date <= k && e.end_date >= k);
+  const evMonth = (m, all) => (Store.internEvents || []).filter((e) => (all || !e.hidden) && e.start_date.slice(0, 7) <= m && e.end_date.slice(0, 7) >= m);
+  const evEdit = () => !Store.isIntern() && Store.job('intern');
+  const EV_ORIGIN = { acad: ['จากวิชาการ', 'b-info'], edit: ['งานฝึกฯ แก้จากวิชาการ', 'b-warning'], hr: ['งานฝึกฯ เพิ่ม', 'b-success'] };
+  function evRow(e, edit) {
+    const k = evKind(e.kind), o = EV_ORIGIN[e.origin] || EV_ORIGIN.hr;
+    const acts = !edit ? '' : e.hidden
+      ? `<button type="button" class="btn sm blue" data-action="intern-ev-del" data-id="${esc(e.id)}">${icon('eye', 'i16')} แสดงให้นักศึกษาเห็น</button>`
+      : e.origin === 'acad' ? `<button type="button" class="btn sm blue" data-action="intern-ev-edit" data-src="${esc(e.id)}">${icon('pencil', 'i16')} แก้ (เฉพาะนักศึกษา)</button>
+          <button type="button" class="btn sm ghost" data-action="intern-ev-hide" data-src="${esc(e.id)}">${icon('eye-off', 'i16')} ซ่อนจากนักศึกษา</button>`
+      : `<button type="button" class="btn sm blue" data-action="intern-ev-edit" data-id="${esc(e.id)}">${icon('pencil', 'i16')} แก้ไข</button>
+          <button type="button" class="btn sm ghost" data-action="intern-ev-del" data-id="${esc(e.id)}">${icon(e.origin === 'edit' ? 'undo-2' : 'trash-2', 'i16')} ${e.origin === 'edit' ? 'คืนตามวิชาการ' : 'ลบ'}</button>`;
+    return `<div class="list-row ic-ev${e.hidden ? ' off' : ''}"><div class="grow"><div class="ic-lhead"><b class="nowrap">${esc(evRange(e))}</b> <span class="badge ${k[1]}">${esc(k[0])}</span>
+        ${edit ? ` <span class="badge ${o[1]}">${esc(o[0])}</span>${e.hidden ? ' <span class="badge b-neutral">ซ่อนจากนักศึกษา</span>' : ''}` : ''}</div>
+      <p class="ic-evt">${esc(e.title)}${e.place ? ` <span class="muted small">· ${esc(e.place)}</span>` : ''}</p>${e.detail ? `<p class="muted small ic-lreason">${esc(e.detail)}</p>` : ''}
+      ${edit && e.origin === 'edit' && e.acad_title ? `<div class="muted small">วิชาการเดิม: ${esc(e.acad_title)} (ฝั่งวิชาการไม่เปลี่ยน)</div>` : ''}</div>
+      ${acts ? `<div class="ic-lact">${acts}</div>` : ''}</div>`;
+  }
+  // the card under the calendars: every holiday / special day of the month; the intern job manages them here
+  function eventsCard(m) {
+    const edit = evEdit(), list = evMonth(m, edit);
+    return `<div class="card" id="in-events"><div class="card-head"><h3>${icon('calendar-heart', 'i16')} วันหยุด / กิจกรรมพิเศษ · ${esc(thMonth(m))}</h3>
+        ${edit ? `<button type="button" class="btn sm primary" data-action="intern-ev-new">${icon('plus', 'i16')} เพิ่มวันหยุด / กิจกรรม</button>` : ''}</div>
+      ${edit ? `<p class="muted small hr-pad">ดึงจากปฏิทินวิชาการให้อัตโนมัติ · แก้ / ซ่อน / เพิ่มที่นี่ มีผลเฉพาะที่นักศึกษาเห็น ข้อมูลฝั่งวิชาการไม่เปลี่ยน · "วันหยุด" ไม่นับเป็นวันฝึกในคะแนน</p>` : ''}
+      ${list.length ? list.map((e) => evRow(e, edit)).join('') : UI.empty('เดือนนี้ไม่มีวันหยุดหรือกิจกรรมพิเศษ', 'calendar-heart')}</div>`;
+  }
+  function evDialog(e, src) {
+    const a = src ? (Store.internEvents || []).find((y) => y.id === src) : null;   // an academic event: prefilled, saved as the students' version
+    const x = e || a || {};
+    const kinds = Object.entries(EV_KIND).map(([k, v]) => [k, v[0]]);
+    UI.dialog({
+      title: e ? 'แก้ไขวันหยุด / กิจกรรม' : a ? 'แก้กิจกรรมวิชาการ (เฉพาะที่นักศึกษาเห็น)' : 'เพิ่มวันหยุด / กิจกรรมพิเศษ',
+      body: `${a || (e && e.origin === 'edit') ? `<div class="notice">${icon('info', 'i16')}<span>นักศึกษาจะเห็นตามที่แก้ · ปฏิทินวิชาการยังเหมือนเดิม${(e && e.acad_title) || a ? ` (วิชาการ: ${esc((e && e.acad_title) || a.title)})` : ''}</span></div>` : ''}
+        <div class="form-grid">
+        <div class="field"><label for="ev-s">วันที่ <span class="req">*</span></label><input class="input" type="date" id="ev-s" name="start_date" required value="${esc(x.start_date || bkk())}"></div>
+        <div class="field"><label for="ev-e">ถึงวันที่ (ถ้าหลายวัน)</label><input class="input" type="date" id="ev-e" name="end_date" value="${esc(x.end_date && x.end_date !== x.start_date ? x.end_date : '')}"></div>
+        <div class="field"><label for="ev-k">ประเภท <span class="req">*</span></label><select class="select" id="ev-k" name="kind" required>${opts(kinds, x.kind || 'holiday')}</select></div>
+        <div class="field"><label for="ev-t">ชื่อ / สิ่งที่นักศึกษาต้องรู้ <span class="req">*</span></label><input class="input" id="ev-t" name="title" required maxlength="150" value="${esc(x.title || '')}" placeholder="เช่น สอนออนไซต์ · หยุดวันเด็ก"></div>
+        <div class="field"><label for="ev-p">สถานที่</label><input class="input" id="ev-p" name="place" maxlength="150" value="${esc(x.place || '')}"></div>
+        <div class="field full"><label for="ev-d">รายละเอียด</label><textarea class="textarea" id="ev-d" name="detail" maxlength="1000" rows="3">${esc(x.detail || '')}</textarea></div></div>`,
+      onSubmit: async (v) => {
+        if (v.end_date && v.end_date < v.start_date) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม');
+        const p = { ...v, end_date: v.end_date || v.start_date };
+        if (e) p.id = e.id; else if (a) p.src = a.id;
+        await Store.internEventSave(p); await Store.loadInterns(true); App.render();
+      },
+    });
+  }
+  async function evDel(id) {
+    const e = (Store.internEvents || []).find((y) => y.id === id); if (!e) return;
+    const back = e.origin === 'edit';
+    const ok = await UI.confirm(e.hidden ? `แสดง "${e.title}" ให้นักศึกษาเห็นอีกครั้ง?` : back ? `คืน "${e.title}" ให้นักศึกษาเห็นตามปฏิทินวิชาการ?` : `ลบ "${e.title}"?`,
+      { title: e.hidden ? 'แสดงให้นักศึกษาเห็น' : back ? 'คืนตามวิชาการ' : 'ลบวันหยุด / กิจกรรม', ok: e.hidden ? 'แสดง' : back ? 'คืนตามวิชาการ' : 'ลบ', tone: e.hidden ? 'info' : 'warn' });
+    if (!ok) return;
+    await Store.internEventDelete(id); await Store.loadInterns(true); App.render(); toast('บันทึกแล้ว');
+  }
+  async function evHide(src) {
+    const a = (Store.internEvents || []).find((y) => y.id === src); if (!a) return;
+    if (!(await UI.confirm(`ซ่อน "${a.title}" จากปฏิทินของนักศึกษา? (ฝั่งวิชาการไม่เปลี่ยน แสดงกลับได้)`, { title: 'ซ่อนจากนักศึกษา', ok: 'ซ่อน', tone: 'warn' }))) return;
+    await Store.internEventSave({ src, hidden: true }); await Store.loadInterns(true); App.render(); toast('ซ่อนจากนักศึกษาแล้ว');
+  }
+  function evDayDialog(k) {
+    const list = evDay(k);
+    UI.dialog({ title: 'วันหยุด / กิจกรรม · ' + dateTh(k), cancelLabel: 'ปิด', body: list.length ? list.map((e) => evRow(e, false)).join('') : UI.empty('ไม่มีกิจกรรมวันนี้', 'calendar') });
+  }
+
   const dot = (k) => `<i class="ic-dot ${k}"></i>`;
   // one student teacher's own days (self page and the staff detail page)
   function ownCal(x, m, base, rev) {
@@ -259,7 +336,7 @@
         const st = STATUS[d.status];
         return { cls: st ? st[2] : 'wait', sub: st ? st[1] : 'รอเช็ค', label: st ? 'ครูพี่เลี้ยงเช็คแล้ว · ' + st[1] : 'รอครูพี่เลี้ยงเช็ค',
           attrs: d.in_at || d.out_at ? `data-action="intern-day-view" data-id="${esc(d.id)}"` : !canDecide(x, k) ? undefined : `data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(k)}"` };
-      }, `<span>${dot('ok')}มา</span><span>${dot('late')}มาสาย</span><span>${dot('absent')}ขาด</span><span>${dot('leave')}ลา</span><span>${dot('wait')}รอครูพี่เลี้ยงเช็ค</span>`, 'ปฏิทินการลงเวลา')}</div>`;
+      }, `<span>${dot('ok')}มา</span><span>${dot('late')}มาสาย</span><span>${dot('absent')}ขาด</span><span>${dot('leave')}ลา</span><span>${dot('wait')}รอครูพี่เลี้ยงเช็ค</span><span><i class="ic-evmark lg"></i>กิจกรรมพิเศษ</span>`, 'ปฏิทินการลงเวลา')}</div>`;
   }
   // who is expected on a day: active, inside their training period, a weekday up to today
   const expected = (x, k) => x.active && inPeriod(x, k) && !weekend(k) && k <= bkk() && !isHoliday(k);
@@ -277,7 +354,7 @@
         if (!a.ids.size && !none) return {};
         return { cls: und ? 'wait' : 'ok', sub: a.came + ' คน', sub2: und ? 'รอเช็ค ' + und : '',
           label: `มา ${a.came} คน · ${und ? 'ยังเช็คไม่ครบ ' + und + ' คน' : 'เช็คครบทุกคนแล้ว'}`, attrs: `data-action="intern-cal-day" data-day="${esc(k)}"` };
-      }, `<span>${dot('ok')}เช็คครบทุกคนแล้ว (รวมมาสาย / ขาด / ลา)</span><span>${dot('wait')}ครูพี่เลี้ยง / แอดมินยังเช็คไม่ครบ</span>`, 'ปฏิทินการฝึกประสบการณ์')}</div>`;
+      }, `<span>${dot('ok')}เช็คครบทุกคนแล้ว (รวมมาสาย / ขาด / ลา)</span><span>${dot('wait')}ครูพี่เลี้ยง / แอดมินยังเช็คไม่ครบ</span><span><i class="ic-evmark lg"></i>กิจกรรมพิเศษ</span>`, 'ปฏิทินการฝึกประสบการณ์')}</div>`;
   }
   // one day, every student teacher the reader may see
   function calDayDialog(k) {
@@ -293,7 +370,7 @@
     };
     const dlg = UI.dialog({
       title: 'การมาฝึก · ' + dateTh(k), size: 'lg', cancelLabel: 'ปิด',
-      body: `<div class="ic-legend">${Object.entries(STATUS).map(([s1, v]) => `<span>${dot(v[2])}${esc(v[1])} ${n((r) => r.d && r.d.status === s1)} คน</span>`).join('')}
+      body: `${evDay(k).length ? `<div class="ic-evday">${evDay(k).map((e) => evRow(e, false)).join('')}</div>` : ''}<div class="ic-legend">${Object.entries(STATUS).map(([s1, v]) => `<span>${dot(v[2])}${esc(v[1])} ${n((r) => r.d && r.d.status === s1)} คน</span>`).join('')}
           <span>${dot('wait')}รอเช็ค ${n((r) => r.d && !r.d.status)} คน</span><span>${dot('blank')}ยังไม่ลงเวลา ${n((r) => !r.d)} คน</span></div>
         ${rows.length ? `<div class="ic-daylist">${rows.map(({ x, d }) => `<div class="list-row ic-dayrow">${avatar(x, 'sm')}<div class="grow"><b>${esc(fullName(x))}</b>${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}
             <div class="muted small">${d && (d.in_at || d.out_at) ? `มา ${esc(timeTh(d.in_at))} · กลับ ${esc(timeTh(d.out_at))}` : esc(mentorName(x) ? 'ครูพี่เลี้ยง ' + mentorName(x) : '')}${d && d.note ? ' · ' + esc(d.note) : ''}</div></div>
@@ -1001,7 +1078,7 @@
   function selfView(x, v, q = {}) {
     v = VIEWS.includes(v) ? v : 'home';
     if (v === 'checkin') return IW().reminder(x) + todayCard(x) + fixSection(x, true) + checkinHistory(x, q);
-    if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
+    if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + eventsCard(monthOf(q)) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
     if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + docSection(x) + evalSection(x);
     if (v === 'work') return IW().selfWork(x);
     return IW().reminder(x) + (typeof window !== 'undefined' && window.Push ? window.Push.slot() : '') + heroHtml(x) + IW().feedbackCard(x) + helpCard(x);
@@ -1424,7 +1501,7 @@
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
       html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=req" class="${tab === 'req' ? 'on' : ''}">${icon('calendar-x', 'i16')} คำขอรออนุมัติ (${pendLeave})</button><button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
-        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'req' ? reqTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
+        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'req' ? reqTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) + eventsCard(monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
@@ -1843,6 +1920,11 @@
     'intern-tt-pick': (b) => ttPickDialog(b.dataset.intern),
     'intern-doc-add': (b) => docDialog(b.dataset.intern),
     'intern-doc-del': (b) => docDel(b.dataset.id),
+    'intern-ev-new': () => evDialog(null, null),
+    'intern-ev-edit': (b) => (b.dataset.src ? evDialog(null, b.dataset.src) : evDialog((Store.internEvents || []).find((e) => e.id === b.dataset.id), null)),
+    'intern-ev-hide': (b) => evHide(b.dataset.src),
+    'intern-ev-del': (b) => evDel(b.dataset.id),
+    'intern-ev-day': (b) => evDayDialog(b.dataset.day),
     'intern-confirm': (b) => confirmJoin(b.dataset.id),
     'intern-code-new': () => codeDialog(null),
     'intern-code-edit': (b) => codeDialog((Store.internCodes || []).find((c) => c.id === b.dataset.id)),
@@ -1854,5 +1936,5 @@
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

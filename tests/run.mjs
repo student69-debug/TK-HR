@@ -95,6 +95,42 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   vm.runInContext(fs.readFileSync(new URL('../js/hrlib.js', import.meta.url), 'utf8'), ictx);
   vm.runInContext(fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), ictx);
   const I = ictx.window.Intern._test;
+  test('วันหยุด / กิจกรรมพิเศษ (19 Dec 2026): academic calendar + the intern job\'s own layer; only the intern job edits; hidden rows only for it; escaped; database rules', () => {
+    const mig = fs.readFileSync(new URL('../db/migrations/20261219200000_hr_intern_events.sql', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+    const saved = { job: ictx.Store.job, isIntern: ictx.Store.isIntern, empty: ictx.UI.empty };
+    ictx.UI.empty = (t) => '<div class="empty">' + t + '</div>';
+    ictx.Store.internEvents = [
+      { id: 'a1', src: 'a1', title: 'กีฬาสี<b>x</b>', start_date: '2026-12-28', end_date: '2026-12-28', kind: 'activity', origin: 'acad', hidden: false },
+      { id: 'e1', src: 'a2', title: 'สอนออนไซต์', start_date: '2026-12-29', end_date: '2026-12-30', kind: 'onsite', origin: 'edit', hidden: false, acad_title: 'สอนออนไลน์' },
+      { id: 'e2', src: 'a3', title: 'ซ่อนแล้ว', start_date: '2026-12-21', end_date: '2026-12-21', kind: 'meeting', origin: 'edit', hidden: true },
+      { id: 'h1', src: null, title: 'หยุดชดเชย', start_date: '2026-12-31', end_date: '2026-12-31', kind: 'holiday', origin: 'hr', hidden: false }];
+    ictx.Store.isIntern = () => true; ictx.Store.job = () => false;
+    const ro = I.eventsCard('2026-12');
+    assert.ok(ro.includes('กีฬาสี&#60;b&#62;x&#60;/b&#62;') && !ro.includes('<b>x</b>'), 'escaped');
+    assert.ok(!ro.includes('ซ่อนแล้ว') && !ro.includes('data-action="intern-ev-') && !ro.includes('สอนออนไลน์'), 'student teacher: no hidden rows, no buttons, no academic original');
+    assert.ok(ro.includes('สอนออนไซต์'), 'the edited version is what the student sees');
+    assert.equal(I.evDay('2026-12-30').map((e) => e.id).join(), 'e1', 'a range covers each day');
+    assert.equal(I.evDay('2026-12-21').length, 0, 'hidden never on the calendar');
+    ictx.Store.isIntern = () => false; ictx.Store.job = (k) => k === 'intern';
+    const ed = I.eventsCard('2026-12');
+    assert.ok(ed.includes('data-action="intern-ev-new"') && ed.includes('ซ่อนแล้ว') && ed.includes('สอนออนไลน์') && ed.includes('ฝั่งวิชาการไม่เปลี่ยน'), 'intern job: add, hidden rows, academic original');
+    assert.ok(ed.includes('data-action="intern-ev-hide" data-src="a1"') && ed.includes('data-action="intern-ev-edit" data-src="a1"') && ed.includes('คืนตามวิชาการ') && ed.includes('แสดงให้นักศึกษาเห็น'), 'edit / hide academic, restore, unhide');
+    ictx.Store.job = () => false;
+    assert.ok(!I.eventsCard('2026-12').includes('data-action="intern-ev-'), 'a mentor without the job only reads');
+    ['intern-ev-new', 'intern-ev-edit', 'intern-ev-hide', 'intern-ev-del', 'intern-ev-day'].forEach((a) => assert.ok(ictx.window.Intern.ACTIONS[a], a));
+    assert.ok(/ic-evmark/.test(I.calHtml.toString()) && /\.ic-evmark\{/.test(css) && /\.ic-day\.evt\{/.test(css), 'calendar marker + style');
+    assert.ok(/hr_intern_calendar/.test(store) && /hr_intern_event_save/.test(store) && /hr_intern_event_delete/.test(store), 'store calls the RPCs');
+    assert.ok(/alter table public\.hr_intern_events enable row level security/i.test(mig) && /zz_readonly_guard/.test(mig) && /as restrictive/i.test(mig), 'RLS, restrictive, guard');
+    for (const f of ['hr_intern_calendar', 'hr_intern_event_save', 'hr_intern_event_delete']) {
+      assert.ok(new RegExp('function public\\.' + f + '[\\s\\S]*?security definer[\\s\\S]*?set search_path = \'\'', 'i').test(mig), f + ' definer + search_path');
+      assert.ok(new RegExp('revoke (all|execute) on function public\\.' + f + '[^;]*from[^;]*anon', 'i').test(mig), f + ' no anon');
+    }
+    assert.ok(/hr_job\('intern'\)/.test(mig) && /hr_intern_offday/.test(mig), 'intern job only; holidays count in the score');
+    assert.ok(!/update public\.acad_events|insert into public\.acad_events|delete from public\.acad_events/i.test(mig), 'academic data never written');
+    Object.assign(ictx.Store, { job: saved.job, isIntern: saved.isIntern }); ictx.UI.empty = saved.empty; ictx.Store.internEvents = [];
+  });
   test('เอกสารที่เกี่ยวข้อง (19 Dec 2026): intern job adds / removes, everyone else reads; escaped; page, store and database agree', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
     const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');

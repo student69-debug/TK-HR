@@ -1040,3 +1040,13 @@ html[data-theme=dark] .in-docic{background:rgba(255,92,98,.10);color:#FF8A8F}
 /* waiting requests tab (19 Dec 2026): the student teacher above each request */
 .ic-reqwho{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .ic-reqwho a{color:inherit}
+/* holidays / special days of the student teachers (19 Dec 2026): star at the top-right of a calendar day, purple day without attendance, list card */
+.ic-evmark{position:absolute;top:4px;right:5px;width:8px;height:8px;border-radius:50%;background:#7c3aed;box-shadow:0 0 0 2px #fff}
+.ic-legend .ic-evmark.lg{position:static;display:inline-block;margin-right:6px;vertical-align:middle;box-shadow:none}
+.ic-day.evt{background:#f5f3ff}.ic-day.evt .ic-cdot{background:#7c3aed}.ic-day.evt small{color:#6d28d9;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.2}
+.ic-ev .ic-evt{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
+.ic-ev.off{opacity:.6}
+@media screen{html[data-theme=dark] .ic-day.evt{background:rgba(124,58,237,.16)}html[data-theme=dark] .ic-day.evt small{color:#C4B5FD}
+  html[data-theme=dark] .ic-evmark{box-shadow:0 0 0 2px #1E1A24}}
+.ic-evday{margin:0 0 10px;border:1px solid var(--line,#e3e7ef);border-radius:14px;padding:0 12px;background:#f5f3ff}
+@media screen{html[data-theme=dark] .ic-evday{background:rgba(124,58,237,.12);border-color:rgba(255,255,255,.08)}}
