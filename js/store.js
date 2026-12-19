@@ -155,7 +155,7 @@
     readsAll() { return this.isAdmin() || this.has('hr_approver') || this.jobs.has('office'); },
     peopleReader() { return this.readsAll() || ['people', 'manpower', 'evaluate', 'decoration'].some((j) => this.jobs.has(j)); },
     leaveReader() { return this.readsAll() || ['leave', 'evaluate'].some((j) => this.jobs.has(j)); },
-    internReader() { return this.readsAll() || this.jobs.has('intern'); },
+    internReader() { return this.jobs.has('intern'); },   // 19 Dec 2026: only the intern job (hr_admin has every job) reads every student teacher; mentors read their own (database: private.hr_intern_reader)
     async loadRoles() {
       const [rows, jobs] = await Promise.all([sb.from('hr_roles').select('role').eq('user_id', this.profile.id), sb.rpc('hr_my_jobs')]);
       this.roles = check(rows).map((r) => r.role);

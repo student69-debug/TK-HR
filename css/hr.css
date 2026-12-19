@@ -1037,3 +1037,6 @@ html[data-theme=dark] .in-docic{background:rgba(255,92,98,.10);color:#FF8A8F}
 @media (max-width:640px){.in-codes{grid-template-columns:1fr;padding:0 12px 12px}.in-code-acts .btn{min-height:44px;flex:1 1 auto}.in-joinnote .btn{min-height:44px;width:100%}}
 @media screen{html[data-theme=dark] .in-code{background:rgba(32,27,40,.55);border-color:rgba(255,255,255,.08)}
   html[data-theme=dark] .in-code-val{color:#FF8A8F}}
+/* waiting requests tab (19 Dec 2026): the student teacher above each request */
+.ic-reqwho{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.ic-reqwho a{color:inherit}

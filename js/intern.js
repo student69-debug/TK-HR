@@ -400,19 +400,20 @@
   const leaveFilesHtml = (l) => ((l.files || []).length ? `<div class="ic-lfiles">${l.files.map((f, i) => (isPdf(f)
     ? `<button type="button" class="btn sm ghost" data-action="intern-leave-file" data-path="${esc(f)}">${icon('file-text', 'i16')} PDF ${i + 1}</button>`
     : `<button type="button" class="hr-thumb" data-action="intern-leave-file" data-path="${esc(f)}" aria-label="เปิดไฟล์แนบ ${i + 1}">${UI.picImg('hr-intern', f, 'alt="" loading="lazy"')}</button>`)).join('')}</div>` : '');
-  function leaveSection(x, self) {
-    const list = leavesOf(x.id), can = canDecideLeave(x);
-    const rows = list.map((l) => {
+  function leaveRow(l, can, self, who = '') {
       const st = LEAVE_ST[l.status] || ['b-neutral', l.status];
       const act = l.status === 'pending' ? (can ? `<button type="button" class="btn sm green" data-action="intern-leave-approve" data-id="${esc(l.id)}">${icon('check', 'i16')} อนุมัติ</button>
           <button type="button" class="btn sm amber" data-action="intern-leave-reject" data-id="${esc(l.id)}">${icon('x', 'i16')} ไม่อนุมัติ</button>`
         : self ? `<button type="button" class="btn sm blue" data-action="intern-leave-edit" data-id="${esc(l.id)}">${icon('pencil', 'i16')} แก้ไข</button>
           <button type="button" class="btn sm ghost" data-action="intern-leave-cancel" data-id="${esc(l.id)}">${icon('undo-2', 'i16')} ยกเลิกคำขอ</button>` : '') : '';
-      return `<div class="list-row ic-leave"><div class="grow"><div class="ic-lhead"><b>${esc(LEAVE_KIND[l.kind] || l.kind)}</b> <span class="nowrap">${esc(leaveRange(l))}</span> <span class="badge ${st[0]}">${esc(st[1])}</span></div>
+      return `<div class="list-row ic-leave"><div class="grow">${who}<div class="ic-lhead"><b>${esc(LEAVE_KIND[l.kind] || l.kind)}</b> <span class="nowrap">${esc(leaveRange(l))}</span> <span class="badge ${st[0]}">${esc(st[1])}</span></div>
           <p class="ic-lreason">${esc(l.reason || '')}</p>${leaveFilesHtml(l)}
           ${l.decide_name ? `<div class="muted small">${esc(l.decide_name)}${l.decide_at ? ' · ' + esc(fmtDate(l.decide_at, true)) : ''}${l.decide_note ? ' · ' + esc(l.decide_note) : ''}</div>` : ''}</div>
         ${act ? `<div class="ic-lact">${act}</div>` : ''}</div>`;
-    }).join('');
+  }
+  function leaveSection(x, self) {
+    const can = canDecideLeave(x);
+    const rows = leavesOf(x.id).map((l) => leaveRow(l, can, self)).join('');
     return `<div class="card" id="in-leave"><div class="card-head"><h3>${icon('calendar-x', 'i16')} การลา</h3>${self && x.active ? `<button type="button" class="btn sm blue" data-action="intern-leave-new">${icon('plus', 'i16')} ขอลา</button>` : ''}</div>
       ${rows || UI.empty('ยังไม่มีคำขอลา', 'calendar-x')}</div>`;
   }
@@ -489,29 +490,50 @@
   const hmNow = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
   const inWin = (k, hm = hmNow()) => hm >= WIN[k][0] && hm <= WIN[k][1];   // minute precision, like the database (08:00 still counts)
   const winText = (k) => `${WIN[k][0]}–${WIN[k][1]} น.`;
-  const FIX_KIND = { in: 'ลงเวลามา', out: 'ลงเวลากลับ', both: 'ทั้งมาและกลับ' };
+  const FIX_KIND = { in: 'ลงเวลามา', out: 'ลงเวลากลับ', both: 'ทั้งมาและกลับ' };   // the form offers in / out only (19 Dec 2026: forgot both = 2 requests); 'both' = old rows
+  const FIX_NEW = ['in', 'out'];
   const FIX_ST = { pending: ['b-warning', 'รออนุมัติ'], approved: ['b-success', 'อนุมัติแล้ว'], rejected: ['b-danger', 'ไม่อนุมัติ'], cancelled: ['b-neutral', 'ยกเลิกแล้ว'] };
   const fixesOf = (id) => (Store.internFixes || []).filter((f) => f.intern_id === id);
   const hm5 = (t) => (t ? String(t).slice(0, 5) + ' น.' : '');
   const fixTimes = (f) => [f.in_time ? 'มา ' + hm5(f.in_time) : '', f.out_time ? 'กลับ ' + hm5(f.out_time) : ''].filter(Boolean).join(' · ');
   // the days a request may name: today−7 … today, clipped to the training period (the database checks the same)
   const fixBounds = (x, today = bkk()) => { const lo = addDays(today, -7); return { min: x.start_date && x.start_date > lo ? x.start_date : lo, max: x.end_date && x.end_date < today ? x.end_date : today }; };
-  function fixSection(x, self) {
-    const list = fixesOf(x.id), can = canDecideLeave(x);  // the same people decide leaves and back-dated check-ins (mentor, intern job)
-    const rows = list.map((f) => {
+  // a departure request has no มา / สาย: one อนุมัติ (the day's decision goes with the arrival)
+  function fixRow(f, can, self, who = '') {
       const st = FIX_ST[f.status] || ['b-neutral', f.status];
-      const dec = f.status === 'approved' ? (f.decision === 'late' ? ' · สาย' : ' · มา') : '';
-      const act = f.status === 'pending' ? (can ? `<button type="button" class="btn sm green" data-action="intern-fix-present" data-id="${esc(f.id)}">${icon('check', 'i16')} อนุมัติ · มา</button>
-          <button type="button" class="btn sm amber" data-action="intern-fix-late" data-id="${esc(f.id)}">${icon('clock', 'i16')} อนุมัติ · สาย</button>
+      const dec = f.status === 'approved' && f.kind !== 'out' ? (f.decision === 'late' ? ' · สาย' : ' · มา') : '';
+      const act = f.status === 'pending' ? (can ? (f.kind === 'out' ? `<button type="button" class="btn sm green" data-action="intern-fix-present" data-id="${esc(f.id)}">${icon('check', 'i16')} อนุมัติ</button>`
+          : `<button type="button" class="btn sm green" data-action="intern-fix-present" data-id="${esc(f.id)}">${icon('check', 'i16')} อนุมัติ · มา</button>
+          <button type="button" class="btn sm amber" data-action="intern-fix-late" data-id="${esc(f.id)}">${icon('clock', 'i16')} อนุมัติ · สาย</button>`)
+          + `
           <button type="button" class="btn sm ghost" data-action="intern-fix-reject" data-id="${esc(f.id)}">${icon('x', 'i16')} ไม่อนุมัติ</button>`
         : self ? `<button type="button" class="btn sm ghost" data-action="intern-fix-cancel" data-id="${esc(f.id)}">${icon('undo-2', 'i16')} ยกเลิกคำขอ</button>` : '') : '';
-      return `<div class="list-row ic-leave"><div class="grow"><div class="ic-lhead"><b class="nowrap">${esc(dateTh(f.day))}</b> <span>${esc(FIX_KIND[f.kind] || f.kind)}</span> <span class="nowrap">${esc(fixTimes(f))}</span> <span class="badge ${st[0]}">${esc(st[1] + dec)}</span></div>
+      return `<div class="list-row ic-leave"><div class="grow">${who}<div class="ic-lhead"><b class="nowrap">${esc(dateTh(f.day))}</b> <span>${esc(FIX_KIND[f.kind] || f.kind)}</span> <span class="nowrap">${esc(fixTimes(f))}</span> <span class="badge ${st[0]}">${esc(st[1] + dec)}</span></div>
           <p class="ic-lreason">${esc(f.reason || '')}</p>${leaveFilesHtml(f)}
           ${f.decide_name ? `<div class="muted small">${esc(f.decide_name)}${f.decide_at ? ' · ' + esc(fmtDate(f.decide_at, true)) : ''}${f.decide_note ? ' · ' + esc(f.decide_note) : ''}</div>` : ''}</div>
         ${act ? `<div class="ic-lact">${act}</div>` : ''}</div>`;
-    }).join('');
+  }
+  function fixSection(x, self) {
+    const can = canDecideLeave(x);  // the same people decide leaves and back-dated check-ins (mentor, intern job)
+    const rows = fixesOf(x.id).map((f) => fixRow(f, can, self)).join('');
     return `<div class="card" id="in-fix"><div class="card-head"><h3>${icon('history', 'i16')} ขอลงเวลาย้อนหลัง</h3>${self && x.active !== false ? `<button type="button" class="btn sm blue" data-action="intern-fix-new">${icon('plus', 'i16')} ขอลงเวลาย้อนหลัง</button>` : ''}</div>
       ${rows || UI.empty(self ? 'ลืมสแกนหรือมาสาย กด "ขอลงเวลาย้อนหลัง" แล้วแนบรูปหลักฐาน' : 'ยังไม่มีคำขอลงเวลาย้อนหลัง', 'history')}</div>`;
+  }
+  function pendingReqs(all) {
+    const out = [];
+    for (const x of all) {
+      if (!canDecideLeave(x)) continue;
+      leavesOf(x.id).filter((l) => l.status === 'pending').forEach((l) => out.push({ x, k: 'leave', r: l, at: l.start_date || '' }));
+      fixesOf(x.id).filter((f) => f.status === 'pending').forEach((f) => out.push({ x, k: 'fix', r: f, at: f.day || '' }));
+    }
+    return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  }
+  function reqTab(all) {
+    const list = pendingReqs(all);
+    const who = (x, k) => `<div class="ic-reqwho">${avatar(x, 'sm')}<a href="#/intern?id=${esc(x.id)}&go=${k === 'leave' ? 'in-leave' : 'in-fix'}"><b>${esc(fullName(x))}</b></a><span class="badge ${k === 'leave' ? 'b-info' : 'b-warning'}">${k === 'leave' ? 'ขอลา' : 'ขอลงเวลาย้อนหลัง'}</span></div>`;
+    return `<div class="card" id="in-req"><div class="card-head"><h3>${icon('calendar-x', 'i16')} คำขอรออนุมัติ (${list.length})</h3></div>
+      <p class="muted small hr-pad">ขอลา และขอลงเวลาย้อนหลัง (มา / กลับ แยกคำขอ) ของนักศึกษาที่คุณดูแล · กดอนุมัติ หรือไม่อนุมัติ (ใส่เหตุผล) ได้ที่นี่</p>
+      ${list.length ? list.map((q) => (q.k === 'leave' ? leaveRow(q.r, true, false, who(q.x, 'leave')) : fixRow(q.r, true, false, who(q.x, 'fix')))).join('') : UI.empty('ไม่มีคำขอที่รออนุมัติ', 'circle-check')}</div>`;
   }
   // the form: day, what (arrival / departure / both), the real time(s), reason, 1–3 pictures from the camera or the gallery
   function fixDialog() {
@@ -519,12 +541,17 @@
     const b = fixBounds(x);
     if (b.min > b.max) { toast('ไม่มีวันที่ขอย้อนหลังได้ (อยู่นอกช่วงฝึก)'); return; }
     const dayOf = (k) => days(x.id).find((d) => d.day === k) || null;
+    const hmOf = (t) => (t ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t)) : '');
+    const pendOf = (k, kind) => fixesOf(x.id).find((f) => f.day === k && f.status === 'pending' && (f.kind === kind || f.kind === 'both')) || null;
+    // the arrival / departure time a new request must fit: scanned or approved time, else a waiting request of that day
+    const fixRef = (k) => { const d = dayOf(k), pi = pendOf(k, 'in'), po = pendOf(k, 'out');
+      return { in: (d && d.in_at ? hmOf(d.in_at) : '') || (pi && pi.in_time ? String(pi.in_time).slice(0, 5) : ''), out: (d && d.out_at ? hmOf(d.out_at) : '') || (po && po.out_time ? String(po.out_time).slice(0, 5) : '') }; };
     const dlg = UI.dialog({
       title: 'ขอลงเวลาย้อนหลัง', submitLabel: 'ส่งคำขอ', size: 'lg',
-      body: `<div class="notice">${icon('info', 'i16')}<span>ลืมสแกนหรือมาสาย ขอได้ย้อนหลังไม่เกิน 7 วัน · แนบรูปหลักฐาน 1–3 รูป (เช่น รูปที่มีวันเวลา) · ครูพี่เลี้ยงตัดสินว่า "มา" หรือ "สาย" แล้วระบบบันทึกเวลาให้</span></div>
+      body: `<div class="notice">${icon('info', 'i16')}<span>ลืมสแกนหรือมาสาย ขอได้ย้อนหลังไม่เกิน 7 วัน · เลือกขอ <b>ลงเวลามา</b> หรือ <b>ลงเวลากลับ</b> ครั้งละอย่าง (ลืมทั้งสองอย่าง ส่งคำขอ 2 ครั้ง: มาก่อน แล้วกลับ) · แนบรูปหลักฐาน 1–3 รูป · ครูพี่เลี้ยงตัดสินว่า "มา" หรือ "สาย" แล้วระบบบันทึกเวลาให้</span></div>
         <div class="form-grid">
         <div class="field"><label for="fx-day">วันที่ <span class="req">*</span></label><input class="input" type="date" id="fx-day" name="day" required min="${esc(b.min)}" max="${esc(b.max)}" value="${esc(b.max)}"></div>
-        <div class="field full"><label>ขอลงเวลา <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="ขอลงเวลา">${Object.entries(FIX_KIND).map(([k, t], i) => `<label class="ic-mark leave"><input type="radio" name="kind" value="${k}"${!i ? ' checked' : ''} required><span>${esc(t)}</span></label>`).join('')}</div>
+        <div class="field full"><label>ขอลงเวลา <span class="req">*</span></label><div class="ic-marks" role="radiogroup" aria-label="ขอลงเวลา">${FIX_NEW.map((k, i) => `<label class="ic-mark leave"><input type="radio" name="kind" value="${k}"${!i ? ' checked' : ''} required><span>${esc(FIX_KIND[k])}</span></label>`).join('')}</div>
           <p class="muted small" id="fx-hint" hidden></p></div>
         <div class="field" id="fx-inf"><label for="fx-in">เวลามาจริง <span class="req">*</span></label><input class="input" type="time" id="fx-in" name="in_time" min="05:00" max="21:00"></div>
         <div class="field" id="fx-outf"><label for="fx-out">เวลากลับจริง <span class="req">*</span></label><input class="input" type="time" id="fx-out" name="out_time" min="05:00" max="21:00"></div>
@@ -535,9 +562,12 @@
         if (!files.length) throw new Error('แนบรูปหลักฐานอย่างน้อย 1 รูป');
         if (files.length > 3) throw new Error('แนบรูปได้ไม่เกิน 3 รูป');
         const kind = v.kind, p = { day: v.day, kind, reason: String(v.reason || '').trim() };
-        if (kind !== 'out') { if (!v.in_time) throw new Error('ระบุเวลามา'); p.in_time = v.in_time; }
-        if (kind !== 'in') { if (!v.out_time) throw new Error('ระบุเวลากลับ'); p.out_time = v.out_time; }
-        if (p.in_time && p.out_time && p.out_time <= p.in_time) throw new Error('เวลากลับต้องหลังเวลามา');
+        if (!FIX_NEW.includes(kind)) throw new Error('เลือกว่าขอลงเวลามา หรือลงเวลากลับ');
+        if (kind === 'in') { if (!v.in_time) throw new Error('ระบุเวลามา'); p.in_time = v.in_time; }
+        if (kind === 'out') { if (!v.out_time) throw new Error('ระบุเวลากลับ'); p.out_time = v.out_time; }
+        const ref = fixRef(v.day);
+        if (kind === 'out' && ref.in && p.out_time <= ref.in) throw new Error('เวลากลับต้องหลังเวลามา (' + ref.in + ' น.)');
+        if (kind === 'in' && ref.out && p.in_time >= ref.out) throw new Error('เวลามาต้องก่อนเวลากลับ (' + ref.out + ' น.)');
         await Store.internFixSave(p, files);
         toast('ส่งคำขอลงเวลาย้อนหลังแล้ว รอครูพี่เลี้ยงพิจารณา');
         App.render();
@@ -546,14 +576,19 @@
     const f = dlg.form, day = f.querySelector('#fx-day'), hint = f.querySelector('#fx-hint');
     const radios = Array.from(f.querySelectorAll('input[name="kind"]'));
     const sync = () => {
-      const d = dayOf(day.value), hasIn = !!(d && d.in_at), hasOut = !!(d && d.out_at);
-      radios.forEach((r) => { r.disabled = r.value === 'out' ? (!hasIn || hasOut) : hasIn; });  // what is already scanned cannot be asked again
+      const d = dayOf(day.value), hasIn = !!(d && d.in_at), hasOut = !!(d && d.out_at), pIn = pendOf(day.value, 'in'), pOut = pendOf(day.value, 'out');
+      // what is scanned or already waiting cannot be asked again; a departure needs an arrival (scanned or a waiting request)
+      radios.forEach((r) => { r.disabled = r.value === 'out' ? (hasOut || !!pOut || !(hasIn || pIn)) : (hasIn || !!pIn); });
       if (radios.find((r) => r.checked && r.disabled)) { const ok = radios.find((r) => !r.disabled); if (ok) ok.checked = true; }
       const all = radios.every((r) => r.disabled);
-      hint.hidden = !hasIn && !all; hint.textContent = all ? 'วันนี้ลงเวลามาและกลับครบแล้ว ไม่ต้องขอ' : hasIn ? `วันนี้ลงเวลามาแล้ว (${timeTh(d.in_at)}) · ขอได้เฉพาะเวลากลับ` : '';
+      const msg = all ? (hasIn && hasOut ? 'วันนี้ลงเวลามาและกลับครบแล้ว ไม่ต้องขอ' : 'วันนี้มีคำขอที่รออนุมัติครบแล้ว')
+        : hasIn ? `วันนี้ลงเวลามาแล้ว (${timeTh(d.in_at)}) · ขอได้เฉพาะเวลากลับ`
+        : pIn ? 'มีคำขอลงเวลามาของวันนี้รออนุมัติอยู่ · ส่งคำขอลงเวลากลับได้'
+        : 'ลืมทั้งมาและกลับ: ส่งคำขอ "ลงเวลามา" ก่อน แล้วกดขออีกครั้งเพื่อส่ง "ลงเวลากลับ"';
+      hint.hidden = false; hint.textContent = msg;
       const k = (radios.find((r) => r.checked) || {}).value;
-      f.querySelector('#fx-inf').hidden = k === 'out'; f.querySelector('#fx-in').required = k !== 'out';
-      f.querySelector('#fx-outf').hidden = k === 'in'; f.querySelector('#fx-out').required = k !== 'in';
+      f.querySelector('#fx-inf').hidden = k !== 'in'; f.querySelector('#fx-in').required = k === 'in';
+      f.querySelector('#fx-outf').hidden = k !== 'out'; f.querySelector('#fx-out').required = k === 'out';
     };
     day.addEventListener('change', sync); radios.forEach((r) => r.addEventListener('change', sync));
     sync();
@@ -572,8 +607,9 @@
       return;
     }
     const cancel = action === 'cancel', late = action === 'late';
-    const ok = await UI.confirm(cancel ? 'ยกเลิกคำขอลงเวลาย้อนหลังนี้?' : `อนุมัติ ${what} เป็น "${late ? 'สาย' : 'มา'}"? ระบบจะบันทึกเวลาลงในวันนั้น`,
-      { title: cancel ? 'ยกเลิกคำขอ' : 'อนุมัติลงเวลาย้อนหลัง', ok: cancel ? 'ยกเลิกคำขอ' : (late ? 'อนุมัติ · สาย' : 'อนุมัติ · มา'), cancel: cancel ? 'ไม่ยกเลิก' : 'ยกเลิก', tone: cancel ? 'warn' : 'info',
+    const outOnly = f.kind === 'out';
+    const ok = await UI.confirm(cancel ? 'ยกเลิกคำขอลงเวลาย้อนหลังนี้?' : outOnly ? `อนุมัติ ${what}? ระบบจะบันทึกเวลากลับลงในวันนั้น` : `อนุมัติ ${what} เป็น "${late ? 'สาย' : 'มา'}"? ระบบจะบันทึกเวลาลงในวันนั้น`,
+      { title: cancel ? 'ยกเลิกคำขอ' : 'อนุมัติลงเวลาย้อนหลัง', ok: cancel ? 'ยกเลิกคำขอ' : outOnly ? 'อนุมัติ' : (late ? 'อนุมัติ · สาย' : 'อนุมัติ · มา'), cancel: cancel ? 'ไม่ยกเลิก' : 'ยกเลิก', tone: cancel ? 'warn' : 'info',
         run: async () => { try { await Store.internFixAct(id, action, ''); } catch (e) { toast('ไม่สำเร็จ: ' + errText(e)); return false; } } });
     if (ok) { toast(cancel ? 'ยกเลิกคำขอแล้ว' : 'อนุมัติแล้ว · บันทึกเวลาให้แล้ว'); App.render(); }
   }
@@ -1359,7 +1395,7 @@
       && (q.watch !== '1' || IW().watchReasons(x).length > 0) && (q.join !== '1' || !!x.join_pending));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
-    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'work' ? 'work' : q.tab === 'sign' ? 'sign' : q.tab === 'fb' && off ? 'fb' : q.tab === 'codes' && off ? 'codes'
+    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'work' ? 'work' : q.tab === 'sign' ? 'sign' : q.tab === 'fb' && off ? 'fb' : q.tab === 'codes' && off ? 'codes' : q.tab === 'req' ? 'req'
       : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'watch', 'join', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
     const watchN = active.filter((x) => IW().watchReasons(x).length).length;
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
@@ -1370,7 +1406,7 @@
       ${stat('calendar-check', 'มาฝึกวันนี้', active.filter((x) => days(x.id).some((d) => d.day === today && d.in_at)).length, 'คน', 'green', dateTh(today), href({ today: 1 }), q.today === '1')}
       ${stat('camera', 'รอเช็คการลงเวลา', pend, 'วัน', 'amber', 'ดูรูปและตำแหน่งแล้วเลือกผลการเช็ค', href({ pend: 1 }), q.pend === '1')}
       ${stat('message-circle-question', 'ข้อความจากนักศึกษา', helpNew, 'เรื่อง', 'amber', 'รอคำตอบ', '#/intern?tab=help', tab === 'help')}
-      ${stat('calendar-x', 'คำขอรออนุมัติ', pendLeave, 'รายการ', 'amber', 'ขอลา / ขอลงเวลาย้อนหลัง', href({ leave: 1 }), q.leave === '1')}
+      ${stat('calendar-x', 'คำขอรออนุมัติ', pendLeave, 'รายการ', 'amber', 'ขอลา / ขอลงเวลาย้อนหลัง · กดเพื่ออนุมัติ', '#/intern?tab=req', tab === 'req')}
       ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}
       ${stat('triangle-alert', 'นักศึกษาที่น่าห่วง', watchN, 'คน', 'red', 'สาย / ขาด / ไม่ลงเวลา / คะแนน / นิเทศ / เวร', href({ watch: 1 }), q.watch === '1')}
       ${off ? stat('user-plus', 'สมัครใหม่ รอยืนยัน', all.filter((x) => x.join_pending).length, 'คน', 'amber', 'สมัครเองด้วยรหัสสมัคร', href({ join: 1 }), q.join === '1') : ''}
@@ -1387,8 +1423,8 @@
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
-        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
+      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=req" class="${tab === 'req' ? 'on' : ''}">${icon('calendar-x', 'i16')} คำขอรออนุมัติ (${pendLeave})</button><button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
+        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'req' ? reqTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
@@ -1818,5 +1854,5 @@
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

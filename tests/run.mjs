@@ -138,6 +138,29 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(/grant execute on function public\.hr_intern_join_check\(text\) to anon, authenticated/.test(mig) && /revoke all on function public\.hr_intern_code_save\(jsonb\) from public, anon/.test(mig)
       && mig.includes("private.hr_job('intern')") && mig.includes('zz_readonly_guard') && mig.includes('join_pending is not null'), 'database rules (only the check is signed-out)');
   });
+  test('back-dated requests in / out only + waiting-requests tab (19 Dec 2026): departure = one อนุมัติ, mentor sees only own, escaped', () => {
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261219180000_hr_intern_fix_in_out.sql', import.meta.url), 'utf8');
+    assert.deepEqual([...I.FIX_NEW], ['in', 'out'], 'the form offers arrival or departure only');
+    assert.ok(I.FIX_KIND.both, 'old both rows keep their label');
+    const out = I.fixRow({ id: 'f1', kind: 'out', status: 'pending', day: '2026-12-18', out_time: '16:00:00', reason: 'x', files: [] }, true, false);
+    assert.ok(out.includes('data-action="intern-fix-present"') && !out.includes('intern-fix-late') && out.includes('intern-fix-reject'), 'departure: one อนุมัติ + ไม่อนุมัติ');
+    const inn = I.fixRow({ id: 'f2', kind: 'in', status: 'pending', day: '2026-12-18', in_time: '07:30:00', reason: 'x', files: [] }, true, false);
+    assert.ok(inn.includes('intern-fix-present') && inn.includes('intern-fix-late'), 'arrival: มา / สาย');
+    ictx.Store.me = { id: 'p0' }; ictx.Store.job = () => false;
+    ictx.Store.internLeaves = [{ id: 'l1', intern_id: 'a', kind: 'sick', status: 'pending', start_date: '2026-12-20', end_date: '2026-12-20', reason: 'ป่วย', files: [] }];
+    ictx.Store.internFixes = [{ id: 'f3', intern_id: 'a', kind: 'in', status: 'pending', day: '2026-12-18', in_time: '07:30:00', reason: '<b>r</b>', files: [] },
+      { id: 'f4', intern_id: 'b', kind: 'out', status: 'pending', day: '2026-12-18', out_time: '16:00:00', reason: 'อื่น', files: [] }];
+    const all = [{ id: 'a', first_name: 'เอ <i>', mentor_id: 'p0' }, { id: 'b', first_name: 'บี', mentor_id: 'p9' }];
+    assert.equal(I.pendingReqs(all).length, 2, 'only the mentor\'s own student teacher');
+    const h = I.reqTab(all);
+    assert.ok(h.includes('&#60;b&#62;r&#60;/b&#62;') && h.includes('เอ &#60;i&#62;') && !h.includes('<b>r</b>') && !h.includes('อื่น'), 'escaped, others hidden');
+    assert.ok(h.includes('intern-leave-approve') && h.includes('intern-fix-present'), 'approve buttons on the tab');
+    ictx.Store.me = null; ictx.Store.internLeaves = []; ictx.Store.internFixes = [];
+    assert.ok(store.includes("internReader() { return this.jobs.has('intern'); }"), 'page mirror = intern job only');
+    assert.ok(mig.includes("select coalesce(private.hr_job('intern'), false)") && mig.includes("v_kind not in ('in', 'out')") && mig.includes('(intern_id, day, kind) where status'), 'database rules');
+  });
   test('intern: weekly logs are gone (16 Dec 2026: the school has none)', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
     for (const t of ['logs(', 'waiting(', 'intern-log', 'intern-review', 'internLogs', 'บันทึกรายสัปดาห์', 'บันทึกที่ส่ง', 'รอตรวจ', 'weekLabel', 'logDialog', 'reviewDialog', "'intern-checkin'"]) assert.ok(!src.includes(t), 'intern.js still has ' + t);
@@ -495,7 +518,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(store.includes("sb.rpc('hr_intern_leave_save', { p: { ...p, files: kept.concat(paths) } })") && store.includes("sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })") && store.includes("upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' })"));
     assert.ok(store.includes("`${this.intern.id}/leave-${t0 + i}.${pdf ? 'pdf' : 'jpg'}`") && mig.includes('leave-[0-9]{10,14}'), 'upload path matches the storage rule');
     assert.ok(mig.includes('revoke all on function public.hr_intern_leave_save(jsonb) from public, anon') && mig.includes("'approve', 'reject', 'cancel'"));
-    assert.ok(src.includes("q.leave !== '1'") && src.includes("href({ leave: 1 })"), 'pending-leave card filters the list');
+    assert.ok(src.includes("q.leave !== '1'") && src.includes("'#/intern?tab=req', tab === 'req'"), 'pending-request card opens the waiting-requests tab (19 Dec 2026)');
   });
   test('intern deductions and evaluations (16 Dec 2026): dialogs, list, rights, full photo list on edit, page / store / database agree', async () => {
     const St = ictx.Store, U = ictx.UI, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
