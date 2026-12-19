@@ -1050,3 +1050,32 @@ html[data-theme=dark] .in-docic{background:rgba(255,92,98,.10);color:#FF8A8F}
   html[data-theme=dark] .ic-evmark{box-shadow:0 0 0 2px #1E1A24}}
 .ic-evday{margin:0 0 10px;border:1px solid var(--line,#e3e7ef);border-radius:14px;padding:0 12px;background:#f5f3ff}
 @media screen{html[data-theme=dark] .ic-evday{background:rgba(124,58,237,.12);border-color:rgba(255,255,255,.08)}}
+/* logo in dark mode (19 Dec 2026): img/logo-full-dark.png = the same logo, white background see-through, "TK" light; the light one stays for light mode */
+.lg-d{display:none}
+@media screen{html[data-theme=dark] .lg-l{display:none}html[data-theme=dark] .lg-d{display:block}
+  html[data-theme=dark] .hr-splash-logo.lg-d{background:none;box-shadow:none;padding:0;filter:drop-shadow(0 10px 30px rgba(0,0,0,.45))}}
+/* เอกสารรวม (19 Dec 2026): who-sees picker in the shared document dialog + timetable clear button */
+.in-ttbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.in-aud{display:flex;align-items:center;gap:6px;margin:3px 0;color:var(--ink-700,#334155);overflow-wrap:anywhere}
+.in-audf{border:0;padding:0;margin:0;min-width:0}
+.in-audf legend{font-weight:600;margin-bottom:8px;padding:0}
+.in-audr{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.in-audr .ic-chip{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:2px solid var(--line,#e3e7ef);border-radius:999px;background:var(--white,#fff);cursor:pointer;font-weight:500}
+.in-audr .ic-chip input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.in-audr .ic-chip:has(input:checked){border-color:#A60000;background:#fff1f1;color:#A60000}
+.in-audr .ic-chip:has(input:focus-visible){outline:2px solid #A60000;outline-offset:2px}
+.in-audp{border:1px solid var(--line,#e3e7ef);border-radius:14px;padding:10px 12px;margin-bottom:8px;display:grid;gap:4px}
+.in-audp[hidden]{display:none}
+.in-audi{display:flex;align-items:flex-start;gap:10px;min-height:40px;padding:6px 4px;border-radius:10px;cursor:pointer;overflow-wrap:anywhere}
+.in-audi[hidden]{display:none}
+.in-audi input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:#A60000}
+.in-audi:hover{background:rgba(166,0,0,.05)}
+.in-audtool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px) auto;gap:8px;align-items:center}
+.in-audbtn{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.in-audlist{max-height:min(46vh,360px);overflow:auto;border-top:1px solid var(--line,#e3e7ef);padding-top:4px}
+.in-audn{margin:4px 0 0;font-weight:600;color:#A60000}
+@media (max-width:640px){.in-audtool{grid-template-columns:1fr}.in-audbtn .btn,.in-ttbtns .btn{min-height:44px;flex:1}.in-ttbtns{width:100%}}
+@media screen{html[data-theme=dark] .in-audr .ic-chip{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12)}
+  html[data-theme=dark] .in-audr .ic-chip:has(input:checked){background:rgba(255,77,85,.16);border-color:#FF4D55;color:#FFB3B7}
+  html[data-theme=dark] .in-audp,html[data-theme=dark] .in-audlist{border-color:rgba(255,255,255,.08)}
+  html[data-theme=dark] .in-audn{color:#FF8A90}html[data-theme=dark] .in-aud{color:var(--ink-700)}}

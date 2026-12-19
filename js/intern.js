@@ -715,15 +715,17 @@
   /* ---------------------------------------------------------------- เอกสารที่เกี่ยวข้อง (19 Dec 2026): เอกสารส่งตัว, แผน / ปฏิทินการฝึก …
      added by the intern job (also from the add / edit form), read by the student teacher (menu นิเทศ), the mentor and readers; files open by signed link */
   const DOC_KIND = { refer: 'เอกสารส่งตัว', plan: 'แผน / ปฏิทินการฝึก', eval: 'แบบประเมินของมหาวิทยาลัย', order: 'หนังสือ / คำสั่ง', other: 'อื่น ๆ' };
-  const docsOf = (id) => (Store.internDocs || []).filter((d) => d.intern_id === id);
+  const docsOf = (id) => (Store.internDocs || []).filter((d) => d.intern_id === id)
+    .concat(sharedFor((Store.interns || []).find((x) => x.id === id) || (Store.intern && Store.intern.id === id ? Store.intern : null)))
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   const canDocs = () => !Store.isIntern() && Store.job('intern');
   const docTitle = (f, kind) => (String((f && f.name) || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, 120) || DOC_KIND[kind] || 'เอกสาร');
   const docRow = (d, edit) => `<div class="list-row in-doc"><span class="in-docic">${isPdf(d.file) ? icon('file-text', 'i20')
       : `<button type="button" class="hr-thumb" data-action="intern-leave-file" data-path="${esc(d.file)}" aria-label="เปิดรูป ${esc(d.title)}">${UI.picImg('hr-intern', d.file, 'alt="" loading="lazy"')}</button>`}</span>
-      <div class="grow"><b>${esc(d.title)}</b> <span class="badge b-info">${esc(DOC_KIND[d.kind] || d.kind)}</span>
+      <div class="grow"><b>${esc(d.title)}</b> <span class="badge b-info">${esc(DOC_KIND[d.kind] || d.kind)}</span>${d.shared ? ' <span class="badge b-neutral">เอกสารรวม</span>' : ''}
         <div class="muted small">${esc(fmtDate(d.at, true))}${d.by_name ? ' · ' + esc(d.by_name) : ''}</div></div>
       <div class="in-docact"><button type="button" class="btn sm ghost" data-action="intern-leave-file" data-path="${esc(d.file)}">${icon('external-link', 'i16')} เปิด</button>
-      ${edit ? `<button type="button" class="btn sm ghost" data-action="intern-doc-del" data-id="${esc(d.id)}" aria-label="ลบเอกสาร ${esc(d.title)}">${icon('trash-2', 'i16')}</button>` : ''}</div></div>`;
+      ${edit && !d.shared ? `<button type="button" class="btn sm ghost" data-action="intern-doc-del" data-id="${esc(d.id)}" aria-label="ลบเอกสาร ${esc(d.title)}">${icon('trash-2', 'i16')}</button>` : ''}</div></div>`;
   function docSection(x) {
     const list = docsOf(x.id), edit = canDocs();
     if (!list.length && !edit) return `<div class="card" id="in-docs"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารที่เกี่ยวข้อง</h3></div>
@@ -759,6 +761,124 @@
     const d = (Store.internDocs || []).find((y) => y.id === id); if (!d) return;
     if (!(await UI.confirm(`ลบเอกสาร "${d.title}"? นักศึกษาจะไม่เห็นเอกสารนี้อีก`, { title: 'ลบเอกสาร', ok: 'ลบเอกสาร', tone: 'danger' }))) return;
     await Store.internDocRemove(id); App.render(); toast('ลบเอกสารแล้ว');
+  }
+  /* ---------------------------------------------------------------- เอกสารรวม (19 Dec 2026): one file for many student teachers at once
+     (hr_intern_shared_docs): who sees = everyone · universities · chosen people. Managed on the staff tab เอกสาร (intern job);
+     each student teacher sees the ones that reach them together with their own documents (menu นิเทศ). */
+  const AUD = { all: 'นักศึกษาทุกคน', uni: 'ตามมหาวิทยาลัย', pick: 'เลือกรายคน' };
+  const uniOf = (x) => String((x && x.university) || '').trim();
+  // student teachers only receive rows that reach them (RLS; the audience columns are not read in intern mode)
+  const reaches = (d, x) => !!x && (Store.isIntern() || d.audience === 'all' || (d.audience === 'uni' && (d.unis || []).includes(uniOf(x))) || (d.audience === 'pick' && (d.ids || []).includes(x.id)));
+  const sharedFor = (x) => (Store.internShared || []).filter((d) => reaches(d, x)).map((d) => ({ ...d, shared: true }));
+  const reachList = (d) => (Store.interns || []).filter((x) => reaches(d, x));
+  const audText = (d) => (d.audience === 'all' ? 'นักศึกษาทุกคน' : d.audience === 'uni' ? (d.unis || []).join(', ') : `เลือก ${(d.ids || []).length} คน`);
+  function sharedRow(d, edit) {
+    const n = reachList(d).length;
+    return `<div class="list-row in-doc"><span class="in-docic">${isPdf(d.file) ? icon('file-text', 'i20')
+        : `<button type="button" class="hr-thumb" data-action="intern-leave-file" data-path="${esc(d.file)}" aria-label="เปิดรูป ${esc(d.title)}">${UI.picImg('hr-intern', d.file, 'alt="" loading="lazy"')}</button>`}</span>
+      <div class="grow"><b>${esc(d.title)}</b> <span class="badge b-info">${esc(DOC_KIND[d.kind] || d.kind)}</span>
+        <div class="small in-aud">${icon(d.audience === 'all' ? 'users' : d.audience === 'uni' ? 'school' : 'user-check', 'i16')} ${esc(audText(d))} <span class="muted">· เห็น ${esc(n)} คน</span></div>
+        <div class="muted small">${esc(fmtDate(d.at, true))}${d.by_name ? ' · ' + esc(d.by_name) : ''}</div></div>
+      <div class="in-docact"><button type="button" class="btn sm ghost" data-action="intern-leave-file" data-path="${esc(d.file)}">${icon('external-link', 'i16')} เปิด</button>
+      ${edit ? `<button type="button" class="btn sm blue" data-action="intern-shared-edit" data-id="${esc(d.id)}">${icon('users', 'i16')} ใครเห็น</button>
+        <button type="button" class="btn sm ghost" data-action="intern-shared-del" data-id="${esc(d.id)}" aria-label="ลบเอกสาร ${esc(d.title)}">${icon('trash-2', 'i16')}</button>` : ''}</div></div>`;
+  }
+  function docsTab(q) {
+    const edit = canDocs(), qq = String(q.dq || '').trim().toLowerCase();
+    const list = (Store.internShared || []).filter((d) => !qq || (d.title + ' ' + audText(d)).toLowerCase().includes(qq));
+    const own = (Store.internDocs || []).length;
+    return `<div class="card" id="in-shared"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารรวม (${(Store.internShared || []).length})</h3>
+        ${edit ? `<button type="button" class="btn sm primary" data-action="intern-shared-new">${icon('file-plus', 'i16')} เพิ่มเอกสาร</button>` : ''}</div>
+      <p class="muted small iw-pad">${edit ? 'แนบครั้งเดียว แล้วเลือกว่าใครเห็น: นักศึกษาทุกคน (รวมคนที่ลงทะเบียนภายหลัง) · ตามมหาวิทยาลัย · เลือกรายคน นักศึกษาเปิดดูได้ที่เมนู นิเทศ ครูพี่เลี้ยงเห็นเอกสารที่ส่งถึงนักศึกษาในความดูแล'
+        : 'เอกสารที่งานฝึกประสบการณ์วิชาชีพส่งถึงนักศึกษาในความดูแลของคุณ'}${own ? ` · เอกสารรายบุคคล (เช่น เอกสารส่งตัว) อยู่ในหน้าของนักศึกษาแต่ละคน ${esc(own)} ไฟล์` : ''}</p>
+      ${(Store.internShared || []).length > 5 ? `<form class="toolbar" data-filter><input type="hidden" name="tab" value="docs"><input class="input" type="search" name="dq" value="${esc(q.dq || '')}" placeholder="ค้นหาชื่อเอกสาร / มหาวิทยาลัย" aria-label="ค้นหาเอกสาร"></form>` : ''}
+      ${list.map((d) => sharedRow(d, edit)).join('') || UI.empty(edit ? 'ยังไม่มีเอกสารรวม · กด "เพิ่มเอกสาร"' : 'ยังไม่มีเอกสาร', 'folder-open')}</div>`;
+  }
+  // who sees: radios + university ticks + a searchable people list (tick all shown / clear), live count
+  function audHtml(d) {
+    const all = (Store.interns || []).slice().sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || fullName(a).localeCompare(fullName(b), 'th'));
+    const unis = [...new Set(all.map(uniOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+    const aud = (d && d.audience) || 'all', selU = new Set((d && d.unis) || []), selI = new Set((d && d.ids) || []);
+    return `<fieldset class="field full in-audf"><legend>ใครเห็นเอกสารนี้ <span class="req">*</span></legend>
+        <div class="in-audr">${Object.entries(AUD).map(([k, t]) => `<label class="ic-chip"><input type="radio" name="aud" value="${k}"${aud === k ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>
+        <div class="in-audp" data-p="uni"${aud === 'uni' ? '' : ' hidden'}>${unis.length ? unis.map((u) => `<label class="in-audi"><input type="checkbox" name="uni" value="${esc(u)}"${selU.has(u) ? ' checked' : ''}><span>${esc(u)} <span class="muted small">(${all.filter((x) => uniOf(x) === u).length} คน)</span></span></label>`).join('')
+          : '<p class="muted small">ยังไม่มีนักศึกษาที่กรอกมหาวิทยาลัย</p>'}</div>
+        <div class="in-audp" data-p="pick"${aud === 'pick' ? '' : ' hidden'}>
+          <div class="in-audtool"><input class="input" type="search" id="aud-q" placeholder="พิมพ์ชื่อ / ชื่อเล่น / มหาวิทยาลัย" aria-label="ค้นหานักศึกษา">
+            <select class="select" id="aud-u" aria-label="กรองมหาวิทยาลัย">${opts(unis.map((u) => [u, u]), '', 'ทุกมหาวิทยาลัย')}</select>
+            <label class="in-audi"><input type="checkbox" id="aud-act" checked><span>เฉพาะที่กำลังฝึก</span></label></div>
+          <div class="in-audbtn"><button type="button" class="btn sm blue" id="aud-all">${icon('check-check', 'i16')} เลือกทั้งหมดที่แสดง</button><button type="button" class="btn sm ghost" id="aud-none">${icon('x', 'i16')} ล้างที่เลือก</button></div>
+          <div class="in-audlist">${all.map((x) => `<label class="in-audi" data-name="${esc((fullName(x) + ' ' + (x.nick || '') + ' ' + uniOf(x)).toLowerCase())}" data-uni="${esc(uniOf(x))}" data-act="${x.active ? 1 : 0}"><input type="checkbox" name="pick" value="${esc(x.id)}"${selI.has(x.id) ? ' checked' : ''}><span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''} <span class="muted small">· ${esc(uniOf(x) || 'ไม่ระบุมหาวิทยาลัย')}${x.active ? '' : ' · จบการฝึกแล้ว'}</span></span></label>`).join('')}</div>
+        </div>
+        <p class="in-audn" id="aud-n" aria-live="polite"></p></fieldset>`;
+  }
+  function audValue(form) {
+    const aud = (form.querySelector('input[name="aud"]:checked') || {}).value || 'all';
+    return { audience: aud, unis: aud === 'uni' ? [...form.querySelectorAll('input[name="uni"]:checked')].map((i) => i.value) : [],
+      ids: aud === 'pick' ? [...form.querySelectorAll('input[name="pick"]:checked')].map((i) => i.value) : [] };
+  }
+  function audBind(form) {
+    const panes = form.querySelectorAll('.in-audp'), n = form.querySelector('#aud-n');
+    const count = () => { const v = audValue(form); n.textContent = `นักศึกษาที่จะเห็นเอกสารนี้ ${reachList(v).length} คน${v.audience === 'all' ? ' (รวมคนที่ลงทะเบียนภายหลัง)' : ''}`; };
+    const filter = () => {
+      const q = (form.querySelector('#aud-q').value || '').trim().toLowerCase(), u = form.querySelector('#aud-u').value, act = form.querySelector('#aud-act').checked;
+      form.querySelectorAll('.in-audlist .in-audi').forEach((l) => { l.hidden = !((!q || l.dataset.name.includes(q)) && (!u || l.dataset.uni === u) && (!act || l.dataset.act === '1')); });
+    };
+    form.addEventListener('change', (e) => {
+      if (e.target.name === 'aud') panes.forEach((p) => { p.hidden = p.dataset.p !== e.target.value; });
+      if (e.target.id === 'aud-u' || e.target.id === 'aud-act') filter();
+      count();
+    });
+    form.querySelector('#aud-q').addEventListener('input', filter);
+    const tick = (on) => { form.querySelectorAll('.in-audlist .in-audi').forEach((l) => { if (!l.hidden) l.querySelector('input').checked = on; }); count(); };
+    form.querySelector('#aud-all').addEventListener('click', () => tick(true));
+    form.querySelector('#aud-none').addEventListener('click', () => { form.querySelectorAll('input[name="pick"]').forEach((i) => { i.checked = false; }); count(); });
+    filter(); count();
+  }
+  function audCheck(v) {
+    if (v.audience === 'uni' && !v.unis.length) throw new Error('เลือกมหาวิทยาลัยอย่างน้อย 1 แห่ง');
+    if (v.audience === 'pick' && !v.ids.length) throw new Error('เลือกนักศึกษาอย่างน้อย 1 คน');
+  }
+  function sharedDialog(id) {
+    if (!canDocs()) return;
+    const d = id ? (Store.internShared || []).find((y) => y.id === id) : null;
+    if (id && !d) return;
+    const dlg = UI.dialog({
+      title: d ? 'แก้เอกสาร · ใครเห็น' : 'เพิ่มเอกสารรวม', submitLabel: d ? 'บันทึก' : 'บันทึกเอกสาร', size: 'lg',
+      body: `<div class="form-grid">${d ? `<div class="field"><label>ประเภทเอกสาร</label><select class="select" id="doc-kind">${opts(Object.entries(DOC_KIND), d.kind)}</select></div>` : docFields('other')}
+        <div class="field full"><label for="doc-title">ชื่อเอกสาร${d ? ' <span class="req">*</span>' : ' (ถ้าเว้นว่าง ใช้ชื่อไฟล์)'}</label><input class="input" id="doc-title" maxlength="120"${d ? ' required' : ''} value="${esc(d ? d.title : '')}" placeholder="เช่น คู่มือการฝึกประสบการณ์วิชาชีพ"></div>
+        ${audHtml(d)}</div>`,
+      onSubmit: async (v, form) => {
+        const a = audValue(form); audCheck(a);
+        const kind = form.querySelector('#doc-kind').value, title = form.querySelector('#doc-title').value.trim();
+        if (d) {
+          await Store.internSharedSave({ id: d.id, kind, title, ...a });
+          await Store.loadInterns(true); App.render(); toast('บันทึกแล้ว'); return;
+        }
+        const files = Array.from(form.querySelector('#doc-files').files || []);
+        if (!files.length) throw new Error('เลือกไฟล์ก่อน');
+        if (files.length > 5) throw new Error('เลือกได้ครั้งละไม่เกิน 5 ไฟล์');
+        for (let i = 0; i < files.length; i++) await Store.internSharedAdd(files[i], { kind, title: files.length === 1 && title ? title : docTitle(files[i], kind), ...a }, i);
+        await Store.loadInterns(true); App.render(); toast(`เพิ่มเอกสารแล้ว ${files.length} ไฟล์ · นักศึกษาที่เห็น ${reachList(a).length} คน`);
+      },
+    });
+    audBind(dlg.form);
+  }
+  async function sharedDel(id) {
+    const d = (Store.internShared || []).find((y) => y.id === id); if (!d) return;
+    if (!(await UI.confirm(`ลบเอกสาร "${d.title}"? นักศึกษาทุกคนที่เห็นอยู่จะไม่เห็นเอกสารนี้อีก`, { title: 'ลบเอกสารรวม', ok: 'ลบเอกสาร', tone: 'danger' }))) return;
+    await Store.internSharedRemove(id); App.render(); toast('ลบเอกสารแล้ว');
+  }
+  // the timetable of one student teacher, all periods at once (intern job; one call ≤ 100 removals, a person has ≤ 80 cells)
+  async function ttClear(internId) {
+    const x = (Store.interns || []).find((y) => y.id === internId), tt = Store.internTts.get(internId);
+    if (!x || !tt || !canTt()) return;
+    const ids = (tt.slots || []).map((s) => s.id);
+    if (!ids.length) return;
+    const ok = await UI.confirm(`ล้างตารางสอนของ ${fullName(x)} ทั้งหมด ${ids.length} คาบ? (ภาคเรียนที่ ${tt.term}/${tt.year}) เพิ่มใหม่ได้จาก "เพิ่มคาบจากตารางครู"`, {
+      title: 'ล้างตารางสอนทั้งหมด', ok: 'ล้างทั้งหมด', tone: 'danger',
+      run: async () => { try { await Store.internSlotsSave(internId, [], ids); await Store.internTt(internId, true); } catch (er) { toast('ล้างไม่สำเร็จ: ' + errText(er)); return false; } } });
+    if (ok) { toast(`ล้างตารางสอนแล้ว ${ids.length} คาบ`); App.render(); }
   }
   function evalSection(x) {
     const list = evalsOf(x.id), act = list.filter((e) => !e.cancelled_at).length, can = canDeduct(x), full = act >= 5;
@@ -902,7 +1022,7 @@
   }
   function ttCard(x, tt, edit) {
     const term = tt && tt.year ? ` <span class="muted small">ภาคเรียนที่ ${esc(tt.term)}/${esc(tt.year)}</span>` : '';
-    const btn = edit && tt ? `<button type="button" class="btn sm blue" data-action="intern-tt-pick" data-intern="${esc(x.id)}">${icon('copy-plus', 'i16')} เพิ่มคาบจากตารางครู</button>` : '';
+    const btn = edit && tt ? `<div class="in-ttbtns">${(tt.slots || []).length ? `<button type="button" class="btn sm ghost" data-action="intern-tt-clear" data-intern="${esc(x.id)}">${icon('eraser', 'i16')} ล้างตารางทั้งหมด</button>` : ''}<button type="button" class="btn sm blue" data-action="intern-tt-pick" data-intern="${esc(x.id)}">${icon('copy-plus', 'i16')} เพิ่มคาบจากตารางครู</button></div>` : '';
     const head = `<div class="card" id="in-tt"><div class="card-head"><h3>${icon('calendar-days', 'i16')} ตารางสอน${term}</h3>${btn}</div>`;
     if (!tt) return head + `<p class="muted ic-pad">ยังเปิดตารางสอนไม่ได้ในตอนนี้ ลองโหลดหน้าใหม่อีกครั้ง</p></div>`;
     const n = (tt.slots || []).length;
@@ -1472,7 +1592,7 @@
       && (q.watch !== '1' || IW().watchReasons(x).length > 0) && (q.join !== '1' || !!x.join_pending));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
-    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'work' ? 'work' : q.tab === 'sign' ? 'sign' : q.tab === 'fb' && off ? 'fb' : q.tab === 'codes' && off ? 'codes' : q.tab === 'req' ? 'req'
+    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'work' ? 'work' : q.tab === 'sign' ? 'sign' : q.tab === 'fb' && off ? 'fb' : q.tab === 'codes' && off ? 'codes' : q.tab === 'docs' ? 'docs' : q.tab === 'req' ? 'req'
       : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'watch', 'join', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
     const watchN = active.filter((x) => IW().watchReasons(x).length).length;
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
@@ -1500,8 +1620,8 @@
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=req" class="${tab === 'req' ? 'on' : ''}">${icon('calendar-x', 'i16')} คำขอรออนุมัติ (${pendLeave})</button><button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
-        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'req' ? reqTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) + eventsCard(monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
+      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=docs" class="${tab === 'docs' ? 'on' : ''}">${icon('folder-open', 'i16')} เอกสาร (${(Store.internShared || []).length})</button><button data-href="#/intern?tab=req" class="${tab === 'req' ? 'on' : ''}">${icon('calendar-x', 'i16')} คำขอรออนุมัติ (${pendLeave})</button><button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
+        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'docs' ? docsTab(q) : tab === 'req' ? reqTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) + eventsCard(monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
@@ -1919,6 +2039,10 @@
     'intern-tt-cell': (b) => ttCellDialog(b.dataset.intern, Number(b.dataset.day), Number(b.dataset.period)),
     'intern-tt-pick': (b) => ttPickDialog(b.dataset.intern),
     'intern-doc-add': (b) => docDialog(b.dataset.intern),
+    'intern-shared-new': () => sharedDialog(),
+    'intern-shared-edit': (b) => sharedDialog(b.dataset.id),
+    'intern-shared-del': (b) => sharedDel(b.dataset.id),
+    'intern-tt-clear': (b) => ttClear(b.dataset.intern),
     'intern-doc-del': (b) => docDel(b.dataset.id),
     'intern-ev-new': () => evDialog(null, null),
     'intern-ev-edit': (b) => (b.dataset.src ? evDialog(null, b.dataset.src) : evDialog((Store.internEvents || []).find((e) => e.id === b.dataset.id), null)),
@@ -1936,5 +2060,5 @@
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { docsTab, sharedRow, sharedFor, reaches, reachList, audText, audHtml, audValue, ttClear, eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

@@ -218,6 +218,7 @@
     internAssists: [], internDuties: [], internDeptWeeks: [], internFeedback: [], internConf: null, // department help records (RLS: own, mentees, readers, the named teacher) / duties / department weeks / feedback (intern job + self) / summary signers
     internEvents: [],         // calendar events of the student teachers (hr_intern_calendar: academic + the intern job's layer; hidden ones only for the intern job)
     internCodes: [],          // registration codes (hr_intern_codes; RLS: intern job only, [] for everyone else / while the table is missing)
+    internShared: [],         // shared documents (hr_intern_shared_docs, 19 Dec 2026): RLS = intern job all, student teachers / mentors what reaches them
     internDocs: [],           // documents per student teacher (เอกสารส่งตัว …; RLS: intern job / readers, mentor, self; [] while the table is missing)
     internNews: [], internHelp: [], // announcements of the intern job (staff also get hidden ones) / help messages (RLS: own, mentees, readers); [] while the tables do not exist
     internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
@@ -272,13 +273,15 @@
       const fbP = soft(() => sb.from('hr_intern_feedback').select('intern_id,scores,comment,at,updated_at').limit(1000));
       const ccP = soft(() => sb.from('hr_intern_codes').select(CODE_COLS).order('created_at', { ascending: false }).limit(200));
       const dcP = soft(() => sb.from('hr_intern_docs').select(DOC_COLS).is('removed_at', null).order('at', { ascending: false }).limit(3000));
+      // a student teacher reads only rows that reach them, so the audience lists (other people's ids) are not asked for in intern mode
+      const shP = soft(() => sb.from('hr_intern_shared_docs').select(this.isIntern() ? 'id,kind,title,file,at' : 'id,kind,title,file,audience,unis,ids,by_name,at,updated_at').is('removed_at', null).order('at', { ascending: false }).limit(300));
       const cfP = soft(() => sb.from('hr_intern_conf').select('director_name,director_position,head_name,head_position').limit(1));
-      const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf, dc, cc, cal] = await Promise.all([
+      const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf, dc, cc, cal, sh] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
-        holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP, dcP, ccP, calP,
+        holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP, dcP, ccP, calP, shP,
       ]);
-      this.internDocs = dc; this.internCodes = cc; this.internEvents = cal;
+      this.internDocs = dc; this.internCodes = cc; this.internEvents = cal; this.internShared = sh;
       this.internAssists = as; this.internDuties = du; this.internDeptWeeks = dw; this.internFeedback = fb; this.internConf = cf[0] || null;
       this.interns = check(a); this.internDays = check(b);  // weekly logs are no longer read (16 Dec 2026: the school has none; the table stays)
       this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv; this.internDeds = de; this.internEvals = ev;
@@ -306,6 +309,19 @@
       const id = check(await sb.rpc('hr_intern_doc_add', { p_intern: internId, p_kind: kind, p_title: title, p_file: path }));
       this.interns = null; return id;
     },
+    // a shared document: upload shared/doc-<ms>.pdf|jpg first (pictures shrunk to 1600 px), then register it with who sees it
+    async internSharedAdd(file, p, i = 0) {
+      const pdf = file.type === 'application/pdf';
+      if (!pdf && !/^image\//.test(file.type || '')) throw new Error('แนบได้เฉพาะ PDF หรือรูปภาพ');
+      if (pdf && file.size > 5 * 1024 * 1024) throw new Error('ไฟล์ PDF ต้องไม่เกิน 5 MB');
+      const blob = pdf ? file : await window.UI.shrinkImage(file, 1600, 0.85);
+      const path = `shared/doc-${Date.now() + i}.${pdf ? 'pdf' : 'jpg'}`;
+      check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' }));
+      const id = check(await sb.rpc('hr_intern_shared_save', { p: { ...p, file: path } }));
+      this.interns = null; return id;
+    },
+    async internSharedSave(p) { const id = check(await sb.rpc('hr_intern_shared_save', { p })); this.interns = null; return id; },
+    async internSharedRemove(id) { check(await sb.rpc('hr_intern_shared_remove', { p_id: id })); this.internShared = (this.internShared || []).filter((d) => d.id !== id); this.interns = null; },
     async internCodeSave(p) { const r = check(await sb.rpc('hr_intern_code_save', { p })); this.interns = null; return r; },
     async internEventSave(p) { const id = check(await sb.rpc('hr_intern_event_save', { p })); this.interns = null; return id; },
     async internEventDelete(id) { check(await sb.rpc('hr_intern_event_delete', { p_id: id })); this.interns = null; },

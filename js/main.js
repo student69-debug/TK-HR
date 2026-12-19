@@ -628,7 +628,7 @@
     document.body.classList.add('auth-body');
     gate(`<div class="hr-auth">
       <div class="hr-auth-card card">
-        <div class="hr-auth-logo"><img src="img/logo-full.png?v=20261214c" alt="TK HR"><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
+        <div class="hr-auth-logo"><img class="lg-l" src="img/logo-full.png?v=20261214c" alt="TK HR"><img class="lg-d" src="img/logo-full-dark.png?v=20261219h" alt="TK HR" loading="lazy"><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
         <h2 class="hr-auth-title">เข้าสู่ระบบ</h2>
         <p class="muted small">ใช้บัญชีเดียวกับ Student Life · ครูที่ยังไม่มีบัญชี สมัครที่ <a href="${STUDENT_LIFE}" target="_blank" rel="noopener">Student Life</a> แล้วรอผู้ดูแลอนุมัติ</p>
         ${note ? `<div class="notice ${note.tone || 'danger'}">${icon('circle-alert', 'i16')}<span>${esc(note.text)}</span></div>` : ''}
@@ -673,7 +673,7 @@
   function joinScreen(code = joinCodeOf(location.hash)) {
     document.body.classList.add('auth-body');
     gate(`<div class="hr-auth"><div class="hr-auth-card card hr-join">
-      <div class="hr-auth-logo"><img src="img/logo-full.png?v=20261214c" alt="TK HR"><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
+      <div class="hr-auth-logo"><img class="lg-l" src="img/logo-full.png?v=20261214c" alt="TK HR"><img class="lg-d" src="img/logo-full-dark.png?v=20261219h" alt="TK HR" loading="lazy"><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
       <h2 class="hr-auth-title">สมัครนักศึกษาฝึกประสบการณ์</h2>
       <form class="hr-login" id="jn-code" novalidate>
         <div class="field"><label for="jn-c">รหัสสมัคร (ได้จากงานฝึกประสบการณ์วิชาชีพ)</label><div class="input-ic">${icon('key-round', 'i16')}<input class="input mono" id="jn-c" name="code" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}" placeholder="เช่น ABCD2345"></div></div>

@@ -131,6 +131,50 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(!/update public\.acad_events|insert into public\.acad_events|delete from public\.acad_events/i.test(mig), 'academic data never written');
     Object.assign(ictx.Store, { job: saved.job, isIntern: saved.isIntern }); ictx.UI.empty = saved.empty; ictx.Store.internEvents = [];
   });
+  test('เอกสารรวม (19 Dec 2026): one file for everyone / universities / chosen people; only the intern job manages; each student teacher sees what reaches them; timetable clear-all', () => {
+    const mig = fs.readFileSync(new URL('../db/migrations/20261219220000_hr_intern_shared_docs.sql', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    const saved = { job: ictx.Store.job, isIntern: ictx.Store.isIntern, empty: ictx.UI.empty, interns: ictx.Store.interns, docs: ictx.Store.internDocs };
+    ictx.UI.empty = (t) => '<div class="empty">' + t + '</div>';
+    ictx.Store.internDocs = [];
+    ictx.Store.interns = [{ id: 'a', first_name: 'ก', last_name: 'ข', university: 'ราชภัฏ ก', active: true }, { id: 'b', first_name: 'ค', last_name: 'ง', university: 'ราชภัฏ ข', active: true },
+      { id: 'c', first_name: 'จ', last_name: 'ฉ', university: ' ราชภัฏ ก ', active: false }];
+    ictx.Store.internShared = [{ id: 's0', kind: 'other', title: 'คู่มือ <img src=x>', file: 'shared/doc-1766100000001.pdf', audience: 'all', unis: [], ids: [], at: '2026-12-19T01:00:00Z' },
+      { id: 's1', kind: 'order', title: 'คำสั่ง', file: 'shared/doc-1766100000002.pdf', audience: 'uni', unis: ['ราชภัฏ ก'], ids: [], at: '2026-12-19T02:00:00Z' },
+      { id: 's2', kind: 'plan', title: 'นิเทศ', file: 'shared/doc-1766100000003.jpg', audience: 'pick', unis: [], ids: ['b'], at: '2026-12-19T03:00:00Z' }];
+    ictx.Store.isIntern = () => false; ictx.Store.job = () => false;
+    assert.deepEqual(I.reachList(ictx.Store.internShared[1]).map((x) => x.id), ['a', 'c'], 'university match ignores spaces around the name');
+    assert.equal(I.docsOf('a').map((d) => d.id).join(), 's1,s0', 'a: everyone + own university, newest first');
+    assert.equal(I.docsOf('b').map((d) => d.id).join(), 's2,s0', 'b: picked + everyone');
+    const ro = I.docsTab({});
+    assert.ok(ro.includes('คู่มือ &#60;img src=x&#62;') && !ro.includes('<img src=x>'), 'escaped');
+    assert.ok(!ro.includes('intern-shared-new') && !ro.includes('intern-shared-edit') && !ro.includes('intern-shared-del'), 'mentor reads only');
+    const sec = I.docSection(ictx.Store.interns[0]);
+    assert.ok(sec.includes('เอกสารรวม') && sec.includes('คำสั่ง'), 'student page shows shared docs with a badge');
+    ictx.Store.job = (k) => k === 'intern';
+    const ed = I.docsTab({});
+    assert.ok(ed.includes('data-action="intern-shared-new"') && ed.includes('data-action="intern-shared-edit" data-id="s1"') && ed.includes('data-action="intern-shared-del" data-id="s2"'), 'intern job: add / who sees / delete');
+    assert.ok(ed.includes('เห็น 2 คน') && ed.includes('เลือก 1 คน'), 'audience summary + count');
+    assert.ok(!I.docSection(ictx.Store.interns[0]).includes('intern-doc-del'), 'a shared doc is never deleted from one person\'s page');
+    const aud = I.audHtml(ictx.Store.internShared[1]);
+    assert.ok(aud.includes('value="ราชภัฏ ก" checked') && aud.includes('name="pick" value="b"') && aud.includes('id="aud-all"'), 'picker: universities ticked, people list, select all shown');
+    ictx.Store.isIntern = () => true;
+    assert.equal(I.sharedFor(ictx.Store.interns[1]).length, 3, 'intern mode: every row the database returned reaches them (no audience columns read)');
+    assert.ok(/this\.isIntern\(\) \? 'id,kind,title,file,at'/.test(store), 'student teachers do not read other people\'s ids');
+    assert.ok(/'intern-tt-clear'/.test(src) && /data-action="intern-tt-clear"/.test(src), 'timetable clear-all button');
+    ictx.Store.isIntern = () => false;
+    const ttx = { id: 'a' }, slot = { id: 't1', day: 1, period: 1, subject: 'ไทย' };
+    assert.ok(I.ttCard(ttx, { year: 2569, term: 2, periods: [{ period: 1, starts: '08:00', ends: '08:50' }], slots: [slot] }, true).includes('data-action="intern-tt-clear" data-intern="a"'), 'clear-all shown to the intern job when there are periods');
+    assert.ok(!I.ttCard(ttx, { year: 2569, term: 2, periods: [], slots: [] }, true).includes('intern-tt-clear'), 'not on an empty timetable');
+    assert.ok(!I.ttCard(ttx, { year: 2569, term: 2, periods: [], slots: [slot] }, false).includes('intern-tt-clear'), 'not for readers');
+    ['intern-shared-new', 'intern-shared-edit', 'intern-shared-del', 'intern-tt-clear'].forEach((a) => assert.ok(ictx.window.Intern.ACTIONS[a], a));
+    assert.ok(/alter table public\.hr_intern_shared_docs enable row level security/.test(mig) && /as restrictive/.test(mig) && /zz_readonly_guard/.test(mig), 'RLS, restrictive, guard');
+    for (const f of ['hr_intern_shared_save(jsonb)', 'hr_intern_shared_remove(uuid)']) assert.ok(mig.includes('revoke all on function public.' + f + ' from public, anon'), f + ' no anon');
+    assert.ok((mig.match(/security definer set search_path = ''/g) || []).length === 5 && /hr_job\('intern'\)/.test(mig), 'definer + search_path everywhere; intern job only');
+    assert.ok(/push_notify\(v_users, 'ฝึกประสบการณ์: มีเอกสารใหม่'/.test(mig) && !/push_notify\([^)]*first_name/.test(mig), 'push without names');
+    Object.assign(ictx.Store, { job: saved.job, isIntern: saved.isIntern, interns: saved.interns, internDocs: saved.docs, internShared: [] }); ictx.UI.empty = saved.empty;
+  });
   test('เอกสารที่เกี่ยวข้อง (19 Dec 2026): intern job adds / removes, everyone else reads; escaped; page, store and database agree', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
     const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
