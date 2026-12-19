@@ -735,7 +735,13 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     wctx.Store.internAssists = [1, 2, 3, 4, 5].map((i) => ({ id: 'h' + i, intern_id: 'w1', dept: 'budget', task: 'งาน<' + i + '>', periods: 1, teacher_name: 'ครู', status: 'approved', sign: 'w1/helpsign-176610000000' + i + '.jpg', at: today + 'T0' + i + ':00:00Z' }));
     wctx.Store.internDuties = [-20, -10, -1, 2, 5, 9].map((n, i) => ({ id: 'du' + i, intern_id: 'w1', day: add(today, n), start_time: '07:00', end_time: '07:30', place: 'ประตู', photo: n === -10 ? 'w1/duty-1766100000001.jpg' : null }));
     const h = IWk.selfWork(x);
-    assert.equal((h.match(/บันทึกเมื่อ/g) || []).length, 3, 'three newest help records');
+    assert.equal((h.match(/บันทึกเมื่อ/g) || []).length, 1, 'only the newest help record on the card');
+    assert.ok(/class="card iw-tap" id="iw-work" data-action="iw-assist-all"/.test(h) && /class="card iw-tap" id="iw-duty" data-action="iw-duty-all"/.test(h), 'tap the card = the whole list');
+    assert.equal((h.match(/data-action="iw-duty-done"/g) || []).length, 1, 'one duty on the card');
+    assert.equal(W.dayOfRow('help', { at: '2026-12-18T18:30:00Z' }), '2026-12-19', 'help record day = Bangkok date');
+    assert.equal(W.dayOfRow('duty', { day: '2026-12-05' }), '2026-12-05');
+    assert.ok(W.inRange('2026-12-05', '2026-12-01', '2026-12-05') && !W.inRange('2026-12-06', '', '2026-12-05') && W.inRange('2026-01-01', '', ''), 'date range');
+    assert.ok(/name="from"/.test(src) && /name="to"/.test(src) && /data-q=/.test(src), 'history window has a date filter');
     assert.ok(h.includes('data-action="iw-assist-all"') && h.includes('(5)'), 'history button for help records');
     assert.ok(h.includes('data-action="iw-duty-all"') && h.includes('(6)'), 'history button for duties');
     assert.ok(h.includes('งาน&#60;5&#62;') && !h.includes('งาน<5>'), 'escaped');

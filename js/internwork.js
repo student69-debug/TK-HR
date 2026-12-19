@@ -76,7 +76,7 @@
   /* ---------------------------------------------------------------- 4 department help records (student teacher files, teacher signs) */
   // student teacher: bar item ภาระงานเพิ่มเติม (19 Dec 2026, was on home) = this week's department + the newest help records and the duties
   // that need something; the whole history opens in a window ("ไม่ต้องเรียงประวัติมาขนาดนั้น … ให้กดเข้าไปอีกที")
-  const SHOW = 3;
+  const SHOW = 1;   // 19 Dec 2026 (user): only the newest on the card; tap the card = the whole list with a date filter
   const helpRow = (h) => `<div class="list-row iw-row"><div class="grow"><div class="iw-top"><b>${esc(deptName(h.dept))}</b> ${stB(h.status)}</div>
         <div>${esc(h.task)} · <b>${esc(h.periods)}</b> คาบ · ครู${esc(h.teacher_name || '')}</div>
         <div class="muted small">${icon('clock', 'i12')} บันทึกเมื่อ ${esc(fmtDate(h.at, true))}</div>
@@ -93,25 +93,44 @@
     const wk = monOf(bkk()), dep = deptOfWeek(x.id, wk), list = assistsOf(x.id), today = bkk();
     const ok = periodsOk(list), can = x.active !== false && L().inPeriod(x);
     const all = dutiesOf(x.id), now = dutyNow(all, today);
-    const more = (n, act, label) => n > SHOW ? `<div class="iw-more"><button type="button" class="btn sm ghost" data-action="${act}">${icon('history', 'i16')} ${label} (${n})</button></div>` : '';
-    return `<div class="card" id="iw-work"><div class="card-head"><h3>${icon('briefcase', 'i16')} ช่วยงานฝ่าย</h3>${can ? `<button type="button" class="btn sm primary" data-action="iw-assist-new">${icon('plus', 'i16')} บันทึกการช่วยงาน</button>` : ''}</div>
+    const more = (n, act, label) => n ? `<div class="iw-more"><button type="button" class="btn sm ghost" data-action="${act}">${icon('list-filter', 'i16')} ${label} (${n})</button></div>` : '';
+    return `<div class="card iw-tap" id="iw-work" data-action="iw-assist-all" title="แตะเพื่อดูรายการทั้งหมดและกรองวันที่"><div class="card-head"><h3>${icon('briefcase', 'i16')} ช่วยงานฝ่าย</h3>${can ? `<button type="button" class="btn sm primary" data-action="iw-assist-new">${icon('plus', 'i16')} บันทึกการช่วยงาน</button>` : ''}</div>
         <div class="iw-week">${icon('calendar-range', 'i16')}<span>สัปดาห์นี้ไปช่วยงาน <b>${dep ? esc(deptName(dep)) : 'ยังไม่ได้จัดฝ่าย'}</b></span><span class="muted small">รับรองแล้วรวม ${esc(ok)} คาบ · ${esc(list.length)} ครั้ง</span></div>
         ${list.slice(0, SHOW).map(helpRow).join('') || `<p class="muted small iw-pad">ไปช่วยงานฝ่ายแล้วกด "บันทึกการช่วยงาน" กรอกฝ่าย จำนวนคาบ ครูผู้มอบหมาย และงานที่ไปช่วย แล้วให้ครูเซ็นยืนยันในเครื่องได้เลย</p>`}
-        ${more(list.length, 'iw-assist-all', 'ดูประวัติการช่วยงานทั้งหมด')}</div>
-      <div class="card" id="iw-duty"><div class="card-head"><h3>${icon('shield-check', 'i16')} เวรของฉัน</h3></div>
+        ${more(list.length, 'iw-assist-all', 'ดูทั้งหมด · กรองวันที่')}</div>
+      <div class="card iw-tap" id="iw-duty" data-action="iw-duty-all" title="แตะเพื่อดูเวรทั้งหมดและกรองวันที่"><div class="card-head"><h3>${icon('shield-check', 'i16')} เวรของฉัน</h3></div>
         ${now.slice(0, SHOW).map((d) => dutyRow(d, today)).join('') || '<p class="muted small iw-pad">ไม่มีเวรที่ต้องทำในช่วงนี้ · งานฝึกประสบการณ์วิชาชีพเป็นผู้จัดเวร</p>'}
-        ${all.length > Math.min(now.length, SHOW) ? `<div class="iw-more"><button type="button" class="btn sm ghost" data-action="iw-duty-all">${icon('history', 'i16')} ดูประวัติเวรทั้งหมด (${all.length})</button></div>` : ''}
+        ${more(all.length, 'iw-duty-all', 'ดูเวรทั้งหมด · กรองวันที่')}
         <p class="muted small iw-pad">ยืนเวรแล้วแนบรูป 1 รูป (ตั้งแต่วันเวรถึง ${DUTY_GRACE} วันหลังจากนั้น) · ไม่แนบรูป = ขาดเวร</p></div>`;
   }
-  // the whole history in a window (newest first)
+  // the whole list in a window (newest first) with a date filter (from / to, quick ranges); the list scrolls inside the window
+  const dayOfRow = (kind, r) => (kind === 'duty' ? r.day : bkk(new Date(r.at)));
+  const inRange = (k, from, to) => (!from || k >= from) && (!to || k <= to);
   function historyDialog(kind) {
     const x = Store.intern; if (!x) return;
-    const today = bkk();
-    const body = kind === 'duty'
-      ? [...dutiesOf(x.id)].sort((p, q) => String(q.day).localeCompare(String(p.day))).map((d) => dutyRow(d, today)).join('') || UI.empty('ยังไม่มีเวร', 'shield-check')
-      : assistsOf(x.id).map(helpRow).join('') || UI.empty('ยังไม่มีการช่วยงาน', 'briefcase');
-    const d = UI.dialog({ title: kind === 'duty' ? 'ประวัติเวรทั้งหมด' : 'ประวัติการช่วยงานฝ่ายทั้งหมด', cancelLabel: 'ปิด', body: `<div class="iw-hist">${body}</div>` });
-    UI.hydratePhotos(d.form);
+    const today = bkk(), duty = kind === 'duty';
+    const rows = duty ? [...dutiesOf(x.id)].sort((p, q) => (q.day + q.start_time).localeCompare(p.day + p.start_time)) : assistsOf(x.id);
+    const quick = [['7', '7 วัน', addDays(today, -6), today], ['30', '30 วัน', addDays(today, -29), today], ['m', 'เดือนนี้', today.slice(0, 8) + '01', today], ['all', 'ทั้งหมด', '', '']];
+    const d = UI.dialog({ title: duty ? 'เวรของฉันทั้งหมด' : 'การช่วยงานฝ่ายทั้งหมด', cancelLabel: 'ปิด',
+      body: `<div class="iw-filt"><div class="iw-dates"><label class="field"><span>ตั้งแต่วันที่</span><input type="date" class="input" name="from"></label>
+        <label class="field"><span>ถึงวันที่</span><input type="date" class="input" name="to"></label></div>
+        <div class="chips iw-quick">${quick.map((q) => `<button type="button" class="chip" data-q="${q[0]}">${esc(q[1])}</button>`).join('')}</div>
+        <p class="muted small" data-count aria-live="polite"></p></div><div class="iw-hist" data-list></div>` });
+    const f = d.form, from = f.querySelector('[name=from]'), to = f.querySelector('[name=to]'), list = f.querySelector('[data-list]'), cnt = f.querySelector('[data-count]');
+    const draw = () => {
+      const a = from.value, b = to.value, lo = a && b && a > b ? b : a, hi = a && b && a > b ? a : b;
+      const shown = rows.filter((r) => inRange(dayOfRow(kind, r), lo, hi));
+      list.innerHTML = shown.map((r) => (duty ? dutyRow(r, today) : helpRow(r))).join('')
+        || UI.empty(rows.length ? 'ไม่มีรายการในช่วงวันที่นี้' : (duty ? 'ยังไม่มีเวร' : 'ยังไม่มีการช่วยงาน'), duty ? 'shield-check' : 'briefcase');
+      const p = duty ? '' : ` · รวม ${shown.filter((h) => h.status === 'approved').reduce((n, h) => n + (Number(h.periods) || 0), 0)} คาบ`;
+      cnt.textContent = `พบ ${shown.length} จาก ${rows.length} รายการ${p}`;
+      f.querySelectorAll('[data-q]').forEach((c) => { const q = quick.find((v) => v[0] === c.dataset.q); c.classList.toggle('on', q[2] === a && q[3] === b); });
+      if (window.lucide) lucide.createIcons();
+      UI.hydratePhotos(list);
+    };
+    from.addEventListener('input', draw); to.addEventListener('input', draw);
+    f.querySelectorAll('[data-q]').forEach((c) => c.addEventListener('click', () => { const q = quick.find((v) => v[0] === c.dataset.q); from.value = q[2]; to.value = q[3]; draw(); }));
+    draw();
   }
   // the help form: department (this week's preset), teacher found by typing, task, periods + the teacher's signature right here;
   // saved = final at once, no notice to the teacher; date / time = the server's at save (19 Dec 2026)
@@ -408,5 +427,5 @@
   };
   if (window.Intern && window.Intern.ACTIONS) Object.assign(window.Intern.ACTIONS, ACTIONS);
   window.InternWork = { reminder, selfWork, staffWork, workTab, signTab, feedbackCard, feedbackTab, watchReasons, watchBadges, certHtml, reportPart, reportSheets, pendingSigns, mySigns, ACTIONS,
-    _test: { dutyNow, historyDialog, DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
+    _test: { dutyNow, historyDialog, dayOfRow, inRange, DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
 })();

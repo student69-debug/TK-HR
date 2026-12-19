@@ -991,5 +991,16 @@ html[data-theme=dark] :is(.rp,.rp-a4,.rp-official,.rp-preview) :is(h2,h3,b,th,td
 .ih-photo-full img{display:block;width:min(100%,420px);aspect-ratio:1/1;object-fit:cover;border-radius:20px;background:var(--ink-100,#eef1f6)}
 .iw-more{padding:4px 16px 12px}
 .iw-hist{display:flex;flex-direction:column}
+/* 19 Dec 2026: the work cards open the whole list; the window has a date filter */
+.card.iw-tap{cursor:pointer;transition:box-shadow .18s,transform .18s}
+.card.iw-tap:hover{box-shadow:0 8px 22px rgba(166,0,0,.14);transform:translateY(-1px)}
+.card.iw-tap .iw-more .btn{width:100%;justify-content:center}
+.iw-filt{display:flex;flex-direction:column;gap:8px;padding-bottom:10px;margin-bottom:4px;border-bottom:1px solid var(--line,#E3E7EF)}
+.iw-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.iw-dates .field{margin:0;min-width:0}
+.iw-dates .input{width:100%;min-width:0;-webkit-appearance:none;appearance:none}
+.iw-quick .chip{height:36px}
+@media (max-width:640px){.iw-quick .chip{height:44px;padding:0 14px}}
+@media (prefers-reduced-motion:reduce){.card.iw-tap,.card.iw-tap:hover{transition:none;transform:none}}
 
 body.intern-mode .tabbar a[data-tv="work"] span{white-space:nowrap;font-size:10px;letter-spacing:-.2px;overflow:visible}  /* "ภาระงานเพิ่มเติม" on one line (19 Dec 2026) */
