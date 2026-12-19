@@ -640,8 +640,10 @@
           <button class="btn secondary" type="button" data-google>${icon('chrome', 'i16')} เข้าสู่ระบบด้วยบัญชี Google</button>
           <div id="li-msg" aria-live="polite"></div>
         </form>
+        <div class="hr-join-row"><span class="muted small">นักศึกษาฝึกประสบการณ์ที่ยังไม่มีบัญชี</span><a class="btn green" href="#/join" data-join>${icon('user-plus', 'i16')} สมัครด้วยรหัสสมัคร</a></div>
       </div></div>`);
     const f = document.getElementById('hr-login'), msg = document.getElementById('li-msg');
+    gateEl.querySelector('[data-join]').addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', location.pathname + '#/join'); joinScreen(''); });
     pwEye(f);
     const say = (t, tone = 'danger') => { msg.innerHTML = `<div class="notice ${tone}">${icon('circle-alert', 'i16')}<span>${esc(t)}</span></div>`; refreshIcons(); };
     f.addEventListener('submit', async (e) => {
@@ -661,6 +663,80 @@
       if (!email) { say('กรอกอีเมลก่อน แล้วกด "ลืมรหัสผ่าน?" อีกครั้ง', 'info'); f.email.focus(); return; }
       try { await Store.resetPassword(email); say('ถ้าอีเมลนี้มีบัญชี ระบบส่งลิงก์ตั้งรหัสผ่านใหม่ไปแล้ว · ดูในกล่องจดหมาย', 'success'); } catch (err) { say(errText(err)); }
     });
+  }
+
+  /* student teacher self sign-up (19 Dec 2026): #/join?code=XXXXXXXX (QR / link from the intern job). Step 1 checks the code (signed-out RPC:
+     valid or why not + the round), step 2 = the student's own details + e-mail / password → signUp with meta hr_join; the shared handle_new_user
+     creates the student teacher (role intern, waiting for the intern job to confirm). A wrong / full / expired code = sign-up refused by the database. */
+  const JOIN_WHY = { invalid: 'ไม่พบรหัสสมัครนี้ ตรวจตัวอักษรอีกครั้ง', expired: 'รหัสสมัครนี้หมดอายุแล้ว', full: 'รหัสสมัครนี้มีผู้สมัครครบจำนวนแล้ว', closed: 'รหัสสมัครนี้ปิดแล้ว', busy: 'มีการลองรหัสผิดมากเกินไป รอสักครู่แล้วลองใหม่' };
+  const joinCodeOf = (h) => (new URLSearchParams((h.split('?')[1] || '')).get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  function joinScreen(code = joinCodeOf(location.hash)) {
+    document.body.classList.add('auth-body');
+    gate(`<div class="hr-auth"><div class="hr-auth-card card hr-join">
+      <div class="hr-auth-logo"><img src="img/logo-full.png?v=20261214c" alt="TK HR"><span>กลุ่มบริหารงานบุคคล<br>โรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม</span></div>
+      <h2 class="hr-auth-title">สมัครนักศึกษาฝึกประสบการณ์</h2>
+      <form class="hr-login" id="jn-code" novalidate>
+        <div class="field"><label for="jn-c">รหัสสมัคร (ได้จากงานฝึกประสบการณ์วิชาชีพ)</label><div class="input-ic">${icon('key-round', 'i16')}<input class="input mono" id="jn-c" name="code" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}" placeholder="เช่น ABCD2345"></div></div>
+        <button class="btn primary" type="submit">${icon('search-check', 'i16')} ตรวจรหัสสมัคร</button>
+        <div id="jn-msg" aria-live="polite"></div></form>
+      <form class="hr-login" id="jn-form" novalidate hidden>
+        <div class="form-grid">
+          <div class="field"><label for="jn-prefix">คำนำหน้า <span class="req">*</span></label><select class="select" id="jn-prefix" name="prefix" required><option value="">เลือก</option><option>นาย</option><option>นางสาว</option><option>นาง</option></select></div>
+          <div class="field"><label for="jn-nick">ชื่อเล่น</label><input class="input" id="jn-nick" name="nick" maxlength="40"></div>
+          <div class="field"><label for="jn-first">ชื่อ <span class="req">*</span></label><input class="input" id="jn-first" name="first_name" required maxlength="80" autocomplete="given-name"></div>
+          <div class="field"><label for="jn-last">นามสกุล <span class="req">*</span></label><input class="input" id="jn-last" name="last_name" required maxlength="80" autocomplete="family-name"></div>
+          <div class="field"><label for="jn-phone">เบอร์โทร <span class="req">*</span></label><input class="input" id="jn-phone" name="phone" required ${UI.numAttrs('phone')}></div>
+          <div class="field"><label for="jn-uni">มหาวิทยาลัย <span class="req">*</span></label><input class="input" id="jn-uni" name="university" required maxlength="160"></div>
+          <div class="field"><label for="jn-major">สาขาวิชา <span class="req">*</span></label><input class="input" id="jn-major" name="major" required maxlength="160"></div>
+          <div class="field"><label for="jn-sup">อาจารย์นิเทศ (มหาวิทยาลัย)</label><input class="input" id="jn-sup" name="supervisor" maxlength="160"></div>
+          <div class="field full"><label for="jn-email">อีเมล (ใช้เข้าสู่ระบบ) <span class="req">*</span></label><input class="input" id="jn-email" type="email" name="email" required maxlength="200" autocomplete="email"></div>
+          <div class="field"><label for="jn-pw">รหัสผ่าน (อย่างน้อย 8 ตัว) <span class="req">*</span></label><input class="input" id="jn-pw" type="password" name="pw" minlength="8" required autocomplete="new-password"></div>
+          <div class="field"><label for="jn-pw2">พิมพ์รหัสผ่านอีกครั้ง <span class="req">*</span></label><input class="input" id="jn-pw2" type="password" name="pw2" minlength="8" required autocomplete="new-password"></div>
+        </div>
+        <p class="muted small">สมัครแล้วเข้าสู่ระบบได้ทันที · ลงเวลาได้เมื่อเจ้าหน้าที่งานฝึกประสบการณ์ยืนยันการสมัครแล้ว</p>
+        <button class="btn primary" type="submit">${icon('user-plus', 'i16')} สมัครสมาชิก</button>
+        <div id="jn-msg2" aria-live="polite"></div></form>
+      <a class="btn ghost" href="#/" data-back>${icon('arrow-left', 'i16')} กลับไปหน้าเข้าสู่ระบบ</a>
+    </div></div>`);
+    const fc = document.getElementById('jn-code'), ff = document.getElementById('jn-form');
+    const say = (id, t, tone = 'danger') => { document.getElementById(id).innerHTML = t ? `<div class="notice ${tone}">${icon(tone === 'success' ? 'circle-check' : 'circle-alert', 'i16')}<span>${esc(t)}</span></div>` : ''; refreshIcons(); };
+    gateEl.querySelector('[data-back]').addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', location.pathname + '#/'); authScreen(); });
+    pwEye(ff);
+    let ok = '';
+    const checkCode = async () => {
+      const c = fc.code.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (c.length !== 8) { say('jn-msg', 'รหัสสมัครมี 8 ตัวอักษร'); return; }
+      const btn = fc.querySelector('button'); btn.disabled = true;
+      try {
+        const r = await Store.joinCheck(c);
+        if (!r || !r.ok) { ok = ''; ff.hidden = true; say('jn-msg', JOIN_WHY[r && r.reason] || 'รหัสสมัครใช้ไม่ได้'); return; }
+        ok = c; fc.code.value = c;
+        say('jn-msg', `รหัสถูกต้อง · ${r.label || ''}${r.term && r.year ? ` (ภาคเรียนที่ ${r.term}/${r.year})` : ''} · กรอกข้อมูลด้านล่าง`, 'success');
+        ff.hidden = false; ff.first_name.focus();
+      } catch (err) { say('jn-msg', 'ตรวจรหัสไม่สำเร็จ: ' + errText(err)); } finally { btn.disabled = false; }
+    };
+    fc.addEventListener('submit', (e) => { e.preventDefault(); checkCode(); });
+    fc.code.addEventListener('input', () => { if (ok && fc.code.value.toUpperCase().replace(/[^A-Z0-9]/g, '') !== ok) { ok = ''; ff.hidden = true; say('jn-msg', ''); } });
+    ff.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!ok) { say('jn-msg2', 'ตรวจรหัสสมัครก่อน'); return; }
+      if (!ff.checkValidity()) { ff.reportValidity(); return; }
+      if (ff.pw.value !== ff.pw2.value) { say('jn-msg2', 'รหัสผ่านสองช่องไม่ตรงกัน'); return; }
+      const v = Object.fromEntries(['prefix', 'first_name', 'last_name', 'nick', 'phone', 'university', 'major', 'supervisor'].map((k) => [k, ff[k].value.trim()]));
+      const meta = { ...v, hr_join: ok, name: `${v.prefix}${v.first_name} ${v.last_name}`.trim() };
+      const btn = ff.querySelector('button[type=submit]'); btn.disabled = true;
+      try {
+        const s = await Store.signUpIntern(ff.email.value.trim(), ff.pw.value, meta);
+        if (s) { history.replaceState(null, '', location.pathname + '#/'); location.reload(); return; }
+        say('jn-msg2', 'สมัครแล้ว · เปิดอีเมลเพื่อยืนยัน แล้วกลับมาเข้าสู่ระบบ', 'success');
+      } catch (err) {
+        const t = errText(err);
+        say('jn-msg2', /already|registered|exists/i.test(t) ? 'อีเมลนี้มีบัญชีแล้ว · กลับไปเข้าสู่ระบบด้วยอีเมลนี้ (ถ้าเป็นบัญชีนักศึกษาฝึกประสบการณ์ ติดต่องานฝึกประสบการณ์)'
+          : /database error/i.test(t) ? 'สมัครไม่สำเร็จ: รหัสสมัครหมดอายุ ปิด หรือเต็มแล้ว หรือข้อมูลไม่ถูกต้อง · กดตรวจรหัสอีกครั้ง'
+          : /password/i.test(t) ? 'รหัสผ่านง่ายเกินไปหรือสั้นเกินไป ลองรหัสผ่านอื่น' : 'สมัครไม่สำเร็จ: ' + t);
+      } finally { btn.disabled = false; }
+    });
+    if (code.length === 8) checkCode();
   }
 
   function recoveryScreen() {
@@ -700,6 +776,7 @@
       }
       const s = await Store.session();
       if (!s) {
+        if (/^#\/join\b/.test(location.hash)) return joinScreen();
         const err = new URLSearchParams(location.hash.replace(/^#/, '')).get('error_description');
         return authScreen(err ? { text: 'เข้าสู่ระบบไม่สำเร็จ: ' + err } : null);
       }
@@ -714,7 +791,7 @@
         // mentors see the menu when they have student teachers (RLS returns only theirs)
         if (!Store.internReader()) await Store.loadInterns().catch(() => null);
       }
-      if (/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
+      if (/access_token|error_description/.test(location.hash) || /^#\/join\b/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
       // installable app + notifications on this device (staff and student teachers); the staff bell reads its inbox once a minute while visible
       if (window.Push) Push.register();
       if (Store.isStaff()) { document.body.classList.add('staff-mode'); pollBell(); setInterval(pollBell, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) pollBell(); }); }

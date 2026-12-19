@@ -115,6 +115,29 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(store.includes("'hr_intern_doc_add'") && store.includes("'hr_intern_doc_remove'") && store.includes('/doc-${') && store.includes(".is('removed_at', null)"), 'store');
     assert.ok(mig.includes('security definer set search_path') && /revoke all on function public\.hr_intern_doc_add[^;]*from public, anon/.test(mig) && mig.includes("private.hr_job('intern')") && mig.includes('zz_readonly_guard'), 'database rules');
   });
+  test('รหัสสมัคร (19 Dec 2026): codes tab for the intern job, join screen, pending applicants confirmed before check-in; page, store and database agree', () => {
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261219160000_hr_intern_join.sql', import.meta.url), 'utf8');
+    ictx.UI.empty = (t) => '<div class="empty">' + t + '</div>';
+    ictx.Store.interns = [{ id: 'p1', join_pending: '2026-12-19T03:00:00Z' }];
+    ictx.Store.internCodes = [{ id: 'c1', code: 'ABCD2345', label: 'รุ่น <script>', year: 2569, term: 2, expires_at: '2099-01-01T17:00:00Z', max_uses: 5, used: 1, active: true },
+      { id: 'c2', code: 'ZZZZ9999', label: 'เต็ม', expires_at: '2099-01-01T17:00:00Z', max_uses: 2, used: 2, active: true }];
+    const h = I.codesTab();
+    assert.ok(h.includes('รุ่น &#60;script&#62;') && !h.includes('<script>'), 'escaped');
+    assert.ok(h.includes('data-action="intern-code-new"') && h.includes('data-action="intern-code-qr" data-id="c1"') && !h.includes('data-action="intern-code-qr" data-id="c2"'), 'QR only for a usable code');
+    assert.ok(h.includes('รอยืนยัน 1 คน'), 'waiting applicants linked');
+    assert.deepEqual(['closed', 'expired', 'full', 'open'].map((k) => k), [I.codeState({ active: false }), I.codeState({ active: true, expires_at: '2000-01-01T00:00:00Z' }), I.codeState({ active: true, expires_at: '2099-01-01T00:00:00Z', used: 2, max_uses: 2 }), I.codeState({ active: true, expires_at: '2099-01-01T00:00:00Z', used: 0, max_uses: 2 })].map((s) => s[0]));
+    assert.equal(I.expDay({ expires_at: '2026-12-31T17:00:00Z' }), '2026-12-31', 'stored next Bangkok midnight → that day');
+    ictx.location = { origin: 'https://x', pathname: '/TK-HR/' }; assert.equal(I.joinUrl('ABCD2345'), 'https://x/TK-HR/#/join?code=ABCD2345');
+    assert.ok(I.joinNotice({ join_pending: 'x' }, true).includes('รอเจ้าหน้าที่') && I.joinNotice({}, true) === '', 'own notice');
+    assert.ok(/x\.join_pending \? joinNotice\(x, true\) : inPeriod\(x, today\)/.test(src), 'no check-in buttons while waiting');
+    ictx.Store.interns = []; ictx.Store.internCodes = [];
+    assert.ok(main.includes("/^#\\/join\\b/.test(location.hash)) return joinScreen()") && main.includes('Store.signUpIntern(') && main.includes("hr_join: ok"), 'join screen wired, signs up with the code');
+    assert.ok(store.includes("'hr_intern_join_check'") && store.includes("'hr_intern_code_save'") && store.includes("'hr_intern_confirm'") && store.includes('join_pending'), 'store');
+    assert.ok(/grant execute on function public\.hr_intern_join_check\(text\) to anon, authenticated/.test(mig) && /revoke all on function public\.hr_intern_code_save\(jsonb\) from public, anon/.test(mig)
+      && mig.includes("private.hr_job('intern')") && mig.includes('zz_readonly_guard') && mig.includes('join_pending is not null'), 'database rules (only the check is signed-out)');
+  });
   test('intern: weekly logs are gone (16 Dec 2026: the school has none)', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
     for (const t of ['logs(', 'waiting(', 'intern-log', 'intern-review', 'internLogs', 'บันทึกรายสัปดาห์', 'บันทึกที่ส่ง', 'รอตรวจ', 'weekLabel', 'logDialog', 'reviewDialog', "'intern-checkin'"]) assert.ok(!src.includes(t), 'intern.js still has ' + t);

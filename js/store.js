@@ -48,7 +48,8 @@
 
   const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name';
 
-  const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name';
+  const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name,join_pending,join_code_id';
+  const CODE_COLS = 'id,code,label,year,term,start_date,end_date,expires_at,max_uses,used,active,by_name,created_at';   // registration codes (hr_intern_codes, intern job only by RLS)
 
   const LEAVE_COLS = 'id,intern_id,kind,start_date,end_date,reason,files,status,decide_name,decide_at,decide_note,by_name,created_at';
   const FIX_COLS = 'id,intern_id,day,kind,in_time,out_time,reason,files,status,decision,decide_name,decide_at,decide_note,by_name,created_at';
@@ -83,6 +84,14 @@
     },
     remembers,
     setRemember(on) { ls.set('sa-remember', on ? '1' : '0'); ls.set('sa-login-at', String(Date.now())); },
+    // student teacher self sign-up with a registration code (19 Dec 2026): the code is checked first (signed-out RPC: valid / reason + round label only);
+    // the shared handle_new_user then creates the student teacher (role intern, waiting for the intern job). Returns the session (null = confirm e-mail first)
+    async joinCheck(code) { return check(await sb.rpc('hr_intern_join_check', { p_code: code })); },
+    async signUpIntern(email, password, meta) {
+      this.setRemember(true);
+      const r = check(await sb.auth.signUp({ email, password, options: { data: meta, emailRedirectTo: location.origin + location.pathname } }));
+      return (r && r.session) || null;
+    },
     async signIn(email, password, remember = true) { this.setRemember(remember); check(await sb.auth.signInWithPassword({ email, password })); },
     async authSettings() {
       if (this._authSettings) return this._authSettings;
@@ -207,6 +216,7 @@
     internFixes: [],          // back-dated check-in requests (hr_intern_fixes, 17 Dec 2026; RLS decides; [] while the table is missing)
     internDeds: [], internEvals: [], // deductions / evaluations of the interns the reader may see (cancelled ones included, shown struck through)
     internAssists: [], internDuties: [], internDeptWeeks: [], internFeedback: [], internConf: null, // department help records (RLS: own, mentees, readers, the named teacher) / duties / department weeks / feedback (intern job + self) / summary signers
+    internCodes: [],          // registration codes (hr_intern_codes; RLS: intern job only, [] for everyone else / while the table is missing)
     internDocs: [],           // documents per student teacher (เอกสารส่งตัว …; RLS: intern job / readers, mentor, self; [] while the table is missing)
     internNews: [], internHelp: [], // announcements of the intern job (staff also get hidden ones) / help messages (RLS: own, mentees, readers); [] while the tables do not exist
     internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
@@ -251,14 +261,15 @@
       const duP = soft(() => sb.from('hr_intern_duties').select(DUTY_COLS).order('day', { ascending: false }).limit(3000));
       const dwP = soft(() => sb.from('hr_intern_dept_weeks').select('intern_id,week,dept').order('week', { ascending: false }).limit(3000));
       const fbP = soft(() => sb.from('hr_intern_feedback').select('intern_id,scores,comment,at,updated_at').limit(1000));
+      const ccP = soft(() => sb.from('hr_intern_codes').select(CODE_COLS).order('created_at', { ascending: false }).limit(200));
       const dcP = soft(() => sb.from('hr_intern_docs').select(DOC_COLS).is('removed_at', null).order('at', { ascending: false }).limit(3000));
       const cfP = soft(() => sb.from('hr_intern_conf').select('director_name,director_position,head_name,head_position').limit(1));
-      const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf, dc] = await Promise.all([
+      const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf, dc, cc] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
-        holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP, dcP,
+        holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP, dcP, ccP,
       ]);
-      this.internDocs = dc;
+      this.internDocs = dc; this.internCodes = cc;
       this.internAssists = as; this.internDuties = du; this.internDeptWeeks = dw; this.internFeedback = fb; this.internConf = cf[0] || null;
       this.interns = check(a); this.internDays = check(b);  // weekly logs are no longer read (16 Dec 2026: the school has none; the table stays)
       this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv; this.internDeds = de; this.internEvals = ev;
@@ -286,6 +297,8 @@
       const id = check(await sb.rpc('hr_intern_doc_add', { p_intern: internId, p_kind: kind, p_title: title, p_file: path }));
       this.interns = null; return id;
     },
+    async internCodeSave(p) { const r = check(await sb.rpc('hr_intern_code_save', { p })); this.interns = null; return r; },
+    async internConfirm(id) { check(await sb.rpc('hr_intern_confirm', { p_id: id })); this.interns = null; },
     async internDocRemove(id) { check(await sb.rpc('hr_intern_doc_remove', { p_id: id })); this.internDocs = (this.internDocs || []).filter((d) => d.id !== id); this.interns = null; },
     async saveIntern(p) { const id = check(await sb.rpc('hr_intern_save', { p })); this.interns = null; return id; },
     async deleteIntern(id, password) { const r = check(await sb.rpc('hr_intern_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },

@@ -737,7 +737,7 @@
   };
   function detailHtml(x, q = {}) {
     const ds = days(x.id);
-    const head = `<div class="card"><div class="list-row hr-intern-head">${avatar(x, 'lg')}<div class="grow">
+    const head = joinNotice(x, Store.isIntern()) + `<div class="card"><div class="list-row hr-intern-head">${avatar(x, 'lg')}<div class="grow">
         <b class="hr-name">${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</b>
         <div class="muted small">${esc([x.university, x.major].filter(Boolean).join(' · ') || 'ยังไม่ระบุมหาวิทยาลัย / สาขา')}</div></div>
         ${!x.active ? '<span class="badge b-neutral">สิ้นสุดการฝึกแล้ว</span>' : ''}</div>
@@ -928,7 +928,7 @@
     const today = bkk(), td = days(x.id).find((d) => d.day === today);
     const wIn = inWin('in', now), wOut = inWin('out', now);
     return `<div class="card hr-check"><div class="card-head"><h3>${icon('clock', 'i16')} ลงเวลาวันนี้ · ${esc(dateTh(today))}</h3></div>
-        ${inPeriod(x, today) && x.active !== false ? `<div class="hr-check-row">
+        ${x.join_pending ? joinNotice(x, true) : inPeriod(x, today) && x.active !== false ? `<div class="hr-check-row">
           <button class="btn primary hr-big" data-action="intern-in"${(td && td.in_at) || !wIn ? ' disabled' : ''}>${icon('log-in', 'i20')}<span>ลงเวลามา<small>${td && td.in_at ? esc(timeTh(td.in_at)) : wIn ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('in')}</small></span></button>
           <button class="btn accent hr-big" data-action="intern-out"${!td || !td.in_at || td.out_at || !wOut ? ' disabled' : ''}>${icon('log-out', 'i20')}<span>ลงเวลากลับ<small>${td && td.out_at ? esc(timeTh(td.out_at)) : wOut ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('out')}</small></span></button></div>
           ${td && (td.in_photo || td.out_photo) ? `<div class="ic-today">${td.in_at ? `<div><span class="muted small">มา</span>${dayCell(td, 'in')}</div>` : ''}${td.out_at ? `<div><span class="muted small">กลับ</span>${dayCell(td, 'out')}</div>` : ''}</div>` : ''}
@@ -1356,11 +1356,11 @@
     const terms = [...new Set(all.map(termText).filter(Boolean))].sort().reverse();
     const shown = all.filter((x) => (q.active === 'no' ? !x.active : x.active) && (!term || fullName(x).includes(term) || (x.university || '').includes(term) || (x.major || '').includes(term))
       && (!q.term || termText(x) === q.term) && (q.acc !== 'none' || !x.user_id) && (q.today !== '1' || days(x.id).some((d) => d.day === today && d.in_at)) && (q.pend !== '1' || days(x.id).some((d) => !d.status)) && (q.leave !== '1' || leavesOf(x.id).some((l) => l.status === 'pending') || fixesOf(x.id).some((f) => f.status === 'pending'))
-      && (q.watch !== '1' || IW().watchReasons(x).length > 0));
+      && (q.watch !== '1' || IW().watchReasons(x).length > 0) && (q.join !== '1' || !!x.join_pending));
     const active = all.filter((x) => x.active);
     const href = (extra) => '#/intern?' + new URLSearchParams({ tab: 'list', ...extra }).toString();
-    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'work' ? 'work' : q.tab === 'sign' ? 'sign' : q.tab === 'fb' && off ? 'fb'
-      : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'watch', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
+    const tab = q.tab === 'report' && reads ? 'report' : q.tab === 'help' ? 'help' : q.tab === 'news' && off ? 'news' : q.tab === 'work' ? 'work' : q.tab === 'sign' ? 'sign' : q.tab === 'fb' && off ? 'fb' : q.tab === 'codes' && off ? 'codes'
+      : q.tab === 'list' || ['acc', 'today', 'pend', 'leave', 'watch', 'join', 'q', 'term', 'active'].some((k) => q[k]) ? 'list' : 'cal';
     const watchN = active.filter((x) => IW().watchReasons(x).length).length;
     const pend = active.reduce((n, x) => n + days(x.id).filter((d) => !d.status).length, 0);
     const helpNew = (Store.internHelp || []).filter((h) => h.status === 'new' && !h.reply_at).length; // still waiting for an answer
@@ -1373,11 +1373,12 @@
       ${stat('calendar-x', 'คำขอรออนุมัติ', pendLeave, 'รายการ', 'amber', 'ขอลา / ขอลงเวลาย้อนหลัง', href({ leave: 1 }), q.leave === '1')}
       ${stat('user-x', 'ยังไม่ผูกบัญชี', active.filter((x) => !x.user_id).length, 'คน', 'red', 'นักศึกษายังไม่ได้เข้าระบบ', href({ acc: 'none' }), q.acc === 'none')}
       ${stat('triangle-alert', 'นักศึกษาที่น่าห่วง', watchN, 'คน', 'red', 'สาย / ขาด / ไม่ลงเวลา / คะแนน / นิเทศ / เวร', href({ watch: 1 }), q.watch === '1')}
+      ${off ? stat('user-plus', 'สมัครใหม่ รอยืนยัน', all.filter((x) => x.join_pending).length, 'คน', 'amber', 'สมัครเองด้วยรหัสสมัคร', href({ join: 1 }), q.join === '1') : ''}
       ${signs.length ? stat('pen-line', 'รอคุณลงนามรับรอง', pendSign, 'รายการ', 'amber', 'การช่วยงานฝ่ายของนักศึกษา', '#/intern?tab=sign', tab === 'sign') : ''}</div>`;
     const actions = off ? `<button class="btn primary" data-action="intern-new">${icon('user-plus', 'i16')} เพิ่มนักศึกษา</button>
       <button class="btn green" data-action="intern-import">${icon('file-up', 'i16')} นำเข้าหลายคน</button>
       <button class="btn blue" data-action="intern-export">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '';
-    const help = off && tab === 'list' ? `<div class="notice">${icon('info', 'i16')}<span><b>เพิ่มรายชื่อพร้อมอีเมลของนักศึกษาก่อน</b> แล้วให้นักศึกษาสมัครบัญชีด้วยอีเมลนั้น (หรือเข้าด้วย Google) ระบบผูกบัญชีให้เอง · บัญชีนักศึกษาเป็นบทบาท <b>นักศึกษาฝึกประสบการณ์</b> ไม่เข้าคิวรออนุมัติของ Student Life และเห็นเฉพาะหน้าฝึกประสบการณ์ของตัวเอง</span></div>` : '';
+    const help = off && tab === 'list' ? `<div class="notice">${icon('info', 'i16')}<span><b>ให้นักศึกษาสมัครเองด้วยรหัสสมัคร</b> (แท็บ รหัสสมัคร: สร้างรหัส / QR แล้วยืนยันผู้สมัคร) หรือเพิ่มรายชื่อพร้อมอีเมลก่อน แล้วให้นักศึกษาสมัครบัญชีด้วยอีเมลนั้น ระบบผูกบัญชีให้เอง · บัญชีนักศึกษาเป็นบทบาท <b>นักศึกษาฝึกประสบการณ์</b> ไม่เข้าคิวรออนุมัติของ Student Life และเห็นเฉพาะหน้าฝึกประสบการณ์ของตัวเอง</span></div>` : '';
     const site = Store.internSite;
     const siteCard = off ? `<div class="card"><div class="list-row ic-site">${icon('map-pin', 'i20')}<div class="grow"><b>พื้นที่ลงเวลา</b>
         <div class="muted small">${site ? `ลงเวลาได้ในรัศมี ${esc(Number(site.radius).toLocaleString('th-TH'))} ม. รอบจุดที่ปักไว้${site.by_name ? ' · ตั้งโดย ' + esc(site.by_name) : ''}`
@@ -1386,18 +1387,18 @@
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button>` : ''}</div>`
-        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
+      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
+        + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
           <select class="select" name="active" aria-label="สถานะ">${opts([['', 'กำลังฝึก'], ['no', 'สิ้นสุดการฝึกแล้ว']], q.active || '')}</select>
-          <input type="hidden" name="tab" value="list">${['acc', 'today', 'pend', 'leave', 'watch'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
+          <input type="hidden" name="tab" value="list">${['acc', 'today', 'pend', 'leave', 'watch', 'join'].filter((k) => q[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('')}
           <span class="muted small">พบ ${shown.length} คน</span></form>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>มหาวิทยาลัย / สาขา</th><th>ภาคเรียน / ช่วงฝึก</th><th>ครูพี่เลี้ยง</th><th>มาฝึก</th><th>บัญชี</th><th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>
-        ${shown.length ? shown.map((x) => `<tr><td><div class="ic-who">${avatar(x, 'sm')}<span><a href="#/intern?id=${esc(x.id)}"><b>${esc(fullName(x))}</b></a>${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}${q.watch === '1' ? `<div class="iw-why">${IW().watchBadges(x)}</div>` : ''}</span></div></td>
+        ${shown.length ? shown.map((x) => `<tr><td><div class="ic-who">${avatar(x, 'sm')}<span><a href="#/intern?id=${esc(x.id)}"><b>${esc(fullName(x))}</b></a>${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}${q.watch === '1' ? `<div class="iw-why">${IW().watchBadges(x)}</div>` : ''}${x.join_pending ? `<div class="iw-why">${joinBadge(x)}${off ? ` <button class="btn sm green" data-action="intern-confirm" data-id="${esc(x.id)}" aria-label="ยืนยันการสมัคร ${esc(fullName(x))}">${icon('check', 'i16')} ยืนยัน</button>` : ''}</div>` : ''}</span></div></td>
           <td>${esc([x.university, x.major].filter(Boolean).join(' · ') || '—')}</td>
           <td class="nowrap">${esc(termText(x) || '—')}<div class="muted small">${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))}</div></td>
-          <td>${esc(mentorName(x) || '—')}</td><td class="num">${days(x.id).length} วัน</td>
+          <td class="nowrap">${esc(mentorName(x) || '—')}</td><td class="num">${days(x.id).length} วัน</td>
           <td>${x.user_id ? `<span class="badge b-success">${icon('link', 'i16')} ผูกแล้ว</span>` : '<span class="badge b-neutral">ยังไม่ผูก</span>'}</td>
           <td><div class="row-acts"><a class="icon-btn" href="#/intern?id=${esc(x.id)}" title="ดู" aria-label="ดู ${esc(fullName(x))}">${icon('eye')}</a>
             ${off ? `<button class="icon-btn" data-action="intern-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(fullName(x))}">${icon('pencil')}</button>
@@ -1409,6 +1410,93 @@
         if (tab === 'list' || tab === 'report' || tab === 'help' || tab === 'work') App.bindFilter('#/intern'); if (tab === 'news') extErr(document.getElementById('content')); },
     };
   }
+
+  /* ---------------------------------------------------------------- registration codes (19 Dec 2026)
+     The intern job makes a code (8 letters, made in the database) for a round: the student opens #/join?code=… (QR / link),
+     fills in their own details and signs up; the new row waits ("สมัครใหม่ · รอยืนยัน") until the intern job confirms it.
+     Codes are read only by the intern job (RLS); the signed-out check returns valid / why not + the round label only. */
+  const joinUrl = (code) => location.origin + location.pathname + '#/join?code=' + encodeURIComponent(code);
+  const codeState = (c, now = Date.now()) => !c.active ? ['closed', 'ปิดแล้ว', 'b-neutral'] : Date.parse(c.expires_at) <= now ? ['expired', 'หมดอายุ', 'b-neutral']
+    : c.used >= c.max_uses ? ['full', 'ครบจำนวน', 'b-warning'] : ['open', 'ใช้ได้', 'b-success'];
+  const expDay = (c) => c && c.expires_at ? bkkOf(Date.parse(c.expires_at) - 1000) : '';   // stored = the start of the next Bangkok day
+  function bkkOf(ms) { return new Date(ms + 7 * 3600e3).toISOString().slice(0, 10); }
+  function codesTab() {
+    const list = Store.internCodes || [];
+    const waiting = (Store.interns || []).filter((x) => x.join_pending);
+    return `<div class="card"><div class="card-head"><h3>${icon('key-round', 'i16')} รหัสสมัครสำหรับนักศึกษา</h3>
+        <button class="btn primary" data-action="intern-code-new">${icon('plus', 'i16')} สร้างรหัสสมัคร</button></div>
+      <p class="muted small hr-pad">ให้รหัส ลิงก์ หรือ QR กับนักศึกษา · นักศึกษากรอกข้อมูลและสมัครบัญชีเอง (ใช้รหัสได้ครั้งเดียวต่อคน) · ผู้สมัครขึ้นป้าย "สมัครใหม่ · รอยืนยัน" ในรายชื่อ ตรวจข้อมูล กำหนดครูพี่เลี้ยง แล้วกดยืนยัน จึงลงเวลาได้
+        ${waiting.length ? ` · <a href="#/intern?tab=list&join=1"><b>รอยืนยัน ${waiting.length} คน</b></a>` : ''}</p>
+      ${list.length ? `<div class="in-codes">${list.map((c) => { const [st, label, cls] = codeState(c); return `<div class="in-code${st === 'open' ? '' : ' off'}">
+        <div class="in-code-top"><b>${esc(c.label)}</b><span class="badge ${cls}">${esc(label)}</span></div>
+        <div class="in-code-val mono">${esc(c.code)}</div>
+        <div class="muted small">${c.term && c.year ? `ภาคเรียนที่ ${esc(c.term)}/${esc(c.year)} · ` : c.year ? `ปีการศึกษา ${esc(c.year)} · ` : ''}สมัครแล้ว ${esc(c.used)} / ${esc(c.max_uses)} คน · ใช้ได้ถึง ${esc(dateTh(expDay(c)))}</div>
+        <div class="in-code-acts">${st === 'open' ? `<button class="btn sm green" data-action="intern-code-qr" data-id="${esc(c.id)}">${icon('qr-code', 'i16')} QR / ลิงก์</button>` : ''}
+          <button class="btn sm blue" data-action="intern-code-edit" data-id="${esc(c.id)}">${icon('pencil', 'i16')} แก้ไข</button>
+          <button class="btn sm ${c.active ? 'ghost' : 'amber'}" data-action="intern-code-toggle" data-id="${esc(c.id)}">${icon(c.active ? 'circle-off' : 'circle-play', 'i16')} ${c.active ? 'ปิดรหัส' : 'เปิดรหัส'}</button></div></div>`; }).join('')}</div>`
+        : UI.empty('ยังไม่มีรหัสสมัคร · กด "สร้างรหัสสมัคร"', 'key-round')}</div>`;
+  }
+  function codeBody(c) {
+    const y = new Date().getFullYear() + 543;
+    const exp = c ? expDay(c) : bkkOf(Date.now() + 30 * 86400e3);
+    return `<div class="form-grid">
+      <div class="field full"><label>ชื่อรุ่น / รอบ <span class="req">*</span></label><input class="input" name="label" required maxlength="80" value="${esc(c ? c.label : '')}" placeholder="เช่น นักศึกษาฝึกสอน ภาคเรียนที่ 2/${y}"></div>
+      <div class="field"><label>ปีการศึกษา (พ.ศ.)</label><input class="input" type="number" name="year" min="2560" max="2700" value="${esc(c ? c.year || '' : y)}"></div>
+      <div class="field"><label>ภาคเรียน</label><select class="select" name="term">${opts([['1', 'ภาคเรียนที่ 1'], ['2', 'ภาคเรียนที่ 2']], c ? String(c.term || '') : '', 'ทั้งปีการศึกษา')}</select></div>
+      <div class="field"><label>วันเริ่มฝึก</label><input class="input" type="date" name="start_date" value="${esc(c ? c.start_date || '' : '')}"></div>
+      <div class="field"><label>วันสิ้นสุด</label><input class="input" type="date" name="end_date" value="${esc(c ? c.end_date || '' : '')}"></div>
+      <div class="field"><label>ใช้รหัสได้ถึงวันที่ <span class="req">*</span></label><input class="input" type="date" name="expires" required value="${esc(exp)}" min="${esc(bkk())}"></div>
+      <div class="field"><label>รับสมัครได้ (คน) <span class="req">*</span></label><input class="input" type="number" name="max_uses" required min="1" max="500" value="${esc(c ? c.max_uses : 50)}"></div>
+      <label class="check full"><input type="checkbox" name="active"${!c || c.active ? ' checked' : ''}> เปิดให้ใช้รหัสนี้</label>
+      <p class="muted small full">ปีการศึกษา ภาคเรียน และช่วงฝึก ใส่ให้ผู้สมัครด้วยรหัสนี้อัตโนมัติ (แก้รายคนได้ภายหลัง) · รหัสสร้างโดยระบบ เดายาก</p></div>`;
+  }
+  function codeDialog(c) {
+    UI.dialog({
+      title: c ? 'แก้ไขรหัสสมัคร' : 'สร้างรหัสสมัคร', submitLabel: c ? 'บันทึก' : 'สร้างรหัส', body: codeBody(c),
+      onSubmit: async (v, form) => {
+        const p = { ...v, active: form.active.checked };
+        if (c) p.id = c.id;
+        if (p.start_date && p.end_date && p.end_date < p.start_date) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่มฝึก');
+        const r = await Store.internCodeSave(p);
+        await Store.loadInterns(true);
+        App.render();
+        if (!c && r && r.code) { const n = (Store.internCodes || []).find((x) => x.id === r.id); if (n) setTimeout(() => qrDialog(n), 50); }
+      },
+    });
+  }
+  let qrLib = null;
+  const loadQr = () => qrLib || (qrLib = new Promise((ok, no) => { if (window.qrcode) return ok(window.qrcode);
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; s.crossOrigin = 'anonymous';
+    s.onload = () => ok(window.qrcode); s.onerror = () => { qrLib = null; no(new Error('โหลดตัวสร้าง QR ไม่ได้')); }; document.head.appendChild(s); }));
+  function qrDialog(c) {
+    const url = joinUrl(c.code);
+    const { form: root } = UI.dialog({
+      title: 'รหัสสมัคร · ' + c.label, cancelLabel: 'ปิด',
+      body: `<div class="in-qr"><div class="in-qr-box" id="in-qr">${icon('loader', 'i20')}</div>
+        <div class="in-code-val mono">${esc(c.code)}</div>
+        <div class="field full"><label for="in-qr-url">ลิงก์สมัคร</label><input class="input" id="in-qr-url" readonly value="${esc(url)}"></div>
+        <div class="in-code-acts"><button type="button" class="btn blue" data-copy="${esc(url)}">${icon('copy', 'i16')} คัดลอกลิงก์</button><button type="button" class="btn ghost" data-copy="${esc(c.code)}">${icon('copy', 'i16')} คัดลอกรหัส</button></div>
+        <p class="muted small">นักศึกษาสแกน QR หรือเปิดลิงก์ → กรอกข้อมูล → สมัคร · หรือเปิด TK HR กด "สมัครด้วยรหัสสมัคร" แล้วพิมพ์รหัส · ใช้ได้ถึง ${esc(dateTh(expDay(c)))} · รับ ${esc(c.max_uses)} คน</p></div>`,
+    });
+    {
+        root.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(b.dataset.copy); toast('คัดลอกแล้ว'); } catch (e) { const i = root.querySelector('#in-qr-url'); i.select(); toast('กด Ctrl+C / คัดลอกเอง'); }
+        }));
+        loadQr().then((q) => { const g = q(0, 'M'); g.addData(url); g.make(); const box = root.querySelector('#in-qr'); if (box) box.innerHTML = g.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); })
+          .catch((e) => { const box = root.querySelector('#in-qr'); if (box) box.innerHTML = `<span class="muted small">${esc(errText(e))} · ใช้ลิงก์หรือรหัสแทน</span>`; });
+    }
+  }
+  async function confirmJoin(id) {
+    const x = (Store.interns || []).find((y) => y.id === id);
+    if (!x) return;
+    const ok = await UI.confirm(`ยืนยันการสมัครของ ${fullName(x)}? ${x.mentor_id ? '' : '\nยังไม่ได้กำหนดครูพี่เลี้ยง (กำหนดภายหลังได้ที่ แก้ไขข้อมูล)'}\nยืนยันแล้วนักศึกษาลงเวลาได้`, { title: 'ยืนยันการสมัคร', ok: 'ยืนยันการสมัคร', tone: 'info' });
+    if (!ok) return;
+    await Store.internConfirm(id); await Store.loadInterns(true); App.render(); toast('ยืนยันการสมัครแล้ว');
+  }
+  const joinBadge = (x) => x.join_pending ? `<span class="badge b-warning">${icon('user-plus', 'i16')} สมัครใหม่ · รอยืนยัน</span>` : '';
+  const joinNotice = (x, self) => !x.join_pending ? '' : self
+    ? `<div class="notice warn">${icon('hourglass', 'i16')}<span>สมัครเรียบร้อยแล้ว · <b>รอเจ้าหน้าที่งานฝึกประสบการณ์ยืนยันการสมัคร</b> จึงลงเวลาได้</span></div>`
+    : `<div class="notice warn in-joinnote">${icon('user-plus', 'i16')}<span><b>นักศึกษาสมัครเองด้วยรหัสสมัคร · รอยืนยัน</b> ตรวจข้อมูล กำหนดครูพี่เลี้ยง แล้วกดยืนยัน (ยังลงเวลาไม่ได้)</span>${Store.job('intern') ? `<button class="btn sm green" data-action="intern-confirm" data-id="${esc(x.id)}">${icon('check', 'i16')} ยืนยันการสมัคร</button>` : ''}</div>`;
 
   /* ---------------------------------------------------------------- dialogs */
   function internDialog(x) {
@@ -1436,17 +1524,19 @@
         <div class="field"><label>อาจารย์นิเทศ</label><input class="input" name="supervisor" maxlength="160" value="${esc(x.supervisor || '')}"></div>
         <div class="field"><label>วิชา / ห้องที่สอน</label><input class="input" name="subjects" maxlength="300" value="${esc(x.subjects || '')}" placeholder="เช่น ภาษาไทย ม.1/1–1/3"></div>
         <div class="field full"><label>หมายเหตุ (เห็นเฉพาะเจ้าหน้าที่ / ครูพี่เลี้ยง)</label><textarea class="textarea" name="note" maxlength="1000" rows="2">${esc(x.note || '')}</textarea></div>
+        ${x.join_pending && Store.job('intern') ? `<label class="check full in-joincheck"><input type="checkbox" name="confirm_join" checked> ยืนยันการสมัคร (นักศึกษาสมัครเองด้วยรหัสสมัคร · ยืนยันแล้วลงเวลาได้)</label>` : ''}
         ${creating ? '' : `<label class="check full"><input type="checkbox" name="inactive"${x.active === false ? ' checked' : ''}> สิ้นสุดการฝึกแล้ว (นักศึกษาลงเวลาไม่ได้อีก)</label>`}
         ${canDocs() ? `<div class="field full in-docbox"><label>${icon('folder-open', 'i16')} เอกสารที่เกี่ยวข้อง (ไม่บังคับ) เช่น เอกสารส่งตัว · นักศึกษาเปิดดูได้ที่เมนู นิเทศ${x.id && docsOf(x.id).length ? ` · มีแล้ว ${docsOf(x.id).length} ไฟล์` : ''}</label>
           <div class="form-grid">${docFields('refer')}</div></div>` : ''}
       </div>`,
       onSubmit: async (v, form) => {
         const p = { ...v };
-        delete p.inactive;
+        delete p.inactive; delete p.confirm_join;
         if (x.id) { p.id = x.id; p.seen = x.updated_at; p.active = !form.inactive.checked; }
         if (p.phone && !/^0\d{9}$/.test(p.phone.replace(/\D/g, ''))) throw new Error('เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0');
         if (p.start_date && p.end_date && p.end_date < p.start_date) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่มฝึก');
         const id = await Store.saveIntern(p);
+        if (x.join_pending && form.confirm_join && form.confirm_join.checked) await Store.internConfirm(x.id);
         const files = form.querySelector('#doc-files') && form.querySelector('#doc-files').files;
         if (files && files.length) {
           const iid = x.id || id;
@@ -1717,8 +1807,16 @@
     'intern-tt-pick': (b) => ttPickDialog(b.dataset.intern),
     'intern-doc-add': (b) => docDialog(b.dataset.intern),
     'intern-doc-del': (b) => docDel(b.dataset.id),
+    'intern-confirm': (b) => confirmJoin(b.dataset.id),
+    'intern-code-new': () => codeDialog(null),
+    'intern-code-edit': (b) => codeDialog((Store.internCodes || []).find((c) => c.id === b.dataset.id)),
+    'intern-code-qr': (b) => { const c = (Store.internCodes || []).find((y) => y.id === b.dataset.id); if (c) qrDialog(c); },
+    'intern-code-toggle': async (b) => { const c = (Store.internCodes || []).find((y) => y.id === b.dataset.id); if (!c) return;
+      if (c.active && !(await UI.confirm(`ปิดรหัส ${c.code}? นักศึกษาจะสมัครด้วยรหัสนี้ไม่ได้ (เปิดใหม่ได้)`, { title: 'ปิดรหัสสมัคร', ok: 'ปิดรหัส', tone: 'warn' }))) return;
+      await Store.internCodeSave({ id: c.id, label: c.label, year: c.year, term: c.term, start_date: c.start_date, end_date: c.end_date, expires: expDay(c) < bkk() ? bkk() : expDay(c), max_uses: c.max_uses, active: !c.active });
+      await Store.loadInterns(true); App.render(); toast(c.active ? 'ปิดรหัสแล้ว' : 'เปิดรหัสแล้ว'); },
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();
