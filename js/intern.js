@@ -726,13 +726,32 @@
         <div class="muted small">${esc(fmtDate(d.at, true))}${d.by_name ? ' · ' + esc(d.by_name) : ''}</div></div>
       <div class="in-docact"><button type="button" class="btn sm ghost" data-action="intern-leave-file" data-path="${esc(d.file)}">${icon('external-link', 'i16')} เปิด</button>
       ${edit && !d.shared ? `<button type="button" class="btn sm ghost" data-action="intern-doc-del" data-id="${esc(d.id)}" aria-label="ลบเอกสาร ${esc(d.title)}">${icon('trash-2', 'i16')}</button>` : ''}</div></div>`;
+  /* "ดูเพิ่มเติม" (19 Dec 2026, like the history lists): the newest 10, then 10 more per tap; at the end of what is loaded and
+     with more shared documents in the database, the same button fetches the next page (Store.internSharedMore) */
+  const DOC_STEP = 10;
+  const docShown = {};
+  const sharedCount = () => (Store.internShared || []).length + (Store.internSharedAll === false ? '+' : '');
+  function moreList(list, key, row) {
+    const n = docShown[key] || DOC_STEP, left = list.length - n, older = left <= 0 && Store.internSharedAll === false;
+    const rows = list.slice(0, n).map(row).join('');
+    if (left <= 0 && !older) return rows;
+    return rows + `<div class="in-more"><button type="button" class="btn sm ghost" data-action="intern-docs-more" data-k="${esc(key)}" data-older="${older ? 1 : 0}">${icon('chevrons-down', 'i16')} ${left > 0 ? `ดูเพิ่มเติม (อีก ${esc(left)} รายการ)` : 'ดูเอกสารเก่ากว่า'}</button></div>`;
+  }
+  async function docsMore(b) {
+    const k = b.dataset.k, canScroll = typeof window !== 'undefined' && typeof window.scrollTo === 'function', y = canScroll ? window.scrollY : 0;
+    b.disabled = true;
+    if (b.dataset.older === '1') { const n = await Store.internSharedMore(); if (!n) toast('ไม่มีเอกสารเก่ากว่านี้แล้ว'); }
+    docShown[k] = (docShown[k] || DOC_STEP) + DOC_STEP;
+    await App.render();
+    if (canScroll) window.scrollTo(0, y);   // render() scrolls to the top; stay where the button was
+  }
   function docSection(x) {
     const list = docsOf(x.id), edit = canDocs();
     if (!list.length && !edit) return `<div class="card" id="in-docs"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารที่เกี่ยวข้อง</h3></div>
       <p class="muted small iw-pad">ยังไม่มีเอกสาร · งานฝึกประสบการณ์วิชาชีพจะแนบเอกสารส่งตัวและเอกสารอื่น ๆ ไว้ที่นี่</p></div>`;
     return `<div class="card" id="in-docs"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารที่เกี่ยวข้อง (${list.length})</h3>
         ${edit ? `<button type="button" class="btn sm primary" data-action="intern-doc-add" data-intern="${esc(x.id)}">${icon('file-plus', 'i16')} เพิ่มเอกสาร</button>` : ''}</div>
-      ${list.map((d) => docRow(d, edit)).join('') || '<p class="muted small iw-pad">ยังไม่มีเอกสาร · กด "เพิ่มเอกสาร" แนบเอกสารส่งตัว แผนการฝึก ฯลฯ (PDF หรือรูป) นักศึกษาและครูพี่เลี้ยงเปิดดูได้</p>'}</div>`;
+      ${moreList(list, 'x:' + x.id, (d) => docRow(d, edit)) || '<p class="muted small iw-pad">ยังไม่มีเอกสาร · กด "เพิ่มเอกสาร" แนบเอกสารส่งตัว แผนการฝึก ฯลฯ (PDF หรือรูป) นักศึกษาและครูพี่เลี้ยงเปิดดูได้</p>'}</div>`;
   }
   const docFields = (kind) => `<div class="field"><label>ประเภทเอกสาร</label><select class="select" id="doc-kind">${opts(Object.entries(DOC_KIND), kind || 'refer')}</select></div>
       <div class="field"><label>ไฟล์ (PDF ≤ 5 MB หรือรูปภาพ · เลือกได้หลายไฟล์ ไม่เกิน 5)</label><input class="input lf-file" type="file" id="doc-files" accept="application/pdf,image/*" multiple></div>`;
@@ -787,12 +806,13 @@
     const edit = canDocs(), qq = String(q.dq || '').trim().toLowerCase();
     const list = (Store.internShared || []).filter((d) => !qq || (d.title + ' ' + audText(d)).toLowerCase().includes(qq));
     const own = (Store.internDocs || []).length;
-    return `<div class="card" id="in-shared"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารรวม (${(Store.internShared || []).length})</h3>
+    return `<div class="card" id="in-shared"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารรวม (${esc(sharedCount())})</h3>
         ${edit ? `<button type="button" class="btn sm primary" data-action="intern-shared-new">${icon('file-plus', 'i16')} เพิ่มเอกสาร</button>` : ''}</div>
       <p class="muted small iw-pad">${edit ? 'แนบครั้งเดียว แล้วเลือกว่าใครเห็น: นักศึกษาทุกคน (รวมคนที่ลงทะเบียนภายหลัง) · ตามมหาวิทยาลัย · เลือกรายคน นักศึกษาเปิดดูได้ที่เมนู นิเทศ ครูพี่เลี้ยงเห็นเอกสารที่ส่งถึงนักศึกษาในความดูแล'
         : 'เอกสารที่งานฝึกประสบการณ์วิชาชีพส่งถึงนักศึกษาในความดูแลของคุณ'}${own ? ` · เอกสารรายบุคคล (เช่น เอกสารส่งตัว) อยู่ในหน้าของนักศึกษาแต่ละคน ${esc(own)} ไฟล์` : ''}</p>
       ${(Store.internShared || []).length > 5 ? `<form class="toolbar" data-filter><input type="hidden" name="tab" value="docs"><input class="input" type="search" name="dq" value="${esc(q.dq || '')}" placeholder="ค้นหาชื่อเอกสาร / มหาวิทยาลัย" aria-label="ค้นหาเอกสาร"></form>` : ''}
-      ${list.map((d) => sharedRow(d, edit)).join('') || UI.empty(edit ? 'ยังไม่มีเอกสารรวม · กด "เพิ่มเอกสาร"' : 'ยังไม่มีเอกสาร', 'folder-open')}</div>`;
+      ${qq && Store.internSharedAll === false ? `<p class="muted small iw-pad">ค้นหาจาก ${esc((Store.internShared || []).length)} รายการล่าสุด · กด "ดูเอกสารเก่ากว่า" ท้ายรายการเพื่อค้นต่อ</p>` : ''}
+      ${moreList(list, 'tab:' + qq, (d) => sharedRow(d, edit)) || UI.empty(edit ? 'ยังไม่มีเอกสารรวม · กด "เพิ่มเอกสาร"' : 'ยังไม่มีเอกสาร', 'folder-open')}</div>`;
   }
   // who sees: radios + university ticks + a searchable people list (tick all shown / clear), live count
   function audHtml(d) {
@@ -1620,7 +1640,7 @@
     return {
       title: reads ? 'ฝึกประสบการณ์วิชาชีพ' : 'นักศึกษาในความดูแล',
       actions,
-      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=docs" class="${tab === 'docs' ? 'on' : ''}">${icon('folder-open', 'i16')} เอกสาร (${(Store.internShared || []).length})</button><button data-href="#/intern?tab=req" class="${tab === 'req' ? 'on' : ''}">${icon('calendar-x', 'i16')} คำขอรออนุมัติ (${pendLeave})</button><button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
+      html: cards + help + (tab === 'list' ? siteCard : '') + `<div class="tabs no-print"><button data-href="#/intern" class="${tab === 'cal' ? 'on' : ''}">${icon('calendar-days', 'i16')} ปฏิทิน</button><button data-href="#/intern?tab=list" class="${tab === 'list' ? 'on' : ''}">${icon('users', 'i16')} รายชื่อนักศึกษา</button>${reads ? `<button data-href="#/intern?tab=report" class="${tab === 'report' ? 'on' : ''}">${icon('file-text', 'i16')} รายงาน</button>` : ''}<button data-href="#/intern?tab=docs" class="${tab === 'docs' ? 'on' : ''}">${icon('folder-open', 'i16')} เอกสาร (${esc(sharedCount())})</button><button data-href="#/intern?tab=req" class="${tab === 'req' ? 'on' : ''}">${icon('calendar-x', 'i16')} คำขอรออนุมัติ (${pendLeave})</button><button data-href="#/intern?tab=help" class="${tab === 'help' ? 'on' : ''}">${icon('message-circle-question', 'i16')} ข้อความจากนักศึกษา (${helpNew})</button><button data-href="#/intern?tab=work" class="${tab === 'work' ? 'on' : ''}">${icon('briefcase', 'i16')} ช่วยงาน / เวร</button>${signs.length ? `<button data-href="#/intern?tab=sign" class="${tab === 'sign' ? 'on' : ''}">${icon('pen-line', 'i16')} ลงนามรับรอง (${pendSign})</button>` : ''}${off ? `<button data-href="#/intern?tab=news" class="${tab === 'news' ? 'on' : ''}">${icon('megaphone', 'i16')} ประกาศ</button><button data-href="#/intern?tab=fb" class="${tab === 'fb' ? 'on' : ''}">${icon('star', 'i16')} ผลประเมินจากนักศึกษา</button><button data-href="#/intern?tab=codes" class="${tab === 'codes' ? 'on' : ''}">${icon('key-round', 'i16')} รหัสสมัคร</button>` : ''}</div>`
         + (tab === 'help' ? helpTab(all, q) : tab === 'news' ? newsTab() : tab === 'work' ? IW().workTab(all, q) : tab === 'sign' ? IW().signTab() : tab === 'fb' ? IW().feedbackTab(all) : tab === 'codes' ? codesTab() : tab === 'docs' ? docsTab(q) : tab === 'req' ? reqTab(all) : tab === 'report' ? reportTab(all, q) : tab === 'cal' ? staffCal(all, monthOf(q)) + eventsCard(monthOf(q)) : `<div class="card"><form class="toolbar" data-filter>
           <input class="input" name="q" placeholder="ค้นหาชื่อ / มหาวิทยาลัย / สาขา" value="${esc(term)}" aria-label="ค้นหา">
           <select class="select" name="term" aria-label="ภาคเรียน">${opts(terms.map((t) => [t, 'ภาคเรียน ' + t]), q.term, 'ทุกภาคเรียน')}</select>
@@ -2042,6 +2062,7 @@
     'intern-shared-new': () => sharedDialog(),
     'intern-shared-edit': (b) => sharedDialog(b.dataset.id),
     'intern-shared-del': (b) => sharedDel(b.dataset.id),
+    'intern-docs-more': (b) => docsMore(b),
     'intern-tt-clear': (b) => ttClear(b.dataset.intern),
     'intern-doc-del': (b) => docDel(b.dataset.id),
     'intern-ev-new': () => evDialog(null, null),
@@ -2060,5 +2081,5 @@
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { docsTab, sharedRow, sharedFor, reaches, reachList, audText, audHtml, audValue, ttClear, eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { moreList, docShown, DOC_STEP, docsTab, sharedRow, sharedFor, reaches, reachList, audText, audHtml, audValue, ttClear, eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

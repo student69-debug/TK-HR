@@ -56,6 +56,7 @@
   const DED_COLS = 'id,intern_id,points,reason,by_name,at,cancelled_at,cancelled_name';
   const EVAL_COLS = 'id,intern_id,eval_date,scores,note,photos,by_user,by_name,at,cancelled_at,cancelled_name';
   const NEWS_COLS = 'id,title,body,image,link,by_name,at,updated_at,hidden_at';
+  const SHARED_PAGE = 300;   // shared documents per request (older ones come with "ดูเพิ่มเติม")
   const DOC_COLS = 'id,intern_id,kind,title,file,by_name,at';   // documents of a student teacher (hr_intern_docs, 19 Dec 2026); removed ones are not read
   const HELP_COLS = 'id,intern_id,kind,message,status,reply,reply_by_name,reply_at,at';
   // work outside teaching (17 Dec 2026, migration hr_intern_work)
@@ -218,7 +219,7 @@
     internAssists: [], internDuties: [], internDeptWeeks: [], internFeedback: [], internConf: null, // department help records (RLS: own, mentees, readers, the named teacher) / duties / department weeks / feedback (intern job + self) / summary signers
     internEvents: [],         // calendar events of the student teachers (hr_intern_calendar: academic + the intern job's layer; hidden ones only for the intern job)
     internCodes: [],          // registration codes (hr_intern_codes; RLS: intern job only, [] for everyone else / while the table is missing)
-    internShared: [],         // shared documents (hr_intern_shared_docs, 19 Dec 2026): RLS = intern job all, student teachers / mentors what reaches them
+    internShared: [], internSharedAll: true,         // shared documents (hr_intern_shared_docs, 19 Dec 2026): RLS = intern job all, student teachers / mentors what reaches them
     internDocs: [],           // documents per student teacher (เอกสารส่งตัว …; RLS: intern job / readers, mentor, self; [] while the table is missing)
     internNews: [], internHelp: [], // announcements of the intern job (staff also get hidden ones) / help messages (RLS: own, mentees, readers); [] while the tables do not exist
     internScores: new Map(),  // intern_id → {att, ded, ev, total} (hr_intern_scores, computed in the database)
@@ -274,14 +275,14 @@
       const ccP = soft(() => sb.from('hr_intern_codes').select(CODE_COLS).order('created_at', { ascending: false }).limit(200));
       const dcP = soft(() => sb.from('hr_intern_docs').select(DOC_COLS).is('removed_at', null).order('at', { ascending: false }).limit(3000));
       // a student teacher reads only rows that reach them, so the audience lists (other people's ids) are not asked for in intern mode
-      const shP = soft(() => sb.from('hr_intern_shared_docs').select(this.isIntern() ? 'id,kind,title,file,at' : 'id,kind,title,file,audience,unis,ids,by_name,at,updated_at').is('removed_at', null).order('at', { ascending: false }).limit(300));
+      const shP = soft(() => sb.from('hr_intern_shared_docs').select(this.sharedCols()).is('removed_at', null).order('at', { ascending: false }).limit(SHARED_PAGE));
       const cfP = soft(() => sb.from('hr_intern_conf').select('director_name,director_position,head_name,head_position').limit(1));
       const [a, b, hol, sc, lv, de, ev, nw, hp, fx, as, du, dw, fb, cf, dc, cc, cal, sh] = await Promise.all([
         iaP,
         sb.from('hr_intern_days').select('id,intern_id,day,in_at,out_at,ok_name,ok_at,status,note,voided,in_photo,in_lat,in_lng,in_acc,in_dist,in_flag,out_photo,out_lat,out_lng,out_acc,out_dist,out_flag').order('day', { ascending: false }).limit(20000),
         holP, scP, leP, deP, evP, nwP, hpP, fxP, asP, duP, dwP, fbP, cfP, dcP, ccP, calP, shP,
       ]);
-      this.internDocs = dc; this.internCodes = cc; this.internEvents = cal; this.internShared = sh;
+      this.internDocs = dc; this.internCodes = cc; this.internEvents = cal; this.internShared = sh; this.internSharedAll = sh.length < SHARED_PAGE;
       this.internAssists = as; this.internDuties = du; this.internDeptWeeks = dw; this.internFeedback = fb; this.internConf = cf[0] || null;
       this.interns = check(a); this.internDays = check(b);  // weekly logs are no longer read (16 Dec 2026: the school has none; the table stays)
       this.internHolidays = hol; this.internScores = sc; this.internLeaves = lv; this.internDeds = de; this.internEvals = ev;
@@ -319,6 +320,18 @@
       check(await sb.storage.from('hr-intern').upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg' }));
       const id = check(await sb.rpc('hr_intern_shared_save', { p: { ...p, file: path } }));
       this.interns = null; return id;
+    },
+    sharedCols() { return this.isIntern() ? 'id,kind,title,file,at' : 'id,kind,title,file,audience,unis,ids,by_name,at,updated_at'; },
+    // older shared documents (19 Dec 2026, "ดูเพิ่มเติม"): the next page after the oldest loaded one; lte + id check so a same-time row is not skipped
+    async internSharedMore() {
+      const have = this.internShared || [];
+      if (this.internSharedAll || !have.length) { this.internSharedAll = true; return 0; }
+      const last = have[have.length - 1], ids = new Set(have.map((d) => d.id));
+      const rows = check(await sb.from('hr_intern_shared_docs').select(this.sharedCols()).is('removed_at', null).lte('at', last.at).order('at', { ascending: false }).limit(SHARED_PAGE));
+      const add = (rows || []).filter((d) => !ids.has(d.id));
+      this.internShared = have.concat(add);
+      this.internSharedAll = (rows || []).length < SHARED_PAGE || !add.length;
+      return add.length;
     },
     async internSharedSave(p) { const id = check(await sb.rpc('hr_intern_shared_save', { p })); this.interns = null; return id; },
     async internSharedRemove(id) { check(await sb.rpc('hr_intern_shared_remove', { p_id: id })); this.internShared = (this.internShared || []).filter((d) => d.id !== id); this.interns = null; },
