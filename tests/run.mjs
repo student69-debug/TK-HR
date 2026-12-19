@@ -1091,6 +1091,28 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(T.okUrl('https://example.com/a.jpg'));
     ['javascript:alert(1)', 'http://example.com/a.jpg', 'https://x.com/a"b', 'https://x.com/' + 'a'.repeat(600)].forEach((u) => assert.ok(!T.okUrl(u), u));
   });
+  test('team: jobs of one person in ตั้งสิทธิ์ (19 Dec 2026) — same team rows, tick + role, save = add / change / remove', async () => {
+    await Tm.load();
+    assert.equal(Tm._test.personOf('u1').id, 'p1');
+    assert.equal(Tm.jobCount('u1'), 0, 'the lead row is not a job');
+    const none = Tm.personJobsHtml('nobody', false);
+    assert.ok(none.includes('ยังไม่ผูกกับทะเบียนบุคลากร') && !none.includes('data-pj='), 'unlinked account: notice, no ticks');
+    const h = Tm.personJobsHtml('u1', true);
+    assert.ok(h.includes('tm-pj is-admin') && h.includes('ทำได้ทุกงานอยู่แล้ว'), 'admin: dimmed + note');
+    assert.ok(/name="pj_lead" data-pj="lead" checked/.test(h) && /<option value="head" selected>/.test(h), 'existing lead row ticked with its role');
+    assert.ok(/name="pjr_leave" aria-label="[^"]*" disabled/.test(h), 'unticked job: role select off');
+    assert.equal((h.match(/data-pj="/g) || []).length, 21, 'lead + 20 jobs');
+    // save: lead role changed, leave added, nothing else
+    const calls = []; const st = tctx.Store;
+    st.recordAction = async (id, act) => { calls.push(['cancel', id, act]); }; st.recordSave = async (p) => { calls.push(['save', p.data.job, p.data.role, p.title, p.person_id]); return 'n'; };
+    const inputs = [{ dataset: { pj: 'lead' }, checked: true }, { dataset: { pj: 'leave' }, checked: true }, { dataset: { pj: 'news' }, checked: false }];
+    const sel = { pjr_lead: 'secretary', pjr_leave: 'staff', pjr_news: 'head' };
+    const form = { querySelector: (q) => (q === '.tm-pj' ? {} : (m => m ? { value: sel[m[1]] } : null)(q.match(/name="(pjr_\w+)"/))), querySelectorAll: () => inputs };
+    const n = await Tm.savePersonJobs('u1', form);
+    assert.deepEqual(calls, [['cancel', 't1', 'cancel'], ['save', 'lead', 'secretary', 'เลขานุการกลุ่มบริหารงานบุคคล', 'p1'], ['save', 'leave', 'staff', 'เจ้าหน้าที่', 'p1']]);
+    assert.equal(n, 3);
+    assert.ok(main.includes('Team.personJobsHtml(a.id') && main.includes('await Team.savePersonJobs(a.id, form)') && main.includes('Team.bindPersonJobs(d.form)'), 'wired into the ตั้งสิทธิ์ dialog');
+  });
   test('team: search keeps matching jobs and names only', async () => {
     const h = (await Tm.page({ q: 'สมศรี' })).html;
     assert.ok(h.includes('งานการลา') && !h.includes('ประกาศ / ประชาสัมพันธ์'));

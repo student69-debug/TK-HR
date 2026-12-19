@@ -298,7 +298,7 @@
     // ---- TK HR rights (hr_admin)
     async admin(q) {
       if (!Store.isAdmin()) return { title: 'ตั้งสิทธิ์ TK HR', html: `<div class="notice danger">${icon('lock', 'i16')}<span>หน้านี้สำหรับผู้ดูแลเว็บ TK HR เท่านั้น</span></div>` };
-      const acc = await Store.loadAccounts();
+      const [acc] = await Promise.all([Store.loadAccounts(), Team.load().catch(() => null)]);
       Store._accounts = acc;
       const term = (q.q || '').trim().toLowerCase();
       const withRole = acc.filter((a) => a.roles.length);
@@ -312,11 +312,12 @@
             <input class="input" name="q" placeholder="ค้นหาชื่อ / อีเมลครู เพื่อให้สิทธิ์" value="${esc(q.q || '')}" aria-label="ค้นหาบัญชี">
             <select class="select" name="only" aria-label="แสดง">${opts([['', 'เฉพาะคนที่มีสิทธิ์'], ['all', 'บัญชีครู / บุคลากรทั้งหมด']], q.only || '')}</select>
             <span class="muted small">พบ ${shown.length} บัญชี</span></form>
-          <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>บทบาทใน Student Life</th><th>สิทธิ์ TK HR</th><th><span class="sr-only">แก้ไข</span></th></tr></thead><tbody>
+          <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>บทบาทใน Student Life</th><th>สิทธิ์ TK HR</th><th>งานที่รับผิดชอบ</th><th><span class="sr-only">แก้ไข</span></th></tr></thead><tbody>
           ${shown.length ? shown.map((a) => `<tr><td><span class="hr-who">${UI.staffAvatar(a.id, a.name)}<span>${esc(a.name || '—')}</span></span></td><td>${esc(a.email || '')}</td><td>${esc(SL_ROLE[a.role] || a.role)}</td>
             <td>${a.roles.length ? a.roles.map((r) => `<span class="badge b-info">${esc(ROLE_TH[r] || r)}</span>`).join(' ') : '<span class="muted">—</span>'}</td>
+            <td>${a.roles.includes('hr_admin') ? '<span class="muted small">ทุกงาน</span>' : Team.jobCount(a.id) ? `<span class="badge b-success">${esc(Team.jobCount(a.id))} งาน</span>` : '<span class="muted">—</span>'}</td>
             <td><button class="btn sm blue" data-action="roles-edit" data-id="${esc(a.id)}">${icon('pencil', 'i16')} ตั้งสิทธิ์</button></td></tr>`).join('')
-            : `<tr><td colspan="5">${UI.empty('ไม่พบบัญชี · พิมพ์ชื่อครูเพื่อค้นหา', 'search')}</td></tr>`}</tbody></table></div></div>`,
+            : `<tr><td colspan="6">${UI.empty('ไม่พบบัญชี · พิมพ์ชื่อครูเพื่อค้นหา', 'search')}</td></tr>`}</tbody></table></div></div>`,
         after: () => bindFilter('#/admin'),
       };
     },
@@ -511,22 +512,27 @@
     'people-seed': () => UI.confirm('สร้างรายชื่อในทะเบียนจากบัญชีครู / บุคลากรที่อนุมัติแล้วใน Student Life ทุกบัญชีที่ยังไม่มีในทะเบียน\n(แยกคำนำหน้า ชื่อ นามสกุล จากชื่อบัญชี · ข้อมูลอื่นกรอกหรือนำเข้าภายหลัง)', {
       title: 'สร้างจากบัญชีผู้ใช้', ok: 'สร้างรายชื่อ',
       run: async () => { const n = await Store.seedFromAccounts(); toast(n ? `เพิ่ม ${n} คนเข้าทะเบียนแล้ว` : 'ทุกบัญชีมีในทะเบียนแล้ว', n ? 'ok' : 'info'); render(); } }),
-    'roles-edit': (b) => {
+    'roles-edit': async (b) => {
       const a = (Store._accounts || []).find((x) => x.id === b.dataset.id);
       if (!a) return;
       const self = a.id === Store.profile.id;
-      UI.dialog({
-        title: 'ตั้งสิทธิ์ TK HR', size: 'sm',
+      await Team.load();  // the person's jobs (hr_records kind team, same rows as แนะนำบุคลากรกลุ่มงาน)
+      const d = UI.dialog({
+        title: 'ตั้งสิทธิ์ TK HR',
         body: `<p><b>${esc(a.name || '—')}</b><br><span class="muted small">${esc(a.email || '')}</span></p>
           ${Object.entries(ROLE_TH).map(([k, l]) => `<label class="check"><input type="checkbox" name="r_${k}"${a.roles.includes(k) ? ' checked' : ''}${self && k === 'hr_admin' ? ' disabled' : ''}> ${esc(l)}</label>`).join('')}
-          ${self ? '<p class="muted small">ถอนสิทธิ์ผู้ดูแลของตัวเองไม่ได้ (ให้ผู้ดูแลคนอื่นทำ)</p>' : ''}`,
-        onSubmit: async (v) => {
+          ${self ? '<p class="muted small">ถอนสิทธิ์ผู้ดูแลของตัวเองไม่ได้ (ให้ผู้ดูแลคนอื่นทำ)</p>' : ''}
+          ${Team.personJobsHtml(a.id, a.roles.includes('hr_admin'))}`,
+        onSubmit: async (v, form) => {
           const roles = Object.keys(ROLE_TH).filter((k) => v['r_' + k] || (self && k === 'hr_admin'));
-          await Store.setRoles(a.id, roles);
-          if (self) await Store.loadRoles();
+          if (roles.slice().sort().join() !== a.roles.slice().sort().join()) await Store.setRoles(a.id, roles);
+          await Team.savePersonJobs(a.id, form);
+          if (self) await Store.loadRoles();  // also reloads own jobs (hr_my_jobs)
+          toast('บันทึกสิทธิ์แล้ว');
           render();
         },
       });
+      Team.bindPersonJobs(d.form);
     },
   };
   Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS, Develop.ACTIONS);

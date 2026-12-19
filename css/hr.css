@@ -1087,3 +1087,18 @@ html[data-theme=dark] .in-docic{background:rgba(255,92,98,.10);color:#FF8A8F}
   html[data-theme=dark] .in-audr .ic-chip:has(input:checked){background:rgba(255,77,85,.16);border-color:#FF4D55;color:#FFB3B7}
   html[data-theme=dark] .in-audp,html[data-theme=dark] .in-audlist{border-color:rgba(255,255,255,.08)}
   html[data-theme=dark] .in-audn{color:#FF8A90}html[data-theme=dark] .in-aud{color:var(--ink-700)}}
+
+/* jobs of one person in ตั้งสิทธิ์ TK HR (19 Dec 2026): tick + role per job; dimmed (still usable) for a TK HR admin, who has every job anyway */
+.tm-pj{border:1px solid var(--ink-100);border-radius:14px;padding:6px 14px 12px;margin:14px 0 0;min-width:0}
+.tm-pj legend{font-weight:600;padding:0 6px}
+.tm-pj-hint{margin:2px 0 6px}
+.tm-pj-admin{display:none;margin:4px 0 8px}
+.tm-pj.is-admin .tm-pj-admin{display:flex}
+.tm-pj.is-admin .tm-pj-list{opacity:.6}
+.tm-pj-mod{font-size:12px;font-weight:600;color:var(--ink-500);margin:12px 0 2px}
+.tm-pj-row{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--ink-100)}
+.tm-pj-row .check{min-width:0;overflow-wrap:anywhere;margin:0}
+.tm-pj-row .select{height:38px;min-width:0}
+.tm-pj-row .select:disabled{opacity:.45}
+.tm-pj-none{margin-top:12px}
+@media (max-width:640px){.tm-pj-row{grid-template-columns:minmax(0,1fr) 132px}.tm-pj-row .select{height:44px}.tm-pj{padding:4px 10px 10px}}

@@ -138,6 +138,53 @@
     inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(show, 300); });
   }
 
+  /* ---------------------------------------------------------------- jobs of ONE person (user, 19 Dec 2026, screenshot of ตั้งสิทธิ์ TK HR: "ทำไมไม่มีฝ่ายงานให้เลือก" → "เอาเลย")
+     The same hr_records kind 'team' rows as the cards above, seen per account: a tick + role per job in the ตั้งสิทธิ์ dialog (#/admin).
+     The account must be linked to a person in the registry (hr_people.user_id, read through hr_directory). */
+  const personOf = (userId) => [...dir.values()].find((p) => p.user_id && p.user_id === userId) || null;
+  const rowsOf = (personId) => rows.filter((x) => x.person_id === personId);
+  const jobCount = (userId) => { const p = personOf(userId); return p ? new Set(rowsOf(p.id).filter((x) => x.data.job !== 'lead').map((x) => x.data.job)).size : 0; };
+  function personJobsHtml(userId, admin) {
+    const p = personOf(userId);
+    if (!p) return `<div class="notice warn tm-pj-none">${icon('link-2-off', 'i16')}<span>บัญชีนี้ยังไม่ผูกกับทะเบียนบุคลากร จึงยังเลือกงานที่รับผิดชอบไม่ได้ · ผูกได้ที่ <a href="#/people?all=1">ทะเบียนประวัติบุคลากร</a> → แก้ไข → บัญชีผู้ใช้</span></div>`;
+    const mine = rowsOf(p.id);
+    const row = (k, label) => {
+      const R = rolesOf(k), have = mine.find((x) => x.data.job === k), on = !!have;
+      return `<div class="tm-pj-row"><label class="check"><input type="checkbox" name="pj_${esc(k)}" data-pj="${esc(k)}"${on ? ' checked' : ''}> <span>${esc(label)}</span></label>
+        <select class="select" name="pjr_${esc(k)}" aria-label="หน้าที่ใน${esc(label)}"${on ? '' : ' disabled'}>${Object.entries(R).map(([rk, rl]) => `<option value="${esc(rk)}"${have && have.data.role === rk ? ' selected' : ''}>${esc(rl)}</option>`).join('')}</select></div>`;
+    };
+    const groups = jobs().map((m) => `<div class="tm-pj-mod">${esc(m.title)}</div>${m.items.map((it) => row(it.k, jobLabel(it.k))).join('')}`).join('');
+    return `<fieldset class="tm-pj${admin ? ' is-admin' : ''}"><legend>งานที่รับผิดชอบ <span class="muted small" data-pj-n></span></legend>
+      <p class="muted small tm-pj-hint">ติ๊กงานแล้วเลือกหน้าที่ · ครูทำงานนั้นได้ทันที และชื่อขึ้นในหน้า แนะนำบุคลากรกลุ่มงาน</p>
+      <div class="notice tm-pj-admin">${icon('shield-check', 'i16')}<span>ผู้ดูแลเว็บทำได้ทุกงานอยู่แล้ว · ติ๊กเฉพาะงานที่อยากให้ชื่อขึ้นในหน้าแนะนำบุคลากร</span></div>
+      <div class="tm-pj-list">${row('lead', jobLabel('lead'))}${groups}</div></fieldset>`;
+  }
+  function bindPersonJobs(form) {
+    const box = form.querySelector('.tm-pj'); if (!box) return;
+    const count = () => { const n = box.querySelectorAll('input[data-pj]:checked:not([data-pj=lead])').length; const el = box.querySelector('[data-pj-n]'); if (el) el.textContent = n ? `(${n} งาน)` : ''; };
+    box.addEventListener('change', (e) => {
+      const c = e.target.closest('input[data-pj]'); if (!c) return;
+      const s = box.querySelector(`select[name="pjr_${c.dataset.pj}"]`); if (s) s.disabled = !c.checked;
+      count();
+    });
+    const adm = form.querySelector('[name=r_hr_admin]');
+    if (adm) adm.addEventListener('change', () => box.classList.toggle('is-admin', adm.checked));
+    count();
+  }
+  // ticked job without a row = add · different role = remove the old row, add the new one · unticked = remove (cancel, like ✕ on the card)
+  async function savePersonJobs(userId, form) {
+    const p = personOf(userId); if (!p || !form.querySelector('.tm-pj')) return 0;
+    const mine = rowsOf(p.id); let n = 0;
+    for (const c of form.querySelectorAll('input[data-pj]')) {
+      const k = c.dataset.pj, R = rolesOf(k), have = mine.filter((x) => x.data.job === k);
+      const role = (form.querySelector(`select[name="pjr_${k}"]`) || {}).value;
+      const keep = c.checked && R[role] ? have.find((x) => x.data.role === role) : null;
+      for (const x of have) if (x !== keep) { await Store.recordAction(x.id, 'cancel'); n++; }
+      if (c.checked && R[role] && !keep) { await Store.recordSave({ id: null, kind: 'team', seen: null, person_id: p.id, title: R[role], data: { job: k, role } }); n++; }
+    }
+    return n;
+  }
+
   const ACTIONS = {
     'team-add': async (b) => { await load(); addDialog(b.dataset.job); },
     'team-photo': async (b) => { await load(); photoDialog(b.dataset.person); },
@@ -152,5 +199,5 @@
     },
   };
 
-  window.Team = { page, ACTIONS, _test: { jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
+  window.Team = { page, ACTIONS, load, personJobsHtml, bindPersonJobs, savePersonJobs, jobCount, _test: { personOf, jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
 })();
