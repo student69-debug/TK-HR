@@ -516,8 +516,8 @@
   function fixSection(x, self) {
     const can = canDecideLeave(x);  // the same people decide leaves and back-dated check-ins (mentor, intern job)
     const rows = fixesOf(x.id).map((f) => fixRow(f, can, self)).join('');
-    return `<div class="card" id="in-fix"><div class="card-head"><h3>${icon('history', 'i16')} ขอลงเวลาย้อนหลัง</h3>${self && x.active !== false ? `<button type="button" class="btn sm blue" data-action="intern-fix-new">${icon('plus', 'i16')} ขอลงเวลาย้อนหลัง</button>` : ''}</div>
-      ${rows || UI.empty(self ? 'ลืมสแกนหรือมาสาย กด "ขอลงเวลาย้อนหลัง" แล้วแนบรูปหลักฐาน' : 'ยังไม่มีคำขอลงเวลาย้อนหลัง', 'history')}</div>`;
+    return `<div class="card" id="in-fix"><div class="card-head"><h3>${icon('history', 'i16')} ขอลงเวลาย้อนหลัง</h3></div>
+      ${rows || UI.empty(self ? 'ลืมสแกนหรือมาสาย กดปุ่ม "ลืมสแกน / มาสาย · ขอลงเวลาย้อนหลัง" ด้านบน แล้วแนบรูปหลักฐาน' : 'ยังไม่มีคำขอลงเวลาย้อนหลัง', 'history')}</div>`;
   }
   function pendingReqs(all) {
     const out = [];
