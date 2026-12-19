@@ -536,10 +536,14 @@
   /* ---------------------------------------------------------------- dark mode (17 Dec 2026)
      index.html sets html[data-theme] before the first paint (saved choice, else the device setting); the sun / moon button saves a choice */
   const THEME_BAR = { dark: '#14111A', light: '#A60000' };
+  function themeBtns() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.querySelectorAll('.hr-theme').forEach((b) => { b.setAttribute('aria-pressed', String(dark)); b.setAttribute('aria-label', dark ? 'โหมดกลางวัน' : 'โหมดกลางคืน'); });
+  }
   function setTheme(t, save = true) {
     document.documentElement.setAttribute('data-theme', t);
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', THEME_BAR[t] || THEME_BAR.light);
-    document.querySelectorAll('.hr-theme').forEach((b) => { b.setAttribute('aria-pressed', String(t === 'dark')); b.setAttribute('aria-label', t === 'dark' ? 'โหมดกลางวัน' : 'โหมดกลางคืน'); });
+    themeBtns();
     if (save) { try { localStorage.setItem('hr-theme', t); } catch (e) { /* private mode */ } }
   }
   setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light', false);
@@ -593,8 +597,11 @@
   window.addEventListener('hashchange', () => { if (Store.profile && !shell.hidden) render(); });
 
   /* ---------------------------------------------------------------- sign-in screens */
+  // every screen before the app (sign-in, sign-up, password, waiting …) has the sun / moon button top right, like THK-Academic (user, 19 Dec 2026)
+  const GATE_THEME = '<button type="button" class="icon-btn hr-theme hr-gtheme" data-action="theme" aria-label="โหมดกลางคืน" title="โหมดกลางคืน / กลางวัน"><i data-lucide="moon" class="th-moon"></i><i data-lucide="sun" class="th-sun"></i></button>';
   function gate(html) {
-    gateEl.innerHTML = html;
+    gateEl.innerHTML = GATE_THEME + html;
+    themeBtns();
     gateEl.hidden = false;
     shell.hidden = true;
     hideSplash();

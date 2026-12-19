@@ -175,6 +175,13 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(/push_notify\(v_users, 'ฝึกประสบการณ์: มีเอกสารใหม่'/.test(mig) && !/push_notify\([^)]*first_name/.test(mig), 'push without names');
     Object.assign(ictx.Store, { job: saved.job, isIntern: saved.isIntern, interns: saved.interns, internDocs: saved.docs, internShared: [] }); ictx.UI.empty = saved.empty;
   });
+  test('sign-in screens have the dark / light button like THK-Academic (19 Dec 2026)', () => {
+    const main = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+    const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+    assert.ok(/gateEl\.innerHTML = GATE_THEME \+ html;/.test(main), 'every gate screen starts with the button');
+    assert.ok(/GATE_THEME = '<button type="button" class="icon-btn hr-theme hr-gtheme" data-action="theme"/.test(main), 'same action as the top-bar button');
+    assert.ok(/\.gate>\.hr-gtheme\{position:fixed/.test(css) && /\.gate:has\(>\.hr-gtheme\)\{position:relative;padding-top/.test(css), 'top right; on phones above the card');
+  });
   test('เอกสาร "ดูเพิ่มเติม" (19 Dec 2026): newest 10, 10 more per tap, older page fetched only when the database has more', async () => {
     const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
     const saved = { job: ictx.Store.job, isIntern: ictx.Store.isIntern, empty: ictx.UI.empty, interns: ictx.Store.interns, docs: ictx.Store.internDocs, all: ictx.Store.internSharedAll };
