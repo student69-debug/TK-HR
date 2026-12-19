@@ -982,3 +982,14 @@ html[data-theme=dark] :is(.rp,.rp-a4,.rp-official,.rp-preview) :is(h2,h3,b,th,td
   html[data-theme=dark] .scrim,html[data-theme=dark] .cf-scrim{background:rgba(0,0,0,.55)}}
 @media (max-width:640px){html[data-theme=dark] :is(.dialog,.dialog.sm){background:rgba(24,20,30,.97)}}
 }
+
+/* student teacher, 19 Dec 2026: tap the picture on home = viewer (แก้ไขรูป / ลบรูป), bar item ภาระงานเพิ่มเติม = help + duties (short lists, history in a window) */
+.ih-avbtn{position:relative;flex:none;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;color:inherit}
+.ih-avbtn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.ih-avcam{position:absolute;right:0;bottom:2px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:#fff;color:#A60000;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.ih-photo-full{display:grid;place-items:center}
+.ih-photo-full img{display:block;width:min(100%,420px);aspect-ratio:1/1;object-fit:cover;border-radius:20px;background:var(--ink-100,#eef1f6)}
+.iw-more{padding:4px 16px 12px}
+.iw-hist{display:flex;flex-direction:column}
+
+body.intern-mode .tabbar a[data-tv="work"] span{white-space:nowrap;font-size:10px;letter-spacing:-.2px;overflow:visible}  /* "ภาระงานเพิ่มเติม" on one line (19 Dec 2026) */

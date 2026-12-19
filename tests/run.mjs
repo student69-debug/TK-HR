@@ -183,7 +183,8 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     const home = I.selfView(x, 'home', {});
     for (const t of ['สมหญิง&#60;b&#62;', 'แพร&#34;', 'ครูพี่&#60;i&#62;', 'data-action="intern-score"', 'class="ih-ring"', 'class="card" id="in-help"', '<button class="btn primary" data-action="intern-help">', 'ขอความช่วยเหลือ / ข้อเสนอแนะ', 'ih-hero', '92'])
       assert.ok(home.includes(t), 'home has ' + t);
-    for (const t of ['intern-photo', 'in-ded', 'in-leave', 'in-cal', 'บันทึกรายสัปดาห์', 'สมหญิง<b>', 'intern-in']) assert.ok(!home.includes(t), 'home must not have ' + t);
+    assert.ok(home.includes('data-action="intern-photo-view"') && !home.includes('iw-work') && !home.includes('iw-duty'), 'home: tap the picture; help / duties moved to ภาระงานเพิ่มเติม');
+    for (const t of ['data-action="intern-photo"', 'in-ded', 'in-leave', 'in-cal', 'บันทึกรายสัปดาห์', 'สมหญิง<b>', 'intern-in']) assert.ok(!home.includes(t), 'home must not have ' + t);
     const ci = I.selfView(x, 'checkin', {});
     for (const t of ['ลงเวลาวันนี้', 'ประวัติการลงเวลา', 'data-action="intern-in"', 'data-action="intern-out"', '<input type="hidden" name="v" value="checkin">', 'name="k"', 'name="from"', 'name="to"']) assert.ok(ci.includes(t), 'checkin has ' + t);
     for (const t of ['in-cal', 'ic-grid', 'in-help', 'intern-score']) assert.ok(!ci.includes(t), 'checkin must not have ' + t);
@@ -195,7 +196,8 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(ev.includes('id="in-eval"') && !ev.includes('in-cal') && !ev.includes('intern-eval-new'), 'eval: read only');
     assert.equal(I.selfView(x, 'zzz', {}), home, 'unknown view = home');
     assert.equal(I.viewOf({ v: 'cal' }), 'cal'); assert.equal(I.viewOf({ v: 'x' }), 'home'); assert.equal(I.viewOf({}), 'home');
-    assert.deepEqual(['home', 'checkin', 'cal', 'eval', 'zzz'].map(I.viewTitle), ['หน้าแรก', 'ลงเวลา', 'ปฏิทิน', 'นิเทศ', 'หน้าแรก']);
+    assert.deepEqual(['home', 'checkin', 'cal', 'eval', 'work', 'zzz'].map(I.viewTitle), ['หน้าแรก', 'ลงเวลา', 'ปฏิทิน', 'นิเทศ', 'ภาระงานเพิ่มเติม', 'หน้าแรก']);
+    assert.equal(I.viewOf({ v: 'work' }), 'work');
     // the score dialog: ring + the deduction list, read only for the student
     let cfg = null; U.dialog = (c) => { cfg = c; return { form: {} }; };
     ictx.window.Intern.ACTIONS['intern-score']();
@@ -535,8 +537,9 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(mig.includes('revoke all on function public.hr_intern_photo(text) from public, anon') && mig.includes('is distinct from (select i.photo'));
     const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
     assert.ok(css.includes('.tabbar{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}'));
-    for (const t of ['href="#/intern?v=checkin"', 'data-action="intern-photo"', 'href="#/intern?v=cal"']) assert.ok(html.includes(t), t);
-    assert.equal((html.match(/class="[^"]*tb-intern/g) || []).length, 5);  // home, ปฏิทิน, ลงเวลา, รูปของฉัน, นิเทศ
+    for (const t of ['href="#/intern?v=checkin"', 'href="#/intern?v=work"', 'href="#/intern?v=cal"']) assert.ok(html.includes(t), t);
+    assert.ok(!html.includes('data-action="intern-photo"'), 'picture moved off the bar (tap it on home)');
+    assert.equal((html.match(/class="[^"]*tb-intern/g) || []).length, 5);  // home, ปฏิทิน, ลงเวลา, ภาระงานเพิ่มเติม, นิเทศ
   });
   // ---- bell, announcements, help messages (Task 4, 16 Dec 2026)
   const t4Store = (St, over = {}) => Object.assign(St, { isIntern: () => false, intern: null, job: () => false, me: { id: 'm1' }, profile: { id: 'u1' }, people: [], internHolidays: [], internDays: [], internLeaves: [], internDeds: [], internEvals: [],
@@ -723,6 +726,28 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
     assert.ok(/\.rp-official\{[^}]*"TH SarabunPSK"[^}]*Sarabun[^}]*16pt/.test(css), 'TH SarabunPSK then Sarabun, 16 pt');
     assert.ok(/\.rp-official\+\.rp-official\{break-before:page\}/.test(css), 'one sheet per page');
+  });
+  test('ภาระงานเพิ่มเติม (19 Dec 2026): short lists + history window; the teacher signs inside the help form; final at once, no notice', () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const add = (k, n) => { const d = new Date(k + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const x = { id: 'w1', active: true, start_date: add(today, -40), end_date: add(today, 40) };
+    wctx.Store.intern = x;
+    wctx.Store.internAssists = [1, 2, 3, 4, 5].map((i) => ({ id: 'h' + i, intern_id: 'w1', dept: 'budget', task: 'งาน<' + i + '>', periods: 1, teacher_name: 'ครู', status: 'approved', sign: 'w1/helpsign-176610000000' + i + '.jpg', at: today + 'T0' + i + ':00:00Z' }));
+    wctx.Store.internDuties = [-20, -10, -1, 2, 5, 9].map((n, i) => ({ id: 'du' + i, intern_id: 'w1', day: add(today, n), start_time: '07:00', end_time: '07:30', place: 'ประตู', photo: n === -10 ? 'w1/duty-1766100000001.jpg' : null }));
+    const h = IWk.selfWork(x);
+    assert.equal((h.match(/บันทึกเมื่อ/g) || []).length, 3, 'three newest help records');
+    assert.ok(h.includes('data-action="iw-assist-all"') && h.includes('(5)'), 'history button for help records');
+    assert.ok(h.includes('data-action="iw-duty-all"') && h.includes('(6)'), 'history button for duties');
+    assert.ok(h.includes('งาน&#60;5&#62;') && !h.includes('งาน<5>'), 'escaped');
+    assert.deepEqual(JSON.parse(JSON.stringify(W.dutyNow(wctx.Store.internDuties, today).map((d) => d.id))), ['du2', 'du3', 'du4', 'du5'], 'open + coming duties, nearest first (missed / old done left for the history)');
+    assert.ok(!/ส่งให้ครูลงนาม/.test(src) && /signField\('ผู้ยืนยัน/.test(src) && /pad\.empty\(\)\) throw new Error\('ให้ครูผู้มอบหมายงานเซ็นยืนยันก่อน'\)/.test(src), 'signature in the help form');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const s1 = store.indexOf('async internAssistSave(p, signBlob)'), s2 = store.indexOf("upload(sign, signBlob", s1), s3 = store.indexOf("'hr_intern_help_save'", s1);
+    assert.ok(s1 > 0 && s2 > s1 && s3 > s2, 'upload the signature first, then save');
+    const m2 = fs.readFileSync(new URL('../db/migrations/20261219090000_hr_intern_help_signed.sql', import.meta.url), 'utf8');
+    const fn = m2.slice(m2.indexOf('create or replace function public.hr_intern_help_save'));
+    assert.ok(fn.includes("'approved', v_sign, now()") && !fn.includes('push_notify') && fn.includes("o.owner_id = auth.uid()::text") && m2.includes('|helpsign-[0-9]{10,14}\\.jpg)$'), 'database: signed = final, no notice, own upload only');
+    wctx.Store.intern = null; wctx.Store.internAssists = []; wctx.Store.internDuties = [];
   });
   test('intern work: every database value goes through esc(); page, store and database agree', () => {
     const raw = src.match(/\$\{(?:h|d|x|f|t|w)\.(?:task|place|teacher_name|intern_name|comment|decide_note|name|periods|university|major|dept)\}/g);
@@ -942,9 +967,9 @@ test('intern app shell (16 Dec 2026): header emblem, bottom bar views, password 
   assert.ok(/data-action="intern-bell"[^>]*aria-label="การแจ้งเตือน"[\s\S]*class="bell-n"/.test(html), 'bell');
   for (const h of ['#/intern?v=checkin', '#/intern?v=cal', '#/intern?v=eval']) assert.ok(html.includes('href="' + h + '"'), h);
   assert.ok(html.includes('href="#/intern"') && html.includes('<span>นิเทศ</span>'));
-  for (const v of ['home', 'cal', 'checkin', 'eval']) assert.ok(html.includes('data-tv="' + v + '"'), 'data-tv ' + v);
+  for (const v of ['home', 'cal', 'checkin', 'eval', 'work']) assert.ok(html.includes('data-tv="' + v + '"'), 'data-tv ' + v);
   assert.ok(!html.includes('data-action="intern-checkin"'), 'checkin is a link now');
-  assert.ok(html.includes('data-action="intern-photo"'));
+  assert.ok(html.includes('data-lucide="briefcase-business"') && html.includes('<span>ภาระงานเพิ่มเติม</span>'));
   assert.ok(/body:not\(\.intern-mode\) \.hr-ibrand/.test(css) && /body:not\(\.intern-mode\) \.hr-ibell/.test(css), 'header parts hidden for staff');
   assert.ok(/body\.intern-mode \.tabbar \[data-action="logout"\]/.test(css), 'bar logout hidden in intern mode');
   assert.ok(main.includes('function pwEye') && /pwEye\(f\)/.test(main) && main.split('pwEye(').length >= 4, 'eye wired in sign-in and recovery');

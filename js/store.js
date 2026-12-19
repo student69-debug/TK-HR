@@ -337,7 +337,12 @@
     },
     /* ---- work outside teaching (17 Dec 2026) ---- */
     async internTeachers(q) { return check(await sb.rpc('hr_intern_teachers', { p_q: q })) || []; },
-    async internAssistSave(p) { const id = check(await sb.rpc('hr_intern_help_save', { p })); this.interns = null; return id; },
+    // the teacher's signature is drawn on the student teacher's phone and uploaded FIRST into the own folder (19 Dec 2026); the record is final at once
+    async internAssistSave(p, signBlob) {
+      const sign = `${this.intern.id}/helpsign-${Date.now()}.jpg`;
+      check(await sb.storage.from('hr-intern').upload(sign, signBlob, { contentType: 'image/jpeg' }));
+      const id = check(await sb.rpc('hr_intern_help_save', { p: Object.assign({}, p, { sign }) })); this.interns = null; return id;
+    },
     // approve = the named teacher uploads the signature FIRST into the student teacher's folder (the database checks owner + name), then decides
     async internAssistAct(id, action, note, signBlob) {
       let sign = null;

@@ -42,7 +42,7 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
   const url = typeof d.url === 'string' && /^#\//.test(d.url) ? d.url : '#/';
   e.waitUntil(Promise.all([self.registration.showNotification(d.title || 'TK HR', {
-    body: d.body || '', icon: 'img/icon-192.png?v=20261218b', badge: 'img/favicon.png', lang: 'th',
+    body: d.body || '', icon: 'img/icon-192.png?v=20261219a', badge: 'img/favicon.png', lang: 'th',
     tag: d.tag || undefined, renotify: !!d.tag, data: { url },
   }), getBadge().then((n) => setBadge(n + 1))]));
 });

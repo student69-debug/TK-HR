@@ -1,4 +1,4 @@
--- check hr_intern_work (17 Dec 2026): one do-block, everything rolled back by the final raise (runs in the SQL Editor too).
+-- check hr_intern_work (17 Dec 2026): one do-block, everything rolled back by the final raise (runs in the SQL Editor too). NOTE 19 Dec 2026: section 2 (help saved without a signature, teacher notified) is superseded by hr_intern_help_signed — see check_hr_intern_help_signed.sql.
 -- Run AFTER 20261217150000_hr_intern_work.sql. Actors are picked by role / link only; errors are reported as sqlstate only (a message may carry a real name). Result 17 Dec 2026: 13 PASS 0 FAIL (first run 12 + section 2 re-run after fixing the check: it read the teacher name as the student teacher, whom profiles RLS hides it from) + 2b anon cannot search.
 do $$
 declare r text := ''; ok int := 0; bad int := 0; e text; n int; m int; j jsonb;

@@ -65,7 +65,7 @@
     const iv = Store.isIntern() ? Intern.viewOf(q) : null;
     if (iv) {
       nav.innerHTML = `<div class="nav-label">ฝึกประสบการณ์วิชาชีพ</div>` + navLink('#/intern', 'house', 'หน้าแรก', iv === 'home') + navLink('#/intern?v=checkin', 'scan-face', 'ลงเวลา', iv === 'checkin') +
-        navLink('#/intern?v=cal', 'calendar-days', 'ปฏิทิน', iv === 'cal') + navLink('#/intern?v=eval', 'clipboard-check', 'นิเทศ', iv === 'eval');
+        navLink('#/intern?v=cal', 'calendar-days', 'ปฏิทิน', iv === 'cal') + navLink('#/intern?v=work', 'briefcase-business', 'ภาระงานเพิ่มเติม', iv === 'work') + navLink('#/intern?v=eval', 'clipboard-check', 'นิเทศ', iv === 'eval');
     } else {
       // TK Life asked (17 Dec 2026): back to TK Life's department chooser, like THK-Academic / TK-ONE (staff only: student teachers use TK HR alone)
       nav.innerHTML = `<a href="../TK-Life/" class="nav-hub" title="กลับไปหน้าเลือกฝ่าย (TK Life)">${icon('arrow-left', 'i16')}<span>กลับไปหน้าเลือกฝ่าย</span></a>` + navLink('#/', 'house', 'หน้าแรก', cur === '') +

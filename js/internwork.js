@@ -74,47 +74,71 @@
   const watchBadges = (x) => watchReasons(x).map((r) => `<span class="badge b-danger">${esc(r)}</span>`).join(' ');
 
   /* ---------------------------------------------------------------- 4 department help records (student teacher files, teacher signs) */
-  // student teacher: this week's department + own help records + duties (home)
+  // student teacher: bar item ภาระงานเพิ่มเติม (19 Dec 2026, was on home) = this week's department + the newest help records and the duties
+  // that need something; the whole history opens in a window ("ไม่ต้องเรียงประวัติมาขนาดนั้น … ให้กดเข้าไปอีกที")
+  const SHOW = 3;
+  const helpRow = (h) => `<div class="list-row iw-row"><div class="grow"><div class="iw-top"><b>${esc(deptName(h.dept))}</b> ${stB(h.status)}</div>
+        <div>${esc(h.task)} · <b>${esc(h.periods)}</b> คาบ · ครู${esc(h.teacher_name || '')}</div>
+        <div class="muted small">${icon('clock', 'i12')} บันทึกเมื่อ ${esc(fmtDate(h.at, true))}</div>
+        ${h.decide_note ? `<div class="muted small">${h.status === 'rejected' ? 'เหตุผล: ' : 'หมายเหตุ: '}${esc(h.decide_note)}</div>` : ''}
+        ${h.sign ? `<div class="iw-sign">${UI.picImg('hr-intern', h.sign, 'alt="ลายมือชื่อครูผู้ยืนยัน" loading="lazy"')}</div>` : ''}</div>
+        ${h.status === 'pending' ? `<button type="button" class="btn sm ghost" data-action="iw-assist-cancel" data-id="${esc(h.id)}">${icon('undo-2', 'i16')} ยกเลิก</button>` : ''}</div>`;
+  const dutyRow = (d, today) => `<div class="list-row iw-row"><div class="grow"><div class="iw-top"><b class="nowrap">${esc(L().dateTh(d.day))}</b> <span class="nowrap">${esc(hm5(d.start_time))}–${esc(hm5(d.end_time))} น.</span> ${dutyBadge(d, today)}</div>
+        <div>${icon('map-pin', 'i16')} ${esc(d.place)}</div>${d.photo ? `<div class="iw-pic">${UI.picImg('hr-intern', d.photo, 'alt="รูปยืนเวร" loading="lazy"')}</div>` : ''}</div>
+        ${dutyState(d, today) === 'open' || (d.photo && d.day >= addDays(today, -DUTY_GRACE)) ? `<button type="button" class="btn sm ${d.photo ? 'ghost' : 'green'}" data-action="iw-duty-done" data-id="${esc(d.id)}">${icon('camera', 'i16')} ${d.photo ? 'เปลี่ยนรูป' : 'แนบรูปยืนเวร'}</button>` : ''}</div>`;
+  // duties worth showing on the screen: open (picture still possible) and coming ones, nearest first
+  const dutyNow = (list, today) => list.filter((d) => ['open', 'soon'].includes(dutyState(d, today)) || (d.photo && d.day >= addDays(today, -DUTY_GRACE)))
+    .sort((p, q) => String(p.day).localeCompare(String(q.day)) || String(p.start_time).localeCompare(String(q.start_time)));
   function selfWork(x) {
     const wk = monOf(bkk()), dep = deptOfWeek(x.id, wk), list = assistsOf(x.id), today = bkk();
     const ok = periodsOk(list), can = x.active !== false && L().inPeriod(x);
-    const rows = list.slice(0, 20).map((h) => `<div class="list-row iw-row"><div class="grow"><div class="iw-top"><b>${esc(deptName(h.dept))}</b> ${stB(h.status)} <span class="muted small nowrap">${esc(fmtDate(h.at, true))}</span></div>
-        <div>${esc(h.task)} · <b>${esc(h.periods)}</b> คาบ · ครู${esc(h.teacher_name || '')}</div>
-        ${h.decide_note ? `<div class="muted small">${h.status === 'rejected' ? 'เหตุผล: ' : 'หมายเหตุ: '}${esc(h.decide_note)}</div>` : ''}
-        ${h.sign ? `<div class="iw-sign">${UI.picImg('hr-intern', h.sign, 'alt="ลายมือชื่อครูผู้รับรอง" loading="lazy"')}</div>` : ''}</div>
-        ${h.status === 'pending' ? `<button type="button" class="btn sm ghost" data-action="iw-assist-cancel" data-id="${esc(h.id)}">${icon('undo-2', 'i16')} ยกเลิก</button>` : ''}</div>`).join('');
-    const duties = dutiesOf(x.id).filter((d) => d.day >= addDays(today, -14));
-    const drows = duties.map((d) => `<div class="list-row iw-row"><div class="grow"><div class="iw-top"><b class="nowrap">${esc(L().dateTh(d.day))}</b> <span class="nowrap">${esc(hm5(d.start_time))}–${esc(hm5(d.end_time))} น.</span> ${dutyBadge(d, today)}</div>
-        <div>${icon('map-pin', 'i16')} ${esc(d.place)}</div>${d.photo ? `<div class="iw-pic">${UI.picImg('hr-intern', d.photo, 'alt="รูปยืนเวร" loading="lazy"')}</div>` : ''}</div>
-        ${dutyState(d, today) === 'open' || (d.photo && d.day >= addDays(today, -DUTY_GRACE)) ? `<button type="button" class="btn sm ${d.photo ? 'ghost' : 'green'}" data-action="iw-duty-done" data-id="${esc(d.id)}">${icon('camera', 'i16')} ${d.photo ? 'เปลี่ยนรูป' : 'แนบรูปยืนเวร'}</button>` : ''}</div>`).join('');
+    const all = dutiesOf(x.id), now = dutyNow(all, today);
+    const more = (n, act, label) => n > SHOW ? `<div class="iw-more"><button type="button" class="btn sm ghost" data-action="${act}">${icon('history', 'i16')} ${label} (${n})</button></div>` : '';
     return `<div class="card" id="iw-work"><div class="card-head"><h3>${icon('briefcase', 'i16')} ช่วยงานฝ่าย</h3>${can ? `<button type="button" class="btn sm primary" data-action="iw-assist-new">${icon('plus', 'i16')} บันทึกการช่วยงาน</button>` : ''}</div>
-        <div class="iw-week">${icon('calendar-range', 'i16')}<span>สัปดาห์นี้ไปช่วยงาน <b>${dep ? esc(deptName(dep)) : 'ยังไม่ได้จัดฝ่าย'}</b></span><span class="muted small">ครูรับรองแล้วรวม ${esc(ok)} คาบ</span></div>
-        ${rows || `<p class="muted small iw-pad">ไปช่วยงานฝ่ายแล้วกด "บันทึกการช่วยงาน" เลือกครูผู้มอบหมายงาน ระบบส่งให้ครูลงนามรับรอง</p>`}</div>
+        <div class="iw-week">${icon('calendar-range', 'i16')}<span>สัปดาห์นี้ไปช่วยงาน <b>${dep ? esc(deptName(dep)) : 'ยังไม่ได้จัดฝ่าย'}</b></span><span class="muted small">รับรองแล้วรวม ${esc(ok)} คาบ · ${esc(list.length)} ครั้ง</span></div>
+        ${list.slice(0, SHOW).map(helpRow).join('') || `<p class="muted small iw-pad">ไปช่วยงานฝ่ายแล้วกด "บันทึกการช่วยงาน" กรอกฝ่าย จำนวนคาบ ครูผู้มอบหมาย และงานที่ไปช่วย แล้วให้ครูเซ็นยืนยันในเครื่องได้เลย</p>`}
+        ${more(list.length, 'iw-assist-all', 'ดูประวัติการช่วยงานทั้งหมด')}</div>
       <div class="card" id="iw-duty"><div class="card-head"><h3>${icon('shield-check', 'i16')} เวรของฉัน</h3></div>
-        ${drows || '<p class="muted small iw-pad">ยังไม่มีเวรในช่วงนี้ · งานฝึกประสบการณ์วิชาชีพเป็นผู้จัดเวร</p>'}
+        ${now.slice(0, SHOW).map((d) => dutyRow(d, today)).join('') || '<p class="muted small iw-pad">ไม่มีเวรที่ต้องทำในช่วงนี้ · งานฝึกประสบการณ์วิชาชีพเป็นผู้จัดเวร</p>'}
+        ${all.length > Math.min(now.length, SHOW) ? `<div class="iw-more"><button type="button" class="btn sm ghost" data-action="iw-duty-all">${icon('history', 'i16')} ดูประวัติเวรทั้งหมด (${all.length})</button></div>` : ''}
         <p class="muted small iw-pad">ยืนเวรแล้วแนบรูป 1 รูป (ตั้งแต่วันเวรถึง ${DUTY_GRACE} วันหลังจากนั้น) · ไม่แนบรูป = ขาดเวร</p></div>`;
   }
-  // the help form: department (this week's preset), teacher found by typing, task, periods; date / time = the server's at save
+  // the whole history in a window (newest first)
+  function historyDialog(kind) {
+    const x = Store.intern; if (!x) return;
+    const today = bkk();
+    const body = kind === 'duty'
+      ? [...dutiesOf(x.id)].sort((p, q) => String(q.day).localeCompare(String(p.day))).map((d) => dutyRow(d, today)).join('') || UI.empty('ยังไม่มีเวร', 'shield-check')
+      : assistsOf(x.id).map(helpRow).join('') || UI.empty('ยังไม่มีการช่วยงาน', 'briefcase');
+    const d = UI.dialog({ title: kind === 'duty' ? 'ประวัติเวรทั้งหมด' : 'ประวัติการช่วยงานฝ่ายทั้งหมด', cancelLabel: 'ปิด', body: `<div class="iw-hist">${body}</div>` });
+    UI.hydratePhotos(d.form);
+  }
+  // the help form: department (this week's preset), teacher found by typing, task, periods + the teacher's signature right here;
+  // saved = final at once, no notice to the teacher; date / time = the server's at save (19 Dec 2026)
   function assistDialog() {
     const x = Store.intern; if (!x) return;
     const dep = deptOfWeek(x.id, monOf(bkk()));
+    let pad;
     const dlg = UI.dialog({
-      title: 'บันทึกการช่วยงานฝ่าย', submitLabel: 'ส่งให้ครูลงนาม', size: 'lg',
-      body: `<div class="notice">${icon('info', 'i16')}<span>วันที่และเวลาบันทึกให้อัตโนมัติตอนกดส่ง · ครูที่เลือกได้รับแจ้งเตือนและลงนามรับรองในระบบ TK HR</span></div>
+      title: 'บันทึกการช่วยงานฝ่าย', submitLabel: 'บันทึกการช่วยงาน', submitClass: 'green', size: 'lg',
+      body: `<div class="notice">${icon('info', 'i16')}<span>กรอกให้ครบ แล้วให้ครูผู้มอบหมายงานเซ็นยืนยันในช่องด้านล่างบนเครื่องนี้ · วันที่และเวลาบันทึกให้อัตโนมัติตามเวลาจริงตอนกดบันทึก</span></div>
         <div class="form-grid">
         <div class="field"><label for="iw-dept">ฝ่าย <span class="req">*</span></label><select class="select" id="iw-dept" name="dept" required><option value="">— เลือกฝ่าย —</option>${DEPTS.map(([k, t]) => `<option value="${k}"${k === dep ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
         <div class="field"><label for="iw-per">จำนวนคาบ <span class="req">*</span></label><input class="input" type="number" id="iw-per" name="periods" min="1" max="20" step="1" required inputmode="numeric"></div>
         <div class="field full"><label for="iw-q">ครูผู้มอบหมายงาน (พิมพ์ชื่อเพื่อค้นหา) <span class="req">*</span></label><input class="input" id="iw-q" autocomplete="off" placeholder="เช่น สมชาย" aria-describedby="iw-qs">
           <div id="iw-qs" class="iw-tlist" role="radiogroup" aria-label="ผลการค้นหาครู"><p class="muted small">พิมพ์ชื่ออย่างน้อย 1 ตัวอักษร</p></div></div>
-        <div class="field full"><label for="iw-task">งานที่ไปช่วย <span class="req">*</span></label><textarea class="textarea" id="iw-task" name="task" required maxlength="300" rows="3" placeholder="เช่น จัดเตรียมเอกสารประชุมผู้ปกครอง"></textarea></div></div>`,
+        <div class="field full"><label for="iw-task">งานที่ไปช่วย <span class="req">*</span></label><textarea class="textarea" id="iw-task" name="task" required maxlength="300" rows="3" placeholder="เช่น จัดเตรียมเอกสารประชุมผู้ปกครอง"></textarea></div>
+        ${signField('ผู้ยืนยัน (ครูผู้มอบหมายงาน)')}</div>`,
       onSubmit: async (v) => {
         if (!v.teacher_id) throw new Error('เลือกครูผู้มอบหมายงานจากรายชื่อ');
         const per = Number(v.periods);
         if (!Number.isInteger(per) || per < 1 || per > 20) throw new Error('จำนวนคาบ 1–20');
-        await Store.internAssistSave({ dept: v.dept, teacher_id: v.teacher_id, task: String(v.task || '').trim(), periods: per });
-        toast('ส่งให้ครูลงนามแล้ว'); App.render();
+        if (pad.empty()) throw new Error('ให้ครูผู้มอบหมายงานเซ็นยืนยันก่อน');
+        await Store.internAssistSave({ dept: v.dept, teacher_id: v.teacher_id, task: String(v.task || '').trim(), periods: per }, await pad.blob());
+        toast('บันทึกการช่วยงานแล้ว'); App.render();
       },
     });
+    pad = signPad(dlg.form);
     const q = dlg.form.querySelector('#iw-q'), box = dlg.form.querySelector('#iw-qs');
     let timer = null, seq = 0;
     q.addEventListener('input', () => {
@@ -369,6 +393,8 @@
 
   const ACTIONS = {
     'iw-assist-new': () => assistDialog(),
+    'iw-assist-all': () => historyDialog('help'),
+    'iw-duty-all': () => historyDialog('duty'),
     'iw-assist-cancel': (el) => assistCancel(el.dataset.id),
     'iw-sign': (el) => signDialog(el.dataset.id),
     'iw-sign-reject': (el) => rejectDialog(el.dataset.id),
@@ -382,5 +408,5 @@
   };
   if (window.Intern && window.Intern.ACTIONS) Object.assign(window.Intern.ACTIONS, ACTIONS);
   window.InternWork = { reminder, selfWork, staffWork, workTab, signTab, feedbackCard, feedbackTab, watchReasons, watchBadges, certHtml, reportPart, reportSheets, pendingSigns, mySigns, ACTIONS,
-    _test: { DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
+    _test: { dutyNow, historyDialog, DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
 })();

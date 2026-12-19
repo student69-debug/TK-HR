@@ -346,10 +346,10 @@
     if (!x) return;
     let blob = null;
     const d = UI.dialog({
-      title: 'รูปโปรไฟล์ของฉัน', submitLabel: 'บันทึกรูป', cancelLabel: 'ปิด',
+      title: x.photo ? 'แก้ไขรูปโปรไฟล์' : 'เพิ่มรูปโปรไฟล์', submitLabel: 'บันทึกรูป', cancelLabel: 'ยกเลิก',
       body: `<div class="ic-prof"><span class="avatar staff-av xl" id="ic-prof-av">${esc(UI.staffInitial(fullName(x)))}${x.photo ? `<img class="staff-pic" data-pic="${esc('hr-intern:' + x.photo)}" alt="">` : ''}</span>
           <div class="grow"><div class="field"><label for="ic-prof-file">${x.photo ? 'เลือกรูปใหม่' : 'เลือกรูป'}</label><input class="input" type="file" id="ic-prof-file" accept="image/*"></div>
-          ${x.photo ? `<button type="button" class="btn ghost sm" data-prof-del>${icon('trash-2', 'i16')} ลบรูปโปรไฟล์</button>` : ''}</div></div>
+          </div></div>
         <p class="muted small">ใช้รูปหน้าตรงที่เห็นชัด · ระบบตัดเป็นรูปสี่เหลี่ยมจัตุรัส · ครูพี่เลี้ยงและผู้รับผิดชอบงานฝึกประสบการณ์วิชาชีพเห็นรูปนี้</p>`,
       onSubmit: async () => { if (!blob) throw new Error('เลือกรูปก่อน'); await Store.internPhoto(blob); App.render(); },
     });
@@ -364,8 +364,20 @@
         const img = document.createElement('img'); img.className = 'staff-pic'; img.alt = ''; img.src = URL.createObjectURL(blob); av.appendChild(img);
       } catch (err) { blob = null; toast(errText(err)); }
     });
-    const del = d.form.querySelector('[data-prof-del]');
-    if (del) del.addEventListener('click', async () => {
+  }
+  // tap the picture on home (19 Dec 2026): the whole picture + แก้ไขรูป / ลบรูป; no picture yet = only เพิ่มรูป
+  function photoView() {
+    const x = Store.intern;
+    if (!x) return;
+    if (!x.photo) { photoDialog(); return; }
+    const d = UI.dialog({
+      title: 'รูปโปรไฟล์ของฉัน', cancelLabel: 'ปิด',
+      body: `<div class="ih-photo-full"><img class="staff-pic" data-pic="${esc('hr-intern:' + x.photo)}" alt="รูปโปรไฟล์ของฉัน"></div>`,
+      footer: `<button type="button" class="btn ghost" data-close>ปิด</button><button type="button" class="btn accent" data-prof-del>${icon('trash-2', 'i16')} ลบรูป</button><button type="button" class="btn primary" data-prof-edit>${icon('pencil', 'i16')} แก้ไขรูป</button>`,
+    });
+    UI.hydratePhotos(d.form);
+    d.form.querySelector('[data-prof-edit]').addEventListener('click', () => { d.close(); photoDialog(); });
+    d.form.querySelector('[data-prof-del]').addEventListener('click', async () => {
       if (!(await UI.confirm('ลบรูปโปรไฟล์ของคุณ?', { title: 'ลบรูปโปรไฟล์', ok: 'ลบรูป', tone: 'danger' }))) return;
       try { await Store.internPhoto(null); d.close(); toast('ลบรูปโปรไฟล์แล้ว'); App.render(); } catch (err) { toast('ลบไม่สำเร็จ: ' + errText(err)); }
     });
@@ -827,9 +839,9 @@
 
   /* ---------------------------------------------------------------- the student teacher's own app (16 Dec 2026): one screen per bottom-bar view
      home = profile + score (deductions behind the ring) + help · checkin = today + history · cal = calendar + days + leave · eval = supervision */
-  const VIEWS = ['checkin', 'cal', 'eval'];
+  const VIEWS = ['checkin', 'cal', 'eval', 'work'];
   const viewOf = (q) => (VIEWS.includes(q && q.v) ? q.v : 'home');  // main.js drawNav uses the same rule
-  const viewTitle = (v) => ({ checkin: 'ลงเวลา', cal: 'ปฏิทิน', eval: 'นิเทศ' }[v] || 'หน้าแรก');
+  const viewTitle = (v) => ({ checkin: 'ลงเวลา', cal: 'ปฏิทิน', eval: 'นิเทศ', work: 'ภาระงานเพิ่มเติม' }[v] || 'หน้าแรก');
   const chip = (ic, label, val, wide) => `<span class="ih-chip${wide ? ' wide' : ''}">${icon(ic, 'i16')}<span><small>${esc(label)}</small>${esc(val)}</span></span>`;
   // the ring + three parts inside the hero; tap = คะแนนของฉัน (parts + deduction list)
   function heroRing(s) {
@@ -847,7 +859,7 @@
     const sc = (Store.internScores && Store.internScores.get(x.id)) || null;
     const contact = [phoneFmt(x.phone), x.email].filter(Boolean).join(' · ');
     return `<section class="ih-hero" aria-label="ข้อมูลของฉัน">
-      <div class="ih-who">${avatar(x, 'ih-av')}<div class="ih-name">
+      <div class="ih-who"><button type="button" class="ih-avbtn" data-action="intern-photo-view" aria-label="${x.photo ? 'ดูรูปโปรไฟล์ แก้ไข / ลบรูป' : 'เพิ่มรูปโปรไฟล์'}">${avatar(x, 'ih-av')}<span class="ih-avcam" aria-hidden="true">${icon(x.photo ? 'pencil' : 'camera', 'i12')}</span></button><div class="ih-name">
         <span class="ih-kicker">${icon('graduation-cap', 'i16')} นักศึกษาฝึกประสบการณ์วิชาชีพ</span>
         <h2>${esc(fullName(x))}</h2>
         ${x.nick ? `<span class="ih-nick">ชื่อเล่น ${esc(x.nick)}</span>` : ''}
@@ -906,7 +918,8 @@
     if (v === 'checkin') return IW().reminder(x) + todayCard(x) + fixSection(x, true) + checkinHistory(x, q);
     if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
     if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + evalSection(x);
-    return IW().reminder(x) + (typeof window !== 'undefined' && window.Push ? window.Push.slot() : '') + heroHtml(x) + IW().selfWork(x) + IW().feedbackCard(x) + helpCard(x);
+    if (v === 'work') return IW().selfWork(x);
+    return IW().reminder(x) + (typeof window !== 'undefined' && window.Push ? window.Push.slot() : '') + heroHtml(x) + IW().feedbackCard(x) + helpCard(x);
   }
   // คะแนนของฉัน: the score parts + the deduction list (read only for the student; shown nowhere else on the student's page)
   function scoreDialog() {
@@ -1609,6 +1622,7 @@
     'intern-day-view': (b) => dayDialog(b.dataset.id),
     'intern-cal-day': (b) => calDayDialog(b.dataset.day),
     'intern-photo': () => photoDialog(),
+    'intern-photo-view': () => photoView(),
     'intern-score': () => scoreDialog(),
     'intern-site': () => siteDialog(),
     'intern-leave-new': () => leaveDialog(),
@@ -1640,5 +1654,5 @@
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();
