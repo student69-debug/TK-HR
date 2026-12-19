@@ -95,6 +95,26 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   vm.runInContext(fs.readFileSync(new URL('../js/hrlib.js', import.meta.url), 'utf8'), ictx);
   vm.runInContext(fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8'), ictx);
   const I = ictx.window.Intern._test;
+  test('เอกสารที่เกี่ยวข้อง (19 Dec 2026): intern job adds / removes, everyone else reads; escaped; page, store and database agree', () => {
+    const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+    const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261219120000_hr_intern_docs.sql', import.meta.url), 'utf8');
+    ictx.Store.internDocs = [{ id: 'd1', intern_id: 'a', kind: 'refer', title: 'ส่งตัว <img src=x>', file: 'a/doc-1766100000001.pdf', by_name: 'ผู้ดูแล<b>', at: '2026-12-19T03:00:00Z' },
+      { id: 'd2', intern_id: 'b', kind: 'plan', title: 'อื่น', file: 'b/doc-1766100000002.jpg', at: '2026-12-19T03:00:00Z' }];
+    const ro = I.docSection({ id: 'a' });
+    assert.ok(ro.includes('ส่งตัว &#60;img src=x&#62;') && !ro.includes('<img src=x>') && ro.includes('ผู้ดูแล&#60;b&#62;'), 'escaped');
+    assert.ok(ro.includes('id="in-docs"') && ro.includes('data-action="intern-leave-file"') && !ro.includes('intern-doc-del') && !ro.includes('intern-doc-add'), 'read only for everyone but the intern job');
+    assert.ok(!ro.includes('อื่น'), 'only this student teacher\'s documents');
+    ictx.Store.job = (k) => k === 'intern';
+    const ed = I.docSection({ id: 'a' });
+    assert.ok(ed.includes('data-action="intern-doc-add"') && ed.includes('data-action="intern-doc-del"'), 'intern job adds / removes');
+    ictx.Store.job = () => false; ictx.Store.internDocs = [];
+    assert.equal(I.docTitle({ name: 'หนังสือ_ส่งตัว.pdf' }, 'refer'), 'หนังสือ ส่งตัว'); assert.equal(I.docTitle({ name: '.pdf' }, 'refer'), 'เอกสารส่งตัว');
+    assert.deepEqual(Object.keys(I.DOC_KIND), (mig.match(/kind in \(([^)]*)\)/) || [])[1].replace(/'/g, '').split(', '), 'kinds = table check');
+    assert.ok(/v === 'eval'\) return ttCard\([^\n]*docSection\(x\)/.test(src) && /\$\{docSection\(x\)\}/.test(src), 'นิเทศ view + staff detail page');
+    assert.ok(store.includes("'hr_intern_doc_add'") && store.includes("'hr_intern_doc_remove'") && store.includes('/doc-${') && store.includes(".is('removed_at', null)"), 'store');
+    assert.ok(mig.includes('security definer set search_path') && /revoke all on function public\.hr_intern_doc_add[^;]*from public, anon/.test(mig) && mig.includes("private.hr_job('intern')") && mig.includes('zz_readonly_guard'), 'database rules');
+  });
   test('intern: weekly logs are gone (16 Dec 2026: the school has none)', () => {
     const src = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
     for (const t of ['logs(', 'waiting(', 'intern-log', 'intern-review', 'internLogs', 'บันทึกรายสัปดาห์', 'บันทึกที่ส่ง', 'รอตรวจ', 'weekLabel', 'logDialog', 'reviewDialog', "'intern-checkin'"]) assert.ok(!src.includes(t), 'intern.js still has ' + t);
@@ -299,7 +319,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(store.includes("`${this.intern.id}/${kind}-${Date.now()}.jpg`") && mig.includes("'/(in|out)-[0-9]{10,14}\\.jpg$'"), 'upload path matches the storage rule');
     assert.ok(store.includes("sb.storage.from('hr-intern').upload") && store.includes("p: { photo: path"));
     for (const k of ['ok', 'check', 'nogeo']) assert.ok(mig.includes("'" + k + "'") && src.includes(k + ': ['), 'flag ' + k);
-    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t) || /id="ev-files"/.test(t) || /id="nw-file"/.test(t) || /id="fx-files"/.test(t)), 'file inputs = the Excel import, the profile picture, the leave attachment, the evaluation photos, the announcement picture and the back-dated check-in evidence only: check-in pictures come from the live camera');
+    assert.ok((src.match(/type="file"[^>]*/g) || []).every((t) => /accept="\.xlsx,\.xls,\.csv"/.test(t) || /id="ic-prof-file"/.test(t) || /id="lv-files"/.test(t) || /id="ev-files"/.test(t) || /id="nw-file"/.test(t) || /id="fx-files"/.test(t) || /id="doc-files"/.test(t)), 'file inputs = the Excel import, the profile picture, the leave attachment, the evaluation photos, the announcement picture , the back-dated check-in evidence and the student teacher documents only: check-in pictures come from the live camera');
     assert.ok(src.includes('getUserMedia') && src.includes('enableHighAccuracy: true'));
   });
   test('intern import: pasted lines with -, | or tab, header line skipped', () => {

@@ -599,6 +599,54 @@
     return `<div class="card" id="in-ded"><div class="card-head"><h3>${icon('circle-minus', 'i16')} การหักคะแนน${total ? ` <span class="badge b-danger">−${esc(total)} / 20</span>` : ''}</h3>${can ? `<button type="button" class="btn sm accent" data-action="intern-ded-new" data-intern="${esc(x.id)}">${icon('plus', 'i16')} หักคะแนน</button>` : ''}</div>
       ${rows || UI.empty('ยังไม่มีการหักคะแนน', 'circle-check')}</div>`;
   }
+  /* ---------------------------------------------------------------- เอกสารที่เกี่ยวข้อง (19 Dec 2026): เอกสารส่งตัว, แผน / ปฏิทินการฝึก …
+     added by the intern job (also from the add / edit form), read by the student teacher (menu นิเทศ), the mentor and readers; files open by signed link */
+  const DOC_KIND = { refer: 'เอกสารส่งตัว', plan: 'แผน / ปฏิทินการฝึก', eval: 'แบบประเมินของมหาวิทยาลัย', order: 'หนังสือ / คำสั่ง', other: 'อื่น ๆ' };
+  const docsOf = (id) => (Store.internDocs || []).filter((d) => d.intern_id === id);
+  const canDocs = () => !Store.isIntern() && Store.job('intern');
+  const docTitle = (f, kind) => (String((f && f.name) || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, 120) || DOC_KIND[kind] || 'เอกสาร');
+  const docRow = (d, edit) => `<div class="list-row in-doc"><span class="in-docic">${isPdf(d.file) ? icon('file-text', 'i20')
+      : `<button type="button" class="hr-thumb" data-action="intern-leave-file" data-path="${esc(d.file)}" aria-label="เปิดรูป ${esc(d.title)}">${UI.picImg('hr-intern', d.file, 'alt="" loading="lazy"')}</button>`}</span>
+      <div class="grow"><b>${esc(d.title)}</b> <span class="badge b-info">${esc(DOC_KIND[d.kind] || d.kind)}</span>
+        <div class="muted small">${esc(fmtDate(d.at, true))}${d.by_name ? ' · ' + esc(d.by_name) : ''}</div></div>
+      <div class="in-docact"><button type="button" class="btn sm ghost" data-action="intern-leave-file" data-path="${esc(d.file)}">${icon('external-link', 'i16')} เปิด</button>
+      ${edit ? `<button type="button" class="btn sm ghost" data-action="intern-doc-del" data-id="${esc(d.id)}" aria-label="ลบเอกสาร ${esc(d.title)}">${icon('trash-2', 'i16')}</button>` : ''}</div></div>`;
+  function docSection(x) {
+    const list = docsOf(x.id), edit = canDocs();
+    if (!list.length && !edit) return `<div class="card" id="in-docs"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารที่เกี่ยวข้อง</h3></div>
+      <p class="muted small iw-pad">ยังไม่มีเอกสาร · งานฝึกประสบการณ์วิชาชีพจะแนบเอกสารส่งตัวและเอกสารอื่น ๆ ไว้ที่นี่</p></div>`;
+    return `<div class="card" id="in-docs"><div class="card-head"><h3>${icon('folder-open', 'i16')} เอกสารที่เกี่ยวข้อง (${list.length})</h3>
+        ${edit ? `<button type="button" class="btn sm primary" data-action="intern-doc-add" data-intern="${esc(x.id)}">${icon('file-plus', 'i16')} เพิ่มเอกสาร</button>` : ''}</div>
+      ${list.map((d) => docRow(d, edit)).join('') || '<p class="muted small iw-pad">ยังไม่มีเอกสาร · กด "เพิ่มเอกสาร" แนบเอกสารส่งตัว แผนการฝึก ฯลฯ (PDF หรือรูป) นักศึกษาและครูพี่เลี้ยงเปิดดูได้</p>'}</div>`;
+  }
+  const docFields = (kind) => `<div class="field"><label>ประเภทเอกสาร</label><select class="select" id="doc-kind">${opts(Object.entries(DOC_KIND), kind || 'refer')}</select></div>
+      <div class="field"><label>ไฟล์ (PDF ≤ 5 MB หรือรูปภาพ · เลือกได้หลายไฟล์ ไม่เกิน 5)</label><input class="input lf-file" type="file" id="doc-files" accept="application/pdf,image/*" multiple></div>`;
+  // upload the chosen files one by one (title = the file name); returns how many were saved
+  async function docUpload(internId, kind, files, title) {
+    const list = Array.from(files || []);
+    if (list.length > 5) throw new Error('เลือกได้ครั้งละไม่เกิน 5 ไฟล์');
+    for (let i = 0; i < list.length; i++) await Store.internDocAdd(internId, kind, list.length === 1 && title ? title : docTitle(list[i], kind), list[i], i);
+    return list.length;
+  }
+  function docDialog(internId) {
+    const x = (Store.interns || []).find((y) => y.id === internId); if (!x || !canDocs()) return;
+    UI.dialog({
+      title: 'เพิ่มเอกสารที่เกี่ยวข้อง', submitLabel: 'บันทึกเอกสาร',
+      body: `<p class="muted small">${esc(fullName(x))} · นักศึกษาและครูพี่เลี้ยงเปิดดูได้ที่เมนู นิเทศ</p><div class="form-grid">${docFields('refer')}
+        <div class="field full"><label>ชื่อเอกสาร (ถ้าเว้นว่าง ใช้ชื่อไฟล์)</label><input class="input" id="doc-title" maxlength="120" placeholder="เช่น หนังสือส่งตัวนักศึกษาฝึกประสบการณ์"></div></div>`,
+      onSubmit: async (v, form) => {
+        const files = form.querySelector('#doc-files').files;
+        if (!files || !files.length) throw new Error('เลือกไฟล์ก่อน');
+        const n = await docUpload(x.id, form.querySelector('#doc-kind').value, files, form.querySelector('#doc-title').value.trim());
+        await Store.loadInterns(true); App.render(); toast(`เพิ่มเอกสารแล้ว ${n} ไฟล์`);
+      },
+    });
+  }
+  async function docDel(id) {
+    const d = (Store.internDocs || []).find((y) => y.id === id); if (!d) return;
+    if (!(await UI.confirm(`ลบเอกสาร "${d.title}"? นักศึกษาจะไม่เห็นเอกสารนี้อีก`, { title: 'ลบเอกสาร', ok: 'ลบเอกสาร', tone: 'danger' }))) return;
+    await Store.internDocRemove(id); App.render(); toast('ลบเอกสารแล้ว');
+  }
   function evalSection(x) {
     const list = evalsOf(x.id), act = list.filter((e) => !e.cancelled_at).length, can = canDeduct(x), full = act >= 5;
     const rows = list.map((e) => `<div class="list-row ic-eval${e.cancelled_at ? ' is-cancelled' : ''}"><div class="grow"><div class="ic-lhead"><b>${esc(dateTh(e.eval_date))}</b> <span class="badge b-info">${esc(evalSum(e))} / 25</span></div>
@@ -703,6 +751,7 @@
       : `<tr><td colspan="${canRev ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
     return `${head}${scoreOf(x)}${ownCal(x, monthOf(q), base, canRev)}<div class="grid g4 ih-stats">${daysStat(x, base + 'go=in-days')}</div>
       ${ttCard(x, Store.internTts.get(x.id), canTt())}
+      ${docSection(x)}
       ${leaveSection(x, false)}
       ${fixSection(x, false)}
       ${dedSection(x)}
@@ -917,7 +966,7 @@
     v = VIEWS.includes(v) ? v : 'home';
     if (v === 'checkin') return IW().reminder(x) + todayCard(x) + fixSection(x, true) + checkinHistory(x, q);
     if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
-    if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + evalSection(x);
+    if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + docSection(x) + evalSection(x);
     if (v === 'work') return IW().selfWork(x);
     return IW().reminder(x) + (typeof window !== 'undefined' && window.Push ? window.Push.slot() : '') + heroHtml(x) + IW().feedbackCard(x) + helpCard(x);
   }
@@ -988,7 +1037,8 @@
     const news = newsShown().map((n) => ({ key: 'n:' + n.id, val: n.updated_at || n.at || '', at: n.at || '', kind: 'news', x: n }));
     const replies = (me ? helpOf(me) : []).filter((h) => h.reply_at).map((h) => ({ key: 'h:' + h.id, val: h.reply_at, at: h.reply_at, kind: 'help', x: h }));
     const fixes = (me ? fixesOf(me) : []).filter((f) => f.decide_at && (f.status === 'approved' || f.status === 'rejected')).map((f) => ({ key: 'f:' + f.id, val: f.decide_at, at: f.decide_at, kind: 'fix', x: f }));
-    return news.concat(replies, fixes).sort(byAtDesc);
+    const docs = (me ? docsOf(me) : []).map((d) => ({ key: 'd:' + d.id, val: d.at, at: d.at, kind: 'doc', x: d }));
+    return news.concat(replies, fixes, docs).sort(byAtDesc);
   }
   const bellCount = () => { const s = seenGet(); return bellItems().filter((i) => s[i.key] !== i.val).length; };
   function markSeen(items = bellItems()) {
@@ -1012,6 +1062,12 @@
           ${pic ? `<span class="ib-pic">${pic}</span>` : `<span class="ib-ic">${icon('megaphone', 'i20')}</span>`}
           <span class="ib-txt"><span class="ib-kick">ประกาศ${fresh ? ' · ใหม่' : ''}</span><b class="ib-title">${esc(n.title)}</b>
             ${n.body ? `<span class="ib-body">${esc(clip(n.body, 160))}</span>` : ''}<span class="ib-date">${esc(fmtDate(n.at, true))}</span></span></button>`;
+      }
+      if (i.kind === 'doc') {
+        const d = i.x;
+        return `<div class="ib-card${fresh ? ' new' : ''}"><span class="ib-ic">${icon('folder-open', 'i20')}</span>
+          <span class="ib-txt"><span class="ib-kick">เอกสารที่เกี่ยวข้อง${fresh ? ' · ใหม่' : ''}</span><b class="ib-title">${esc(d.title)}</b>
+            <span class="ib-body">${esc(DOC_KIND[d.kind] || '')} · เปิดดูที่เมนู นิเทศ</span><span class="ib-date">${esc(fmtDate(d.at, true))}</span></span></div>`;
       }
       if (i.kind === 'fix') {
         const f = i.x, okd = f.status === 'approved';
@@ -1381,6 +1437,8 @@
         <div class="field"><label>วิชา / ห้องที่สอน</label><input class="input" name="subjects" maxlength="300" value="${esc(x.subjects || '')}" placeholder="เช่น ภาษาไทย ม.1/1–1/3"></div>
         <div class="field full"><label>หมายเหตุ (เห็นเฉพาะเจ้าหน้าที่ / ครูพี่เลี้ยง)</label><textarea class="textarea" name="note" maxlength="1000" rows="2">${esc(x.note || '')}</textarea></div>
         ${creating ? '' : `<label class="check full"><input type="checkbox" name="inactive"${x.active === false ? ' checked' : ''}> สิ้นสุดการฝึกแล้ว (นักศึกษาลงเวลาไม่ได้อีก)</label>`}
+        ${canDocs() ? `<div class="field full in-docbox"><label>${icon('folder-open', 'i16')} เอกสารที่เกี่ยวข้อง (ไม่บังคับ) เช่น เอกสารส่งตัว · นักศึกษาเปิดดูได้ที่เมนู นิเทศ${x.id && docsOf(x.id).length ? ` · มีแล้ว ${docsOf(x.id).length} ไฟล์` : ''}</label>
+          <div class="form-grid">${docFields('refer')}</div></div>` : ''}
       </div>`,
       onSubmit: async (v, form) => {
         const p = { ...v };
@@ -1388,7 +1446,13 @@
         if (x.id) { p.id = x.id; p.seen = x.updated_at; p.active = !form.inactive.checked; }
         if (p.phone && !/^0\d{9}$/.test(p.phone.replace(/\D/g, ''))) throw new Error('เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0');
         if (p.start_date && p.end_date && p.end_date < p.start_date) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่มฝึก');
-        await Store.saveIntern(p);
+        const id = await Store.saveIntern(p);
+        const files = form.querySelector('#doc-files') && form.querySelector('#doc-files').files;
+        if (files && files.length) {
+          const iid = x.id || id;
+          try { const n = await docUpload(iid, form.querySelector('#doc-kind').value, files); await Store.loadInterns(true); toast(`บันทึกแล้ว · แนบเอกสาร ${n} ไฟล์`); }
+          catch (e) { await Store.loadInterns(true); App.render(); toast('บันทึกข้อมูลแล้ว แต่แนบเอกสารไม่สำเร็จ: ' + errText(e) + ' · เพิ่มอีกครั้งที่หน้ารายละเอียด'); return; }
+        }
         App.render();
       },
     });
@@ -1651,8 +1715,10 @@
     'intern-news-hide': (b) => newsHide(b.dataset.id),
     'intern-tt-cell': (b) => ttCellDialog(b.dataset.intern, Number(b.dataset.day), Number(b.dataset.period)),
     'intern-tt-pick': (b) => ttPickDialog(b.dataset.intern),
+    'intern-doc-add': (b) => docDialog(b.dataset.intern),
+    'intern-doc-del': (b) => docDel(b.dataset.id),
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();
