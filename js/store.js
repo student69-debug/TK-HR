@@ -435,6 +435,8 @@
     async internFeedbackSave(p) { check(await sb.rpc('hr_intern_feedback_save', { p })); this.interns = null; },
     async internConfSet(p) { check(await sb.rpc('hr_intern_conf_set', { p })); await this.loadInterns(true); },
     // present | late (approve: writes the time into the day) / reject (note required) — mentor or intern job · cancel — own pending
+    // delete a CANCELLED back-dated request (password; database: hr_intern_fix_delete, to the bin 30 days) — 20 Dec 2026
+    async internFixDelete(id, password) { const r = check(await sb.rpc('hr_intern_fix_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
     async internFixAct(id, action, note) { check(await sb.rpc('hr_intern_fix_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },
     // approve (writes ลา on the workdays: the page reloads the intern data) / reject (note required) / cancel (own pending)
     async internLeaveAct(id, action, note) { check(await sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },

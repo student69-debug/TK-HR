@@ -246,7 +246,7 @@
       if (tab === 'trash' && off) {
         const t = await Store.loadTrash(true);
         return { title: 'ทะเบียนบุคลากร', actions, html: tabs + `<div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>ลบเมื่อ</th><th>ลบโดย</th><th>ลบถาวรวันที่</th><th></th></tr></thead><tbody>
-          ${t.length ? t.map((x) => `<tr><td>${esc(x.name)}${x.kind === 'intern' ? ' <span class="badge b-info">นักศึกษาฝึกประสบการณ์</span>' : x.kind === 'record' ? ' <span class="badge b-neutral">งานบุคคล</span>' : ''}</td><td>${esc(fmtDate(x.deleted_at, true))}</td><td>${esc(x.deleted_by_name || '')}</td><td>${esc(fmtDate(new Date(new Date(x.deleted_at).getTime() + 30 * 864e5).toISOString()))}</td>
+          ${t.length ? t.map((x) => `<tr><td>${esc(x.name)}${x.kind === 'intern' ? ' <span class="badge b-info">นักศึกษาฝึกประสบการณ์</span>' : x.kind === 'intern_fix' ? ' <span class="badge b-info">ฝึกประสบการณ์</span>' : x.kind === 'record' ? ' <span class="badge b-neutral">งานบุคคล</span>' : ''}</td><td>${esc(fmtDate(x.deleted_at, true))}</td><td>${esc(x.deleted_by_name || '')}</td><td>${esc(fmtDate(new Date(new Date(x.deleted_at).getTime() + 30 * 864e5).toISOString()))}</td>
             <td><button class="btn sm green" data-action="person-restore" data-id="${esc(x.id)}">${icon('undo-2', 'i16')} กู้คืน</button></td></tr>`).join('') : `<tr><td colspan="5">${UI.empty('ถังขยะว่าง', 'trash-2')}</td></tr>`}</tbody></table></div></div>` };
       }
 

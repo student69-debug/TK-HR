@@ -586,7 +586,9 @@
           <button type="button" class="btn sm amber" data-action="intern-fix-late" data-id="${esc(f.id)}">${icon('clock', 'i16')} อนุมัติ · สาย</button>`)
           + `
           <button type="button" class="btn sm ghost" data-action="intern-fix-reject" data-id="${esc(f.id)}">${icon('x', 'i16')} ไม่อนุมัติ</button>`
-        : self ? `<button type="button" class="btn sm ghost" data-action="intern-fix-cancel" data-id="${esc(f.id)}">${icon('undo-2', 'i16')} ยกเลิกคำขอ</button>` : '') : '';
+        : self ? `<button type="button" class="btn sm ghost" data-action="intern-fix-cancel" data-id="${esc(f.id)}">${icon('undo-2', 'i16')} ยกเลิกคำขอ</button>` : '')
+      // a cancelled request can be deleted with the password (user, 20 Dec 2026); the database checks who (student teacher, mentor, intern job); executives cannot write
+      : f.status === 'cancelled' && !(Store.profile && Store.profile.role === 'executive') ? `<button type="button" class="btn sm ghost" data-action="intern-fix-delete" data-id="${esc(f.id)}">${icon('trash-2', 'i16')} ลบ</button>` : '';
       return `<div class="list-row ic-leave"><div class="grow">${who}<div class="ic-lhead"><b class="nowrap">${esc(dateTh(f.day))}</b> <span>${esc(FIX_KIND[f.kind] || f.kind)}</span> <span class="nowrap">${esc(fixTimes(f))}</span> <span class="badge ${st[0]}">${esc(st[1] + dec)}</span></div>
           <p class="ic-lreason">${esc(f.reason || '')}</p>${leaveFilesHtml(f)}
           ${f.decide_name ? `<div class="muted small">${esc(f.decide_name)}${f.decide_at ? ' · ' + esc(fmtDate(f.decide_at, true)) : ''}${f.decide_note ? ' · ' + esc(f.decide_note) : ''}</div>` : ''}</div>
@@ -2048,6 +2050,12 @@
     'intern-fix-late': (b) => fixAct(b.dataset.id, 'late'),
     'intern-fix-reject': (b) => fixAct(b.dataset.id, 'reject'),
     'intern-fix-cancel': (b) => fixAct(b.dataset.id, 'cancel'),
+    'intern-fix-delete': (b) => {
+      const f = (Store.internFixes || []).find((y) => y.id === b.dataset.id);
+      if (!f) return;
+      UI.deleteDialog({ title: 'ลบคำขอลงเวลาย้อนหลัง', text: `ลบคำขอที่ยกเลิกแล้ว วันที่ <b>${esc(dateTh(f.day))}</b>? · กู้คืนได้ภายใน 30 วันโดยผู้รับผิดชอบงานฝึกประสบการณ์ (ทะเบียนบุคลากร → ที่ลบไว้)`,
+        run: (pw) => Store.internFixDelete(f.id, pw), onDone: (r) => { if (r === 'ok') { toast('ลบแล้ว · กู้คืนได้ภายใน 30 วัน'); App.render(); } else toast('ลบไม่สำเร็จ: ' + r); } });
+    },
     'intern-ded-new': (b) => dedDialog(b.dataset.intern),
     'intern-ded-cancel': (b) => dedCancel(b.dataset.id),
     'intern-eval-new': (b) => evalDialog(b.dataset.intern),

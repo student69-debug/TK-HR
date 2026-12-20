@@ -1271,6 +1271,15 @@ test('top-bar user chip like Student Life: picture + name + TK HR role, escaped,
   ctx.Store = st({ isIntern: () => true, isStaff: () => false }); draw(); assert.equal(el.hidden, true, 'student teachers: hidden');
 });
 
+test('cancelled back-dated request: delete button + password dialog, not for pending / executives (20 Dec 2026)', () => {
+  const intern = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+  const line = intern.split('\n').find((l) => l.includes('data-action="intern-fix-delete"'));
+  assert.ok(line && /f\.status === 'cancelled'/.test(line) && /role === 'executive'/.test(line), 'only cancelled rows, never for executives');
+  assert.ok(/'intern-fix-delete': \(b\) => \{[\s\S]{0,400}UI\.deleteDialog\([\s\S]{0,400}Store\.internFixDelete\(f\.id, pw\)/.test(intern), 'password dialog');
+  assert.ok(/rpc\('hr_intern_fix_delete', \{ p_id: id, p_password: password \}\)/.test(store), 'store calls the RPC with the password');
+  const mig = fs.readFileSync(new URL('../db/migrations/20261220093000_hr_intern_fix_delete_null_fix.sql', import.meta.url), 'utf8');
+  assert.ok(mig.includes('coalesce(private.hr_intern_sees(v_x.intern_id), false)'), 'NULL from hr_intern_sees is a refusal');
+});
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
