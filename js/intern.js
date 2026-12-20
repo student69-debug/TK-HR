@@ -42,8 +42,8 @@
   }
   /* check-in with a live selfie + GPS (user, 15 Dec 2026, chose ก: live camera, no gallery, date / time on the picture;
      the mentor or the intern job sees the picture with the place and confirms). The database checks the picture and computes the distance. */
-  const FLAG = { ok: ['b-success', 'ในพื้นที่'], check: ['b-warning', 'ตรวจสอบพิกัด'], nogeo: ['b-neutral', 'ไม่ได้ตั้งพื้นที่'], fix: ['b-info', 'ขอย้อนหลัง'] };
-  const flagBadge = (f, dist) => (f ? `<span class="badge ${(FLAG[f] || FLAG.nogeo)[0]}">${esc((FLAG[f] || FLAG.nogeo)[1])}${dist != null && f !== 'nogeo' ? ' · ' + esc(Number(dist).toLocaleString('th-TH')) + ' ม.' : ''}</span>` : '');
+  const FLAG = { ok: ['b-success', 'ในพื้นที่'], check: ['b-warning', 'ตรวจสอบพิกัด'], nogeo: ['b-neutral', 'ไม่ได้ตั้งพื้นที่'], fix: ['b-info', 'ขอย้อนหลัง'], online: ['b-info', 'ออนไลน์'] };
+  const flagBadge = (f, dist) => (f ? `<span class="badge ${(FLAG[f] || FLAG.nogeo)[0]}">${esc((FLAG[f] || FLAG.nogeo)[1])}${dist != null && f !== 'nogeo' && f !== 'online' ? ' · ' + esc(Number(dist).toLocaleString('th-TH')) + ' ม.' : ''}</span>` : '');
   const mapUrl = (lat, lng) => (lat != null && lng != null && isFinite(lat) && isFinite(lng) ? `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}` : '');
   const canReview = (x) => !Store.isIntern() && (Store.job('intern') || x.mentor_id === (Store.me && Store.me.id));
   // who may decide (mark / unmark / void) a given day: nobody on a future day; the intern job any day up to today; a mentor only today (the database refuses the rest)
@@ -259,6 +259,8 @@
   const evRange = (e) => (e.start_date === e.end_date ? dateTh(e.start_date) : `${dateTh(e.start_date)} – ${dateTh(e.end_date)}`);
   const evShown = () => (Store.internEvents || []).filter((e) => !e.hidden);
   const evDay = (k) => evShown().filter((e) => e.start_date <= k && e.end_date >= k);
+  // online teaching day (19 Dec 2026) = an online event and no onsite one that day; the database decides the same (private.hr_intern_online)
+  const onlineDay = (k) => { const l = evDay(k); return l.some((e) => e.kind === 'online') && !l.some((e) => e.kind === 'onsite'); };
   const evMonth = (m, all) => (Store.internEvents || []).filter((e) => (all || !e.hidden) && e.start_date.slice(0, 7) <= m && e.end_date.slice(0, 7) >= m);
   const evEdit = () => !Store.isIntern() && Store.job('intern');
   const EV_ORIGIN = { acad: ['จากวิชาการ', 'b-info'], edit: ['งานฝึกฯ แก้จากวิชาการ', 'b-warning'], hr: ['งานฝึกฯ เพิ่ม', 'b-success'] };
@@ -1185,7 +1187,7 @@
           <button class="btn primary hr-big" data-action="intern-in"${(td && td.in_at) || !wIn ? ' disabled' : ''}>${icon('log-in', 'i20')}<span>ลงเวลามา<small>${td && td.in_at ? esc(timeTh(td.in_at)) : wIn ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('in')}</small></span></button>
           <button class="btn accent hr-big" data-action="intern-out"${!td || !td.in_at || td.out_at || !wOut ? ' disabled' : ''}>${icon('log-out', 'i20')}<span>ลงเวลากลับ<small>${td && td.out_at ? esc(timeTh(td.out_at)) : wOut ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('out')}</small></span></button></div>
           ${td && (td.in_photo || td.out_photo) ? `<div class="ic-today">${td.in_at ? `<div><span class="muted small">มา</span>${dayCell(td, 'in')}</div>` : ''}${td.out_at ? `<div><span class="muted small">กลับ</span>${dayCell(td, 'out')}</div>` : ''}</div>` : ''}
-          <p class="muted small hr-pad">ลงเวลามาได้ ${esc(winText('in'))} · ลงเวลากลับได้ ${esc(winText('out'))} · กดแล้วถ่ายรูปตัวเองจากกล้องสด และเปิดตำแหน่ง (GPS) · ระบบตรวจว่าอยู่ในพื้นที่โรงเรียน · ลงได้วันละครั้ง</p>
+          <p class="muted small hr-pad">ลงเวลามาได้ ${esc(winText('in'))} · ลงเวลากลับได้ ${esc(winText('out'))} · ${onlineDay(today) ? '<b>วันนี้สอนออนไลน์</b> ลงเวลาได้จากที่ไหนก็ได้ ไม่ตรวจพื้นที่โรงเรียน แต่ยังต้องถ่ายรูปตัวเองจากกล้องสด' : 'กดแล้วถ่ายรูปตัวเองจากกล้องสด และเปิดตำแหน่ง (GPS) · ระบบตรวจว่าอยู่ในพื้นที่โรงเรียน'} · ลงได้วันละครั้ง</p>
           <div class="hr-pad ic-fixbtn"><button type="button" class="btn blue" data-action="intern-fix-new">${icon('history', 'i16')} ลืมสแกน / มาสาย · ขอลงเวลาย้อนหลัง</button></div>`
         : x.active === false ? `<div class="notice">${icon('info', 'i16')}<span>สิ้นสุดการฝึกแล้ว · ลงเวลาไม่ได้อีก</span></div>`
         : `<div class="notice">${icon('info', 'i16')}<span>วันนี้อยู่นอกช่วงฝึกประสบการณ์ (${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))})</span></div>`}</div>`;
@@ -1804,11 +1806,13 @@
   function checkDialog(kind) {
     const label = kind === 'in' ? 'ลงเวลามา' : 'ลงเวลากลับ';
     let geo = null, finding = null;
+    const online = onlineDay(bkk());  // no location asked: the student may be at home (the database skips the area check that day)
     const d = UI.dialog({
       title: label, submitLabel: label, submitClass: kind === 'in' ? 'primary' : 'accent',
       body: `${camField('รูปตัวเองตอนนี้')}
-        <div class="field full"><label>ตำแหน่ง</label><div class="ic-geo" id="ic-geo"><span class="muted small">กำลังหาตำแหน่ง…</span></div></div>
-        <p class="muted small">ถ่ายรูปให้เห็นหน้าชัด · ระบบบันทึกรูป เวลา และตำแหน่งให้ครูพี่เลี้ยงตรวจ · ลงได้วันละครั้ง</p>`,
+        ${online ? `<div class="notice">${icon('monitor-smartphone', 'i16')}<span>วันนี้สอนออนไลน์ · ลงเวลาได้จากที่ไหนก็ได้ ระบบไม่ขอตำแหน่ง</span></div>`
+          : '<div class="field full"><label>ตำแหน่ง</label><div class="ic-geo" id="ic-geo"><span class="muted small">กำลังหาตำแหน่ง…</span></div></div>'}
+        <p class="muted small">ถ่ายรูปให้เห็นหน้าชัด · ระบบบันทึกรูป เวลา${online ? '' : ' และตำแหน่ง'}ให้ครูพี่เลี้ยงตรวจ · ลงได้วันละครั้ง</p>`,
       onSubmit: async () => {
         if (cam.empty()) throw new Error('ถ่ายรูปตัวเองจากกล้องก่อน');
         if (!geo && finding) await finding.catch(() => null);
@@ -1818,6 +1822,7 @@
     });
     const cam = liveCam(d.form, label);
     const box = d.form.querySelector('#ic-geo');
+    if (online || !box) return;
     const find = () => {
       box.innerHTML = '<span class="muted small">กำลังหาตำแหน่ง…</span>';
       finding = gps().then((g) => {
@@ -2081,5 +2086,5 @@
   };
 
   const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { moreList, docShown, DOC_STEP, docsTab, sharedRow, sharedFor, reaches, reachList, audText, audHtml, audValue, ttClear, eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { onlineDay, moreList, docShown, DOC_STEP, docsTab, sharedRow, sharedFor, reaches, reachList, audText, audHtml, audValue, ttClear, eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

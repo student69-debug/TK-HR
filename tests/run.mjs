@@ -175,6 +175,20 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(/push_notify\(v_users, 'ฝึกประสบการณ์: มีเอกสารใหม่'/.test(mig) && !/push_notify\([^)]*first_name/.test(mig), 'push without names');
     Object.assign(ictx.Store, { job: saved.job, isIntern: saved.isIntern, interns: saved.interns, internDocs: saved.docs, internShared: [] }); ictx.UI.empty = saved.empty;
   });
+  test('online teaching day (19 Dec 2026): selfie still, no school area, badge ออนไลน์; onsite the same day wins', () => {
+    const mig = fs.readFileSync(new URL('../db/migrations/20261219240000_hr_intern_online_checkin.sql', import.meta.url), 'utf8');
+    const ev0 = ictx.Store.internEvents;
+    ictx.Store.internEvents = [{ id: 'e1', kind: 'online', title: 'ออนไลน์', start_date: '2026-12-28', end_date: '2026-12-30', hidden: false },
+      { id: 'e2', kind: 'onsite', title: 'มาโรงเรียน', start_date: '2026-12-29', end_date: '2026-12-29', hidden: false },
+      { id: 'e3', kind: 'online', title: 'ซ่อน', start_date: '2027-01-04', end_date: '2027-01-04', hidden: true }];
+    assert.ok(I.onlineDay('2026-12-28') && I.onlineDay('2026-12-30'), 'online days');
+    assert.ok(!I.onlineDay('2026-12-29'), 'onsite the same day wins');
+    assert.ok(!I.onlineDay('2027-01-04') && !I.onlineDay('2026-12-31'), 'hidden / no event = normal day');
+    const b = I.flagBadge('online', 12345);
+    assert.ok(b.includes('ออนไลน์') && !b.includes('ม.'), 'badge without a distance');
+    assert.ok(/hr_intern_online\(v_today\)/.test(mig) && /'online'\]\)\)/.test(mig) && /revoke all on function private\.hr_intern_online\(date\) from public, anon, authenticated/.test(mig), 'database: helper, flag, closed helper');
+    ictx.Store.internEvents = ev0;
+  });
   test('sign-in screens have the dark / light button like THK-Academic (19 Dec 2026)', () => {
     const main = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
     const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
