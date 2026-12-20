@@ -446,6 +446,10 @@
     async internConfSet(p) { check(await sb.rpc('hr_intern_conf_set', { p })); await this.loadInterns(true); },
     // present | late (approve: writes the time into the day) / reject (note required) — mentor or intern job · cancel — own pending
     // delete a CANCELLED back-dated request (password; database: hr_intern_fix_delete, to the bin 30 days) — 20 Dec 2026
+    // temporary password of a student teacher (intern job): { result, password, until } — the password is shown once, never kept
+    async internTempPassword(id, password) { return check(await sb.rpc('hr_intern_temp_password', { p_intern: id, p_password: password })); },
+    async tempPwUntil() { return check(await sb.rpc('hr_temp_pw_until')); },
+    async tempPwDone() { return check(await sb.rpc('hr_temp_pw_done')); },
     async internFixDelete(id, password) { const r = check(await sb.rpc('hr_intern_fix_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
     async internFixAct(id, action, note) { check(await sb.rpc('hr_intern_fix_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },
     // approve (writes ลา on the workdays: the page reloads the intern data) / reject (note required) / cancel (own pending)

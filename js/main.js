@@ -850,12 +850,14 @@
     const d = document.querySelector('.dialog'); if (d) UI.hydratePhotos(d);
   }
 
-  function recoveryScreen() {
-    gate(`<div class="hr-auth"><div class="hr-auth-card card"><h2>ตั้งรหัสผ่านใหม่</h2><p class="muted small">รหัสใหม่ใช้กับ TK HR และ Student Life (บัญชีเดียวกัน)</p>
+  // temp = signed in with a temporary password the intern job set (hr_temp_pw_until): an own password first, then the mark is cleared
+  function recoveryScreen(temp) {
+    gate(`<div class="hr-auth"><div class="hr-auth-card card"><h2>${temp ? 'ตั้งรหัสผ่านของคุณเอง' : 'ตั้งรหัสผ่านใหม่'}</h2>${temp ? '<div class="notice info"><span>คุณเข้าด้วยรหัสผ่านชั่วคราวที่เจ้าหน้าที่ตั้งให้ · ตั้งรหัสผ่านของตัวเองก่อนใช้งาน (ห้ามใช้รหัสชั่วคราวเดิม)</span></div>' : ''}<p class="muted small">รหัสใหม่ใช้กับ TK HR และ Student Life (บัญชีเดียวกัน)</p>
       <form id="hr-rec" class="hr-login" novalidate>
         <div class="field"><label for="rc-pw">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</label><input class="input" id="rc-pw" type="password" name="pw" minlength="8" required autocomplete="new-password"></div>
         <div class="field"><label for="rc-pw2">พิมพ์อีกครั้ง</label><input class="input" id="rc-pw2" type="password" name="pw2" minlength="8" required autocomplete="new-password"></div>
-        <button class="btn primary" type="submit">บันทึกรหัสผ่าน</button><div id="rc-msg"></div></form></div></div>`);
+        <button class="btn primary" type="submit">บันทึกรหัสผ่าน</button>${temp ? `<button class="btn ghost" type="button" data-out>${icon('log-out', 'i16')} ออกจากระบบ</button>` : ''}<div id="rc-msg"></div></form></div></div>`);
+    const out = gateEl.querySelector('[data-out]'); if (out) out.addEventListener('click', () => Store.signOut());
     const f = document.getElementById('hr-rec');
     pwEye(f);
     f.addEventListener('submit', async (e) => {
@@ -863,7 +865,7 @@
       const m = document.getElementById('rc-msg');
       if (!f.checkValidity()) { f.reportValidity(); return; }
       if (f.pw.value !== f.pw2.value) { m.innerHTML = '<div class="notice danger"><span>รหัสผ่านสองช่องไม่ตรงกัน</span></div>'; return; }
-      try { await Store.updatePassword(f.pw.value); location.hash = '#/'; location.reload(); } catch (err) { m.innerHTML = `<div class="notice danger"><span>${esc(authText(err))}</span></div>`; }
+      try { await Store.updatePassword(f.pw.value); if (temp) await Store.tempPwDone().catch(() => null); location.hash = '#/'; location.reload(); } catch (err) { m.innerHTML = `<div class="notice danger"><span>${esc(authText(err))}</span></div>`; }
     });
   }
 
@@ -896,6 +898,7 @@
       if (!Store.isStaff()) {
         // a student teacher (account not staff, linked by e-mail in hr_interns): own internship page only
         if (!(['pending', 'intern'].includes(p.role) && await Store.internMe().catch(() => null))) return notStaffScreen(p);
+        if (await Store.tempPwUntil().catch(() => null)) return recoveryScreen(true);
         document.body.classList.add('intern-mode');
       } else {
         await Promise.all([Store.loadRoles(), Store.loadMe()]);

@@ -1294,6 +1294,17 @@ test('passwords: Thai auth messages, 60 s wait on ลืมรหัสผ่า
   const intern = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
   assert.ok(/helpCard\(x\) \+ accountCard\(\)/.test(intern) && /data-action="change-password"/.test(intern), 'student teachers have the button on their home');
 });
+test('temporary password: intern job only, shown once, own password first at the next sign-in (20 Dec 2026)', () => {
+  const intern = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+  assert.ok(/off && x\.user_id \? `<button class="btn amber" data-action="intern-temp-pw"/.test(intern), 'button only for the intern job and a linked account');
+  assert.ok(/'intern-temp-pw': \(b\) => tempPwDialog/.test(intern) && /internTempPassword\(x\.id, v\.password\)/.test(intern), 'action + rpc');
+  assert.ok(/<div class="temp-pw" id="in-temp-pw">\$\{esc\(r\.password\)\}<\/div>/.test(intern), 'password escaped');
+  assert.ok(/hr_intern_temp_password/.test(store) && /hr_temp_pw_until/.test(store) && /hr_temp_pw_done/.test(store), 'store calls');
+  assert.ok(/tempPwUntil\(\)\.catch\(\(\) => null\)\) return recoveryScreen\(true\)/.test(main), 'boot asks for an own password');
+  assert.ok(/if \(temp\) await Store\.tempPwDone\(\)/.test(main), 'mark cleared after the change');
+  const mig = fs.readFileSync(new URL('../db/migrations/20261220120000_hr_intern_temp_password.sql', import.meta.url), 'utf8');
+  assert.ok(/hr_job\('intern'\)/.test(mig) && /not in \('intern', 'pending'\)/.test(mig) && /hr_check_password/.test(mig) && /from public, anon;/.test(mig), 'database rules');
+});
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

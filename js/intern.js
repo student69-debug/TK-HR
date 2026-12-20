@@ -1609,7 +1609,7 @@
       const x = all.find((y) => y.id === q.id);
       if (x) await Store.internTt(x.id);
       if (!x) return { title: 'ฝึกประสบการณ์วิชาชีพ', html: `<div class="notice danger">${icon('circle-alert', 'i16')}<span>ไม่พบนักศึกษาคนนี้ หรือคุณไม่ได้เป็นครูพี่เลี้ยง</span></div>` };
-      return { title: 'ฝึกประสบการณ์วิชาชีพ', actions: `<a class="btn blue" href="#/intern">${icon('arrow-left', 'i16')} กลับรายชื่อ</a>${off ? `<button class="btn primary" data-action="intern-edit" data-id="${esc(x.id)}">${icon('pencil', 'i16')} แก้ไขข้อมูล</button>` : ''}`, html: detailHtml(x, q) };
+      return { title: 'ฝึกประสบการณ์วิชาชีพ', actions: `<a class="btn blue" href="#/intern">${icon('arrow-left', 'i16')} กลับรายชื่อ</a>${off ? `<button class="btn primary" data-action="intern-edit" data-id="${esc(x.id)}">${icon('pencil', 'i16')} แก้ไขข้อมูล</button>` : ''}${off && x.user_id ? `<button class="btn amber" data-action="intern-temp-pw" data-id="${esc(x.id)}">${icon('key-round', 'i16')} ตั้งรหัสผ่านชั่วคราว</button>` : ''}`, html: detailHtml(x, q) };
     }
     const today = bkk();
     const term = (q.q || '').trim();
@@ -2021,6 +2021,38 @@
     X.writeFile(wb, `ฝึกประสบการณ์วิชาชีพ-${bkk()}.xlsx`);
   }
 
+  // temporary password (20 Dec 2026, user: staff wanted to see / change a student teacher's password; a stored password cannot be read).
+  // The database writes a random THK-XXXXXX, ends the student's sessions and returns it once; the student sets an own one at the next sign-in.
+  function tempPwDialog(x) {
+    if (!x || !x.user_id) return;
+    const u = Store.user ? Store.user() : null;
+    UI.dialog({ title: 'ตั้งรหัสผ่านชั่วคราว', size: 'sm', submitLabel: 'ตั้งรหัสผ่านชั่วคราว', submitClass: 'amber',
+      body: `<div class="notice info">${icon('info', 'i16')}<span>รหัสผ่านเดิมของ <b>${esc(fullName(x))}</b> ดูไม่ได้ (ระบบเก็บแบบเข้ารหัส) · ระบบจะสุ่มรหัสใหม่ใช้ได้ 24 ชั่วโมง น้องจะถูกออกจากระบบทุกเครื่อง และเข้าครั้งถัดไปต้องตั้งรหัสของตัวเอง</span></div>
+        <div class="field"><label>ยืนยันด้วยรหัสผ่านของคุณ <span class="req">*</span></label><input class="input" type="password" name="password" required autocomplete="current-password">
+        <span class="help">รหัสผ่านที่คุณใช้เข้าสู่ระบบ${u && u.email ? ' (' + esc(u.email) + ')' : ''} · บันทึกในประวัติ (ไม่บันทึกรหัสของน้อง)</span></div>
+        <div data-pw-err></div>`,
+      onSubmit: async (v, form) => {
+        const err = (m) => { form.querySelector('[data-pw-err]').innerHTML = `<div class="notice danger">${icon('circle-alert', 'i16')}<span>${esc(m)}</span></div>`; UI.refreshIcons(); form.password.value = ''; form.password.focus(); return false; };
+        let r;
+        try { r = await Store.internTempPassword(x.id, v.password); } catch (e) { return err(errText(e)); }
+        if (r && r.result === 'bad_password') return err('รหัสผ่านของคุณไม่ถูกต้อง · ผิดครบ 5 ครั้งใน 15 นาที จะทำไม่ได้ชั่วคราว');
+        if (r && r.result === 'locked') return err('กรอกรหัสผ่านผิดหลายครั้ง · ลองใหม่ในอีก 15 นาที');
+        if (!r || r.result !== 'ok' || !r.password) return err('ตั้งรหัสไม่สำเร็จ');
+        setTimeout(() => tempPwShow(x, r), 0);
+      } });
+  }
+  function tempPwShow(x, r) {
+    const until = new Date(r.until).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
+    UI.dialog({ title: 'รหัสผ่านชั่วคราว', size: 'sm',
+      footer: `<button type="button" class="btn ghost" data-close>ปิด</button><button type="button" class="btn primary" data-pw-copy>${icon('copy', 'i16')} คัดลอก</button>`,
+      body: `<p>ของ <b>${esc(fullName(x))}</b>${x.email ? ` · ${esc(x.email)}` : ''}</p>
+        <div class="temp-pw" id="in-temp-pw">${esc(r.password)}</div>
+        <div class="notice warn">${icon('triangle-alert', 'i16')}<span>แสดงครั้งเดียว ปิดหน้าต่างแล้วดูอีกไม่ได้ · ใช้ได้ถึง ${esc(until)} น. · บอกน้องโดยตรง ไม่ส่งในกลุ่ม · น้องเข้าระบบแล้วต้องตั้งรหัสของตัวเองทันที</span></div>` });
+    const d = document.querySelector('.dialog');
+    const b = d && d.querySelector('[data-pw-copy]');
+    if (b) b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(r.password); toast('คัดลอกแล้ว'); } catch (e) { toast('เลือกรหัสแล้วกดคัดลอกเอง'); } });
+  }
+
   const ACTIONS = {
     'intern-new': () => internDialog(null),
     'intern-edit': (b) => internDialog((Store.interns || []).find((x) => x.id === b.dataset.id)),
@@ -2030,6 +2062,7 @@
       UI.deleteDialog({ title: 'ลบนักศึกษาฝึกประสบการณ์', text: `ลบ <b>${esc(fullName(x))}</b> พร้อมการลงเวลาทั้งหมด? · กู้คืนได้ภายใน 30 วันที่ ทะเบียนบุคลากร → ที่ลบไว้`,
         run: (pw) => Store.deleteIntern(x.id, pw), onDone: (r) => { if (r === 'ok') { toast('ลบแล้ว · กู้คืนได้ภายใน 30 วัน'); App.go('#/intern'); } else toast('ลบไม่สำเร็จ: ' + r); } });
     },
+    'intern-temp-pw': (b) => tempPwDialog((Store.interns || []).find((y) => y.id === b.dataset.id)),
     'intern-export': () => exportXlsx(),
     'intern-report-print': () => printSheet(reportHtml(lastReport.type, lastReport.list)),
     'intern-report-xlsx': () => reportXlsx(lastReport.type, lastReport.list).catch((e) => toast('ส่งออกไม่สำเร็จ: ' + errText(e))),
