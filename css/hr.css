@@ -1114,3 +1114,14 @@ body.intern-mode .topbar .hr-uchip{display:none}
 @media (max-width:820px){.topbar .hr-uchip{padding:3px;width:44px;flex:none;justify-content:center}}
 html[data-theme=dark] .topbar .hr-uchip{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12)}
 html[data-theme=dark] .topbar .hr-uchip .avatar{background:rgba(255,77,85,.18);color:#FF9DA1}
+
+/* account (20 Dec 2026): the top-bar chip is a button (บัญชีของฉัน / เปลี่ยนรหัสผ่าน); the student teacher's home has a card */
+.topbar .hr-uchip{cursor:pointer;font:inherit;color:inherit;text-align:left}
+.topbar .hr-uchip:hover{filter:brightness(1.03);box-shadow:var(--shadow-2,0 4px 14px rgba(0,0,0,.12))}
+.topbar .hr-uchip:focus-visible{outline:2px solid var(--navy-800);outline-offset:2px}
+.hr-acct{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.hr-acct>div{min-width:0;overflow-wrap:anywhere}
+.ih-acct .ih-acct-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ih-acct .ih-acct-row .grow{min-width:0;overflow-wrap:anywhere}
+.ih-acct .btn{min-height:44px}
+[data-forgot][aria-disabled=true]{color:var(--ink-400);cursor:default;text-decoration:none}

@@ -1225,8 +1225,11 @@
     if (v === 'cal') return ownCal(x, monthOf(q), '#/intern?v=cal&', false) + eventsCard(monthOf(q)) + `<div class="grid g4 ih-stats">${daysStat(x, '#/intern?v=checkin')}</div>` + leaveSection(x, true);
     if (v === 'eval') return ttCard(x, Store.internTts.get(x.id), false) + docSection(x) + evalSection(x);
     if (v === 'work') return IW().selfWork(x);
-    return IW().reminder(x) + (typeof window !== 'undefined' && window.Push ? window.Push.slot() : '') + heroHtml(x) + IW().feedbackCard(x) + helpCard(x);
+    return IW().reminder(x) + (typeof window !== 'undefined' && window.Push ? window.Push.slot() : '') + heroHtml(x) + IW().feedbackCard(x) + helpCard(x) + accountCard();
   }
+  // บัญชีของฉัน on the student teacher's home (20 Dec 2026): own e-mail + เปลี่ยนรหัสผ่าน (main.js passwordDialog)
+  const accountCard = () => `<div class="card ih-acct"><div class="ih-acct-row">${icon('key-round', 'i16')}<div class="grow"><b>บัญชีของฉัน</b><div class="muted small">${esc((Store.profile && Store.profile.email) || '')}</div></div>
+    <button type="button" class="btn sm blue" data-action="change-password">${icon('key-round', 'i16')} เปลี่ยนรหัสผ่าน</button></div></div>`;
   // คะแนนของฉัน: the score parts + the deduction list (read only for the student; shown nowhere else on the student's page)
   function scoreDialog() {
     const x = Store.intern; if (!x) return;

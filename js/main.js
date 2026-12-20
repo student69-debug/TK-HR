@@ -29,6 +29,22 @@
   const opts = (list, cur, blank) => (blank != null ? `<option value="">${esc(blank)}</option>` : '') + list.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('');
   const datalist = (id, list) => `<datalist id="${id}">${list.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
   const errText = (e) => (e && e.message) || String(e);
+  // Supabase Auth answers in English; the common ones in Thai (20 Dec 2026: "For security purposes, you can only request this after n seconds" on ลืมรหัสผ่าน)
+  function authText(e) {
+    const t = errText(e), n = (t.match(/after (\d+) seconds?/i) || [])[1];
+    if (n) return `ขอลิงก์ได้อีกครั้งในอีก ${n} วินาที (ระบบกันการกดซ้ำ) · ลิงก์ที่ส่งไปก่อนหน้านี้ยังใช้ได้ ดูในกล่องจดหมายและจดหมายขยะ`;
+    if (/rate limit|too many/i.test(t)) return 'ขอบ่อยเกินไป ระบบจำกัดจำนวนอีเมลต่อชั่วโมง · ลองใหม่ภายหลัง หรือติดต่อผู้ดูแลเว็บ TK HR';
+    if (/should be different|same as the old|new password should/i.test(t)) return 'รหัสผ่านใหม่ต้องไม่ซ้ำรหัสเดิม';
+    if (/pwned|leaked|compromised|breach/i.test(t)) return 'รหัสผ่านนี้เคยหลุดในอินเทอร์เน็ต ระบบไม่ให้ใช้ · เลือกรหัสใหม่';
+    if (/weak|at least|characters|too short/i.test(t)) return 'รหัสผ่านง่ายหรือสั้นเกินไป · ใช้อย่างน้อย 8 ตัว ผสมตัวอักษรและตัวเลข';
+    if (/reauthenticat|nonce/i.test(t)) return 'ต้องยืนยันตัวตนใหม่ · ออกจากระบบ แล้วใช้ "ลืมรหัสผ่าน?" ที่หน้าเข้าสู่ระบบ';
+    if (/session/i.test(t) && /missing|expired|not found/i.test(t)) return 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว · ขอลิงก์ใหม่ที่ "ลืมรหัสผ่าน?"';
+    return t;
+  }
+  // "ลืมรหัสผ่าน?" waits 60 s between requests (Supabase allows one e-mail a minute per address); kept per tab so a reload does not reset it
+  const RESET_WAIT = 60;
+  const resetLeft = () => { let u = 0; try { u = Number(sessionStorage.getItem('hr-reset-until')) || 0; } catch (e) { /* */ } return Math.max(0, Math.ceil((u - Date.now()) / 1000)); };
+  const resetHold = (s) => { try { sessionStorage.setItem('hr-reset-until', String(Date.now() + s * 1000)); } catch (e) { /* */ } };
 
   /* ---------------------------------------------------------------- routes */
   function parse() {
@@ -515,6 +531,8 @@
   /* ---------------------------------------------------------------- actions */
   const ACTIONS = {
     'toggle-nav': () => shell.classList.toggle('nav-open'),
+    account: () => accountDialog(),
+    'change-password': () => passwordDialog(),
     logout: async () => { if (await UI.confirm('ออกจากระบบ TK HR และ Student Life บนเครื่องนี้?', { title: 'ออกจากระบบ', ok: 'ออกจากระบบ' })) Store.signOut(); },
     'me-create': () => personDialog(null, false),
     'me-edit': () => personDialog(Store.me, false),
@@ -690,11 +708,33 @@
     f.querySelector('[data-google]').addEventListener('click', async () => {
       try { if (await Store.signInWithGoogle(f.remember.checked)) location.reload(); } catch (err) { say(errText(err)); }
     });
-    f.querySelector('[data-forgot]').addEventListener('click', async (e) => {
+    const fg = f.querySelector('[data-forgot]');
+    let fgBusy = false, fgTimer = null;
+    const fgTick = () => {
+      const n = resetLeft();
+      fg.textContent = n ? `ลืมรหัสผ่าน? (ขอใหม่ได้ใน ${n} วิ)` : 'ลืมรหัสผ่าน?';
+      fg.setAttribute('aria-disabled', n ? 'true' : 'false');
+      if (!n || !fg.isConnected) { clearInterval(fgTimer); fgTimer = null; }
+    };
+    const fgStart = () => { fgTick(); if (!fgTimer && resetLeft()) fgTimer = setInterval(fgTick, 1000); };
+    fgStart();
+    fg.addEventListener('click', async (e) => {
       e.preventDefault();
+      if (fgBusy) return;
       const email = f.email.value.trim();
-      if (!email) { say('กรอกอีเมลก่อน แล้วกด "ลืมรหัสผ่าน?" อีกครั้ง', 'info'); f.email.focus(); return; }
-      try { await Store.resetPassword(email); say('ถ้าอีเมลนี้มีบัญชี ระบบส่งลิงก์ตั้งรหัสผ่านใหม่ไปแล้ว · ดูในกล่องจดหมาย', 'success'); } catch (err) { say(errText(err)); }
+      if (!email || !f.email.checkValidity()) { say('กรอกอีเมลของบัญชีก่อน แล้วกด "ลืมรหัสผ่าน?" อีกครั้ง', 'info'); f.email.focus(); return; }
+      const n = resetLeft();
+      if (n) { say(`ขอลิงก์ได้อีกครั้งในอีก ${n} วินาที · ลิงก์ที่ส่งไปแล้วยังใช้ได้ ดูในกล่องจดหมายและจดหมายขยะ`, 'info'); return; }
+      fgBusy = true; fg.textContent = 'กำลังส่ง…';
+      try {
+        await Store.resetPassword(email);
+        resetHold(RESET_WAIT);
+        say('ถ้าอีเมลนี้มีบัญชี ระบบส่งลิงก์ตั้งรหัสผ่านใหม่ไปแล้ว · เปิดอีเมล กดลิงก์ แล้วตั้งรหัสใหม่ (ไม่เห็น ดูในจดหมายขยะ)', 'success');
+      } catch (err) {
+        const w = (errText(err).match(/after (\d+) seconds?/i) || [])[1];
+        if (w) resetHold(Number(w)); else if (/rate limit|too many/i.test(errText(err))) resetHold(RESET_WAIT);
+        say(authText(err));
+      } finally { fgBusy = false; fgStart(); }
     });
   }
 
@@ -772,8 +812,46 @@
     if (code.length === 8) checkCode();
   }
 
+  /* เปลี่ยนรหัสผ่านของฉัน (user, 20 Dec 2026: "ทำเผื่อให้น้องฝึกสอนด้วย พร้อมกับการแก้ไขรหัสผ่านตัวเอง"): current + new twice; staff and student teachers */
+  function passwordDialog() {
+    UI.dialog({
+      title: 'เปลี่ยนรหัสผ่าน', size: 'sm', submitLabel: 'เปลี่ยนรหัสผ่าน',
+      body: `<p class="muted small">บัญชี ${esc((Store.profile && Store.profile.email) || '')} · ใช้ร่วมกับ Student Life (รหัสใหม่ใช้ได้ทั้งสองเว็บ)</p>
+        <div class="field"><label for="cp-old">รหัสผ่านเดิม <span class="req">*</span></label><input class="input" id="cp-old" type="password" name="old" required autocomplete="current-password"></div>
+        <div class="field"><label for="cp-new">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว) <span class="req">*</span></label><input class="input" id="cp-new" type="password" name="pw" minlength="8" maxlength="72" required autocomplete="new-password"></div>
+        <div class="field"><label for="cp-new2">พิมพ์รหัสผ่านใหม่อีกครั้ง <span class="req">*</span></label><input class="input" id="cp-new2" type="password" name="pw2" minlength="8" maxlength="72" required autocomplete="new-password"></div>
+        <p class="muted small">จำรหัสเดิมไม่ได้ หรือปกติเข้าด้วย Google: ออกจากระบบ แล้วกด "ลืมรหัสผ่าน?" ที่หน้าเข้าสู่ระบบ</p>
+        <div data-cp-msg aria-live="polite"></div>`,
+      onSubmit: async (v, form) => {
+        const m = form.querySelector('[data-cp-msg]');
+        const bad = (t) => { m.innerHTML = `<div class="notice danger">${icon('circle-alert', 'i16')}<span>${esc(t)}</span></div>`; refreshIcons(); return false; };
+        if (v.pw !== v.pw2) return bad('รหัสผ่านใหม่สองช่องไม่ตรงกัน');
+        if (v.pw === v.old) return bad('รหัสผ่านใหม่ต้องไม่ซ้ำรหัสเดิม');
+        try { await Store.changePassword(v.old, v.pw); }
+        catch (err) {
+          if (errText(err) === 'current') { form.old.value = ''; form.old.focus(); return bad('รหัสผ่านเดิมไม่ถูกต้อง · ถ้าเข้าด้วย Google และยังไม่เคยตั้งรหัสผ่าน ให้ใช้ "ลืมรหัสผ่าน?"'); }
+          return bad(authText(err));
+        }
+        toast('เปลี่ยนรหัสผ่านแล้ว · ครั้งหน้าใช้รหัสใหม่');
+      },
+    });
+    const d = document.querySelector('.dialog form') || document;
+    pwEye(d);
+  }
+  function accountDialog() {
+    const p = Store.profile; if (!p) return;
+    const el = document.getElementById('hr-uchip');
+    UI.dialog({
+      title: 'บัญชีของฉัน', size: 'sm',
+      footer: `<button type="button" class="btn ghost" data-close>ปิด</button><button type="button" class="btn blue" data-action="change-password">${icon('key-round', 'i16')} เปลี่ยนรหัสผ่าน</button>`,
+      body: `<div class="hr-acct">${UI.staffAvatar(p.id, p.name || '', 'lg')}<div><b>${esc((el && el.title) || p.name || '')}</b><div class="muted small">${esc(p.email || '')}</div></div></div>
+        <p class="muted small">รูปโปรไฟล์เปลี่ยนได้ที่ <a href="${STUDENT_LIFE}" target="_blank" rel="noopener">Student Life</a> (กดรูปมุมขวาบน)</p>`,
+    });
+    const d = document.querySelector('.dialog'); if (d) UI.hydratePhotos(d);
+  }
+
   function recoveryScreen() {
-    gate(`<div class="hr-auth"><div class="hr-auth-card card"><h2>ตั้งรหัสผ่านใหม่</h2>
+    gate(`<div class="hr-auth"><div class="hr-auth-card card"><h2>ตั้งรหัสผ่านใหม่</h2><p class="muted small">รหัสใหม่ใช้กับ TK HR และ Student Life (บัญชีเดียวกัน)</p>
       <form id="hr-rec" class="hr-login" novalidate>
         <div class="field"><label for="rc-pw">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</label><input class="input" id="rc-pw" type="password" name="pw" minlength="8" required autocomplete="new-password"></div>
         <div class="field"><label for="rc-pw2">พิมพ์อีกครั้ง</label><input class="input" id="rc-pw2" type="password" name="pw2" minlength="8" required autocomplete="new-password"></div>
@@ -785,7 +863,7 @@
       const m = document.getElementById('rc-msg');
       if (!f.checkValidity()) { f.reportValidity(); return; }
       if (f.pw.value !== f.pw2.value) { m.innerHTML = '<div class="notice danger"><span>รหัสผ่านสองช่องไม่ตรงกัน</span></div>'; return; }
-      try { await Store.updatePassword(f.pw.value); location.hash = '#/'; location.reload(); } catch (err) { m.innerHTML = `<div class="notice danger"><span>${esc(errText(err))}</span></div>`; }
+      try { await Store.updatePassword(f.pw.value); location.hash = '#/'; location.reload(); } catch (err) { m.innerHTML = `<div class="notice danger"><span>${esc(authText(err))}</span></div>`; }
     });
   }
 

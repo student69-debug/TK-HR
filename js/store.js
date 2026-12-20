@@ -127,6 +127,16 @@
     },
     async resetPassword(email) { check(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); },
     recovery: () => ss.get('sa-recovery') === '1',
+    // change own password while signed in (20 Dec 2026): the current password is checked by signing in again (also makes the session fresh,
+    // which Supabase's "secure password change" wants), then updateUser. Google-only accounts have no password: use "ลืมรหัสผ่าน?".
+    async changePassword(current, next) {
+      const s = check(await sb.auth.getSession()).session;
+      const email = s && s.user && s.user.email;
+      if (!email) throw new Error('ไม่พบอีเมลของบัญชีนี้');
+      const r = await sb.auth.signInWithPassword({ email, password: current });
+      if (r.error) { const e = new Error(/invalid/i.test(r.error.message || '') ? 'current' : r.error.message); e.code = r.error.code || r.error.status; throw e; }
+      check(await sb.auth.updateUser({ password: next }));
+    },
     async updatePassword(password) { check(await sb.auth.updateUser({ password })); ss.set('sa-recovery', null); },
     async signOut() { ss.set('sa-recovery', null); this.profile = null; await sb.auth.signOut(); location.hash = '#/'; location.reload(); },
 

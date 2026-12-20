@@ -1252,7 +1252,7 @@ test('PWA + push + staff bell + dark mode (17 Dec 2026)', () => {
   assert.ok(/\.btn\.primary\{--c:#FF4D55\}/.test(dark), 'red accent');
 });
 test('top-bar user chip like Student Life: picture + name + TK HR role, escaped, staff only (20 Dec 2026)', () => {
-  assert.ok(/<div class="user-chip hr-uchip" id="hr-uchip" hidden><\/div>\s*<button class="icon-btn hr-logout"/.test(html), 'chip before sign-out, hidden until filled');
+  assert.ok(/<button type="button" class="user-chip hr-uchip" id="hr-uchip" data-action="account"[^>]*hidden><\/button>\s*<button class="icon-btn hr-logout"/.test(html), 'chip (button: บัญชีของฉัน) before sign-out, hidden until filled');
   const src = main.slice(main.indexOf('function drawUser()'), main.indexOf('async function render()'));
   const el = { hidden: true, dataset: {}, innerHTML: '', title: '' };
   let hyd = 0;
@@ -1279,6 +1279,20 @@ test('cancelled back-dated request: delete button + password dialog, not for pen
   assert.ok(/rpc\('hr_intern_fix_delete', \{ p_id: id, p_password: password \}\)/.test(store), 'store calls the RPC with the password');
   const mig = fs.readFileSync(new URL('../db/migrations/20261220093000_hr_intern_fix_delete_null_fix.sql', import.meta.url), 'utf8');
   assert.ok(mig.includes('coalesce(private.hr_intern_sees(v_x.intern_id), false)'), 'NULL from hr_intern_sees is a refusal');
+});
+test('passwords: Thai auth messages, 60 s wait on ลืมรหัสผ่าน, change password checks the old one (20 Dec 2026)', () => {
+  const src = main.slice(main.indexOf('function authText(e)'), main.indexOf('  // "ลืมรหัสผ่าน?" waits'));
+  const authText = vm.runInNewContext('const errText = (e) => (e && e.message) || String(e);' + src + '; authText');
+  assert.ok(/อีก 37 วินาที/.test(authText({ message: 'For security purposes, you can only request this after 37 seconds.' })), 'wait seconds');
+  assert.ok(/ขอบ่อยเกินไป/.test(authText({ message: 'email rate limit exceeded' })));
+  assert.ok(/ไม่ซ้ำรหัสเดิม/.test(authText({ message: 'New password should be different from the old password.' })));
+  assert.ok(/หลุดในอินเทอร์เน็ต/.test(authText({ message: 'Password is known to be weak and easy to guess (pwned)' })));
+  assert.equal(authText({ message: 'other' }), 'other');
+  assert.ok(/fgBusy/.test(main) && /resetHold\(RESET_WAIT\)/.test(main) && /RESET_WAIT = 60/.test(main), 'one request at a time + 60 s wait');
+  assert.ok(/signInWithPassword\(\{ email, password: current \}\)[\s\S]{0,300}updateUser\(\{ password: next \}\)/.test(store), 'old password checked before the change');
+  assert.ok(/'change-password': \(\) => passwordDialog\(\)/.test(main) && /account: \(\) => accountDialog\(\)/.test(main), 'actions');
+  const intern = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+  assert.ok(/helpCard\(x\) \+ accountCard\(\)/.test(intern) && /data-action="change-password"/.test(intern), 'student teachers have the button on their home');
 });
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
