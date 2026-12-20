@@ -1251,6 +1251,26 @@ test('PWA + push + staff bell + dark mode (17 Dec 2026)', () => {
   assert.ok(/:is\(\.rp,\.rp-a4,\.rp-official,\.rp-preview,#print-sheet,\.pk22,\.pk03\)\{color-scheme:light;/.test(dark), 'paper stays light');
   assert.ok(/\.btn\.primary\{--c:#FF4D55\}/.test(dark), 'red accent');
 });
+test('top-bar user chip like Student Life: picture + name + TK HR role, escaped, staff only (20 Dec 2026)', () => {
+  assert.ok(/<div class="user-chip hr-uchip" id="hr-uchip" hidden><\/div>\s*<button class="icon-btn hr-logout"/.test(html), 'chip before sign-out, hidden until filled');
+  const src = main.slice(main.indexOf('function drawUser()'), main.indexOf('async function render()'));
+  const el = { hidden: true, dataset: {}, innerHTML: '', title: '' };
+  let hyd = 0;
+  const ctx = { document: { getElementById: () => el }, ROLE_TH: { hr_admin: 'ผู้ดูแลเว็บ TK HR', hr_approver: 'ผู้อนุมัติ (ผอ. / รองฯ)' },
+    STAFF_TYPES: { teacher_gov: 'ข้าราชการครู' }, fullName: (p) => (p.prefix || '') + p.first_name + ' ' + p.last_name,
+    esc: (x) => String(x).replace(/</g, '&lt;'), UI: { staffAvatar: (id, n) => '<span class="avatar">' + id + '</span>', hydratePhotos: () => { hyd++; } }, Store: null };
+  const draw = vm.runInNewContext(src + '; drawUser', ctx);
+  const st = (o) => Object.assign({ profile: { id: 'u1', name: 'บัญชี <x>' }, me: null, roles: [], isStaff: () => true, isIntern: () => false, isAdmin: () => false }, o);
+  ctx.Store = st({}); draw();
+  assert.equal(el.hidden, false); assert.ok(el.innerHTML.includes('บัญชี &lt;x>') && el.innerHTML.includes('<span>บุคลากร</span>'), 'account name escaped, default role');
+  ctx.Store = st({ me: { prefix: 'นาย', first_name: 'ก', last_name: 'ข', position: 'ครู' }, roles: ['hr_admin'], isAdmin: () => true }); draw();
+  assert.ok(el.innerHTML.includes('<b>นายก ข</b>') && el.innerHTML.includes('ผู้ดูแลเว็บ TK HR'), 'registry name + TK HR role');
+  const n = hyd; draw(); assert.equal(hyd, n, 'not redrawn when nothing changed');
+  ctx.Store = st({ me: { first_name: 'ก', last_name: 'ข', staff_type: 'teacher_gov' } }); draw();
+  assert.ok(el.innerHTML.includes('ข้าราชการครู'), 'staff type when no position');
+  ctx.Store = st({ isIntern: () => true, isStaff: () => false }); draw(); assert.equal(el.hidden, true, 'student teachers: hidden');
+});
+
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -90,7 +90,27 @@
     document.querySelectorAll('.tabbar a[data-tv]').forEach((a) => mark(a, a.dataset.tv === iv));  // student teacher bar items by view
   }
 
+  /* top-bar user chip like Student Life (user, 20 Dec 2026): picture + name + TK HR role; staff only (student teachers have their own red header).
+     Name = own registry name, else the account name; role = TK HR role, else position / staff type, else "บุคลากร". Redrawn only when it changes. */
+  function drawUser() {
+    const el = document.getElementById('hr-uchip');
+    if (!el) return;
+    const p = Store.profile;
+    if (!p || !Store.isStaff() || Store.isIntern()) { el.hidden = true; return; }
+    const me = Store.me;
+    const name = (me && fullName(me)) || p.name || '';
+    const role = (Store.isAdmin() && ROLE_TH.hr_admin) || (Store.roles.includes('hr_approver') && ROLE_TH.hr_approver) || (me && (me.position || STAFF_TYPES[me.staff_type])) || 'บุคลากร';
+    el.hidden = false;
+    const key = p.id + '|' + name + '|' + role;
+    if (el.dataset.k === key) return;
+    el.dataset.k = key;
+    el.title = name + ' · ' + role;
+    el.innerHTML = UI.staffAvatar(p.id, name) + `<div class="uname"><b>${esc(name)}</b><span>${esc(role)}</span></div>`;
+    UI.hydratePhotos(el);
+  }
+
   async function render() {
+    drawUser();
     const { path, q } = parse();
     shell.classList.remove('nav-open');
     drawNav(path, q);

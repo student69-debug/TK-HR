@@ -1102,3 +1102,15 @@ html[data-theme=dark] .in-docic{background:rgba(255,92,98,.10);color:#FF8A8F}
 .tm-pj-row .select:disabled{opacity:.45}
 .tm-pj-none{margin-top:12px}
 @media (max-width:640px){.tm-pj-row{grid-template-columns:minmax(0,1fr) 132px}.tm-pj-row .select{height:44px}.tm-pj{padding:4px 10px 10px}}
+
+/* top-bar user chip like Student Life (user, 20 Dec 2026): picture + name + TK HR role between the bell and sign-out; staff only.
+   Up to 820 px only the round picture (styles.css hides .user-chip .uname there). */
+.topbar .hr-uchip{flex:0 1 auto;min-width:0;max-width:300px;gap:10px;padding:3px 16px 3px 3px;height:44px}
+.topbar .hr-uchip[hidden]{display:none}
+.topbar .hr-uchip .avatar{width:36px;height:36px;font-size:15px;background:var(--navy-100);color:var(--navy-800)}
+.topbar .hr-uchip .uname{min-width:0}
+.topbar .hr-uchip .uname b,.topbar .hr-uchip .uname span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.intern-mode .topbar .hr-uchip{display:none}
+@media (max-width:820px){.topbar .hr-uchip{padding:3px;width:44px;flex:none;justify-content:center}}
+html[data-theme=dark] .topbar .hr-uchip{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12)}
+html[data-theme=dark] .topbar .hr-uchip .avatar{background:rgba(255,77,85,.18);color:#FF9DA1}
