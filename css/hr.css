@@ -1125,3 +1125,12 @@ html[data-theme=dark] .topbar .hr-uchip .avatar{background:rgba(255,77,85,.18);c
 .ih-acct .ih-acct-row .grow{min-width:0;overflow-wrap:anywhere}
 .ih-acct .btn{min-height:44px}
 [data-forgot][aria-disabled=true]{color:var(--ink-400);cursor:default;text-decoration:none}
+
+/* events card on phones (20 Dec 2026, user's phone screenshot: the date ran down one letter per line, the title squeezed beside the button):
+   rows wrap like the leave rows (buttons go under the text), the card head puts the add button on its own line */
+.ic-ev{align-items:flex-start;flex-wrap:wrap}
+@media (max-width:640px){
+  #in-events .card-head{flex-wrap:wrap}
+  #in-events .card-head h3{flex:1 1 100%;min-width:0}
+  #in-events .card-head .btn{flex:1 1 100%;min-height:44px}
+}
