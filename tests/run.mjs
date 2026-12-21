@@ -1305,6 +1305,15 @@ test('temporary password: intern job only, shown once, own password first at the
   const mig = fs.readFileSync(new URL('../db/migrations/20261220120000_hr_intern_temp_password.sql', import.meta.url), 'utf8');
   assert.ok(/hr_job\('intern'\)/.test(mig) && /not in \('intern', 'pending'\)/.test(mig) && /hr_check_password/.test(mig) && /from public, anon;/.test(mig), 'database rules');
 });
+test('duties with a picture and help records: deleted by the intern job with a password, into the bin (21 Dec 2026)', () => {
+  const w = fs.readFileSync(new URL('../js/internwork.js', import.meta.url), 'utf8');
+  assert.ok(/data-action="iw-work-del" data-kind="duty"/.test(w) && /data-action="iw-work-del" data-kind="help"/.test(w), 'both tables have the button');
+  assert.ok(/\$\{job \? \`<td><button type="button" class="icon-btn" data-action="iw-work-del" data-kind="help"/.test(w), 'help delete only for the intern job');
+  assert.ok(/UI\.deleteDialog\(\{ title: duty \? 'ลบเวร'/.test(w) && /Store\.internWorkDelete\(kind, id, pw\)/.test(w), 'password dialog');
+  assert.ok(/hr_intern_work_delete/.test(store), 'store call');
+  const mig = fs.readFileSync(new URL('../db/migrations/20261221090000_hr_intern_work_delete.sql', import.meta.url), 'utf8');
+  assert.ok(/hr_job\('intern'\)/.test(mig) && /hr_check_password/.test(mig) && /'intern_work'/.test(mig) && /from public, anon;/.test(mig), 'database rules');
+});
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

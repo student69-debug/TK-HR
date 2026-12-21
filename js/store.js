@@ -451,6 +451,8 @@
     async tempPwUntil() { return check(await sb.rpc('hr_temp_pw_until')); },
     async tempPwDone() { return check(await sb.rpc('hr_temp_pw_done')); },
     async internFixDelete(id, password) { const r = check(await sb.rpc('hr_intern_fix_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
+    // delete a duty that has its picture or a help record (password; hr_intern_work_delete, to the bin 30 days) — 21 Dec 2026
+    async internWorkDelete(kind, id, password) { const r = check(await sb.rpc('hr_intern_work_delete', { p_kind: kind, p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
     async internFixAct(id, action, note) { check(await sb.rpc('hr_intern_fix_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },
     // approve (writes ลา on the workdays: the page reloads the intern data) / reject (note required) / cancel (own pending)
     async internLeaveAct(id, action, note) { check(await sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },

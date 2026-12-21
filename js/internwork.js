@@ -258,9 +258,9 @@
     const duties = (Store.internDuties || []).filter((d) => d.day >= addDays(today, -14)).sort((a, b) => (a.day + a.start_time).localeCompare(b.day + b.start_time));
     const name = (id) => { const x = all.find((y) => y.id === id); return x ? L().fullName(x) : ''; };
     const dutyRows = duties.map((d) => `<tr><td class="nowrap">${esc(L().dateTh(d.day))}</td><td class="nowrap">${esc(hm5(d.start_time))}–${esc(hm5(d.end_time))}</td><td>${esc(d.place)}</td><td class="nowrap">${esc(name(d.intern_id))}</td><td>${dutyBadge(d, today)}${d.photo ? ` <button type="button" class="hr-thumb iw-thumb" data-action="iw-duty-pic" data-id="${esc(d.id)}" aria-label="ดูรูปยืนเวร">${UI.picImg('hr-intern', d.photo, 'alt="" loading="lazy"')}</button>` : ''}</td>
-      <td>${job && !d.photo ? `<button type="button" class="icon-btn" data-action="iw-duty-del" data-id="${esc(d.id)}" title="ลบเวร" aria-label="ลบเวร">${icon('trash-2')}</button>` : ''}</td></tr>`).join('');
+      <td>${!job ? '' : !d.photo ? `<button type="button" class="icon-btn" data-action="iw-duty-del" data-id="${esc(d.id)}" title="ลบเวร" aria-label="ลบเวร">${icon('trash-2')}</button>` : `<button type="button" class="icon-btn" data-action="iw-work-del" data-kind="duty" data-id="${esc(d.id)}" title="ลบเวร (ยืนยันด้วยรหัสผ่าน)" aria-label="ลบเวร">${icon('trash-2')}</button>`}</td></tr>`).join('');
     const assists = (Store.internAssists || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100);
-    const aRows = assists.map((h) => `<tr><td class="nowrap">${esc(fmtDate(h.at, true))}</td><td class="nowrap">${esc(h.intern_name || '')}</td><td class="nowrap">${esc(deptName(h.dept))}</td><td class="nowrap">${esc(h.teacher_name || '')}</td><td><div class="hr-cellw">${esc(h.task)}</div></td><td class="num">${esc(h.periods)}</td><td>${stB(h.status)}</td></tr>`).join('');
+    const aRows = assists.map((h) => `<tr><td class="nowrap">${esc(fmtDate(h.at, true))}</td><td class="nowrap">${esc(h.intern_name || '')}</td><td class="nowrap">${esc(deptName(h.dept))}</td><td class="nowrap">${esc(h.teacher_name || '')}</td><td><div class="hr-cellw">${esc(h.task)}</div></td><td class="num">${esc(h.periods)}</td><td>${stB(h.status)}</td>${job ? `<td><button type="button" class="icon-btn" data-action="iw-work-del" data-kind="help" data-id="${esc(h.id)}" title="ลบบันทึก" aria-label="ลบบันทึกการช่วยงาน">${icon('trash-2')}</button></td>` : ''}</tr>`).join('');
     return `<div class="card" id="iw-weeks"><div class="card-head"><h3>${icon('calendar-range', 'i16')} ฝ่ายที่ไปช่วยงาน</h3></div>
         <form class="toolbar" data-filter><input type="hidden" name="tab" value="work"><label class="ih-f"><span>สัปดาห์ที่มีวัน</span><input class="input" type="date" name="wk" value="${esc(wk)}"></label>
           <span class="muted small">${esc(wkText)}</span></form>
@@ -269,7 +269,7 @@
       <div class="card" id="iw-duties"><div class="card-head"><h3>${icon('shield-check', 'i16')} ตารางเวร (14 วันที่ผ่านมาเป็นต้นไป)</h3>${job ? `<button type="button" class="btn sm primary" data-action="iw-duty-new">${icon('plus', 'i16')} จัดเวร</button>` : ''}</div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันที่</th><th>เวลา</th><th>จุดเวร</th><th>นักศึกษา</th><th>สถานะ</th><th><span class="sr-only">ลบ</span></th></tr></thead><tbody>${dutyRows || `<tr><td colspan="6">${UI.empty('ยังไม่มีเวร', 'shield-check')}</td></tr>`}</tbody></table></div></div>
       <div class="card" id="iw-assists"><div class="card-head"><h3>${icon('briefcase', 'i16')} บันทึกการช่วยงานฝ่าย (ล่าสุด 100 รายการ)</h3></div>
-        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>บันทึกเมื่อ</th><th>นักศึกษา</th><th>ฝ่าย</th><th>ครูผู้รับรอง</th><th>งาน</th><th>คาบ</th><th>สถานะ</th></tr></thead><tbody>${aRows || `<tr><td colspan="7">${UI.empty('ยังไม่มีการบันทึก', 'briefcase')}</td></tr>`}</tbody></table></div></div>`;
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>บันทึกเมื่อ</th><th>นักศึกษา</th><th>ฝ่าย</th><th>ครูผู้รับรอง</th><th>งาน</th><th>คาบ</th><th>สถานะ</th>${job ? '<th><span class="sr-only">ลบ</span></th>' : ''}</tr></thead><tbody>${aRows || `<tr><td colspan="${job ? 8 : 7}">${UI.empty('ยังไม่มีการบันทึก', 'briefcase')}</td></tr>`}</tbody></table></div></div>`;
   }
   async function deptSave(week) {
     const form = document.getElementById('iw-wkform'); if (!form) return;
@@ -301,6 +301,18 @@
     const ok = await UI.confirm('ลบเวรนี้? (นักศึกษายังไม่ได้แนบรูป)', { title: 'ลบเวร', ok: 'ลบเวร', cancel: 'ยกเลิก', tone: 'danger',
       run: async () => { try { await Store.internDutyDelete(id); } catch (e) { toast('ไม่สำเร็จ: ' + errText(e)); return false; } } });
     if (ok) { toast('ลบเวรแล้ว'); App.render(); }
+  }
+  // a duty with its picture or a help record (21 Dec 2026): own password, to the bin (ทะเบียนบุคลากร → ที่ลบไว้, 30 days)
+  function workDelete(kind, id) {
+    const duty = kind === 'duty';
+    const x = duty ? (Store.internDuties || []).find((y) => y.id === id) : (Store.internAssists || []).find((y) => y.id === id);
+    if (!x) return;
+    const who = duty ? (() => { const i = (Store.interns || []).find((y) => y.id === x.intern_id); return i ? L().fullName(i) : ''; })() : (x.intern_name || '');
+    const what = duty ? `เวร <b>${esc(L().dateTh(x.day))} ${esc(hm5(x.start_time))}–${esc(hm5(x.end_time))} · ${esc(x.place)}</b>${x.photo ? ' (นักศึกษาแนบรูปยืนเวรแล้ว)' : ''}`
+      : `บันทึกการช่วยงาน <b>${esc(deptName(x.dept))} · ${esc(x.task)}</b> (${esc(x.periods)} คาบ)`;
+    UI.deleteDialog({ title: duty ? 'ลบเวร' : 'ลบบันทึกการช่วยงานฝ่าย', text: `ลบ${what}${who ? ` ของ <b>${esc(who)}</b>` : ''}? · คาบ / เวรนี้จะไม่นับในรายงาน · กู้คืนได้ภายใน 30 วันที่ ทะเบียนบุคลากร → ที่ลบไว้`,
+      run: (pw) => Store.internWorkDelete(kind, id, pw),
+      onDone: (r) => { if (r === 'ok') { toast('ลบแล้ว · กู้คืนได้ภายใน 30 วัน'); App.render(); } else toast('ลบไม่สำเร็จ: ' + r); } });
   }
   function dutyPic(id) {
     const d = (Store.internDuties || []).find((y) => y.id === id); if (!d || !d.photo) return;
@@ -420,6 +432,7 @@
     'iw-duty-done': (el) => dutyDoneDialog(el.dataset.id),
     'iw-duty-new': () => dutyNewDialog(),
     'iw-duty-del': (el) => dutyDelete(el.dataset.id),
+    'iw-work-del': (el) => workDelete(el.dataset.kind, el.dataset.id),
     'iw-duty-pic': (el) => dutyPic(el.dataset.id),
     'iw-dept-save': (el) => deptSave(el.dataset.week),
     'iw-fb': () => feedbackDialog(),
