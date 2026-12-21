@@ -1662,6 +1662,7 @@
           <td>${x.user_id ? `<span class="badge b-success">${icon('link', 'i16')} ผูกแล้ว</span>` : '<span class="badge b-neutral">ยังไม่ผูก</span>'}</td>
           <td><div class="row-acts"><a class="icon-btn" href="#/intern?id=${esc(x.id)}" title="ดู" aria-label="ดู ${esc(fullName(x))}">${icon('eye')}</a>
             ${off ? `<button class="icon-btn" data-action="intern-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(fullName(x))}">${icon('pencil')}</button>
+            ${x.user_id ? `<button class="icon-btn" data-action="intern-temp-pw" data-id="${esc(x.id)}" title="ตั้งรหัสผ่านชั่วคราว" aria-label="ตั้งรหัสผ่านชั่วคราว ${esc(fullName(x))}">${icon('key-round')}</button>` : ''}
             <button class="icon-btn" data-action="intern-delete" data-id="${esc(x.id)}" title="ลบ" aria-label="ลบ ${esc(fullName(x))}">${icon('trash-2')}</button>` : ''}</div></td></tr>`).join('')
           : `<tr><td colspan="7">${UI.empty(all.length ? 'ไม่พบตามเงื่อนไข' : off ? 'ยังไม่มีนักศึกษา · กด "เพิ่มนักศึกษา"' : 'ยังไม่มีนักศึกษาในความดูแลของคุณ', 'school')}</td></tr>`}
         </tbody></table></div></div>`) + `
