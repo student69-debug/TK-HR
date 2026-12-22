@@ -23,11 +23,21 @@
   const deptOfWeek = (id, week) => { const r = (Store.internDeptWeeks || []).find((w) => w.intern_id === id && w.week === week); return r ? r.dept : ''; };
   const mySigns = () => (Store.internAssists || []).filter((h) => h.teacher_id === me());
   const pendingSigns = () => mySigns().filter((h) => h.status === 'pending');
-  // a duty is done with a picture; a past duty whose picture window (day + 3) closed without one = missed
-  const DUTY_GRACE = 3;
-  const dutyState = (d, today = bkk()) => (d.photo ? 'done' : d.day > today ? 'soon' : addDays(d.day, DUTY_GRACE) < today ? 'missed' : 'open');
-  const DUTY_ST = { done: ['b-success', 'ยืนเวรแล้ว'], soon: ['b-info', 'ยังไม่ถึงวัน'], open: ['b-warning', 'รอแนบรูป'], missed: ['b-danger', 'ไม่ได้แนบรูป (ขาดเวร)'] };
-  const dutyBadge = (d, today) => { const v = DUTY_ST[dutyState(d, today)]; return `<span class="badge ${v[0]}">${esc(v[1])}</span>`; };
+  // a duty is done with a picture taken during the duty itself (user, 22 Dec 2026): the picture can be attached / changed only on the
+  // duty day between its start and end time (Bangkok, minute precision, the end minute counts; the database checks the same);
+  // after the end without one = missed. `now` (HH:MM) is read only for a duty of today.
+  const DUTY_GRACE = 3;   // done duties stay on the card this many days
+  const nowOf = (now) => now || L().hmNow();
+  const dutyWhen = (d, today = bkk(), now) => {
+    if (d.day > today) return 'soon';
+    if (d.day < today) return 'past';
+    const t = nowOf(now);
+    return t < hm5(d.start_time) ? 'soon' : t > hm5(d.end_time) ? 'past' : 'now';
+  };
+  const dutyOpen = (d, today, now) => dutyWhen(d, today, now) === 'now';
+  const dutyState = (d, today = bkk(), now) => { const w = dutyWhen(d, today, now); return d.photo ? 'done' : w === 'soon' ? 'soon' : w === 'now' ? 'open' : 'missed'; };
+  const DUTY_ST = { done: ['b-success', 'ยืนเวรแล้ว'], soon: ['b-info', 'ยังไม่ถึงเวลาเวร'], open: ['b-warning', 'ถึงเวลาเวร · แนบรูปได้'], missed: ['b-danger', 'ไม่ได้แนบรูป (ขาดเวร)'] };
+  const dutyBadge = (d, today, now) => { const v = DUTY_ST[dutyState(d, today, now)]; return `<span class="badge ${v[0]}">${esc(v[1])}</span>`; };
   const periodsOk = (list) => list.filter((h) => h.status === 'approved').reduce((n, h) => n + (Number(h.periods) || 0), 0);
 
   /* ---------------------------------------------------------------- 1 the in-page reminder (no push for student teachers) */
@@ -85,10 +95,11 @@
         ${h.status === 'pending' ? `<button type="button" class="btn sm ghost" data-action="iw-assist-cancel" data-id="${esc(h.id)}">${icon('undo-2', 'i16')} ยกเลิก</button>` : ''}</div>`;
   const dutyRow = (d, today) => `<div class="list-row iw-row"><div class="grow"><div class="iw-top"><b class="nowrap">${esc(L().dateTh(d.day))}</b> <span class="nowrap">${esc(hm5(d.start_time))}–${esc(hm5(d.end_time))} น.</span> ${dutyBadge(d, today)}</div>
         <div>${icon('map-pin', 'i16')} ${esc(d.place)}</div>${d.photo ? `<div class="iw-pic">${UI.picImg('hr-intern', d.photo, 'alt="รูปยืนเวร" loading="lazy"')}</div>` : ''}</div>
-        ${dutyState(d, today) === 'open' || (d.photo && d.day >= addDays(today, -DUTY_GRACE)) ? `<button type="button" class="btn sm ${d.photo ? 'ghost' : 'green'}" data-action="iw-duty-done" data-id="${esc(d.id)}">${icon('camera', 'i16')} ${d.photo ? 'เปลี่ยนรูป' : 'แนบรูปยืนเวร'}</button>` : ''}</div>`;
-  // duties worth showing on the screen: open (picture still possible) and coming ones, nearest first
+        ${dutyOpen(d, today) ? `<button type="button" class="btn sm ${d.photo ? 'ghost' : 'green'}" data-action="iw-duty-done" data-id="${esc(d.id)}">${icon('camera', 'i16')} ${d.photo ? 'เปลี่ยนรูป' : 'แนบรูปยืนเวร'}</button>` : !d.photo && dutyState(d, today) === 'soon' ? `<span class="muted small iw-when">แนบรูปได้เมื่อถึงเวลาเวร</span>` : ''}</div>`;
+  // duties worth showing on the screen: one whose time is now first (picture possible), then coming ones, then recent done ones
+  const DUTY_RANK = { now: 0, soon: 1, past: 2 };
   const dutyNow = (list, today) => list.filter((d) => ['open', 'soon'].includes(dutyState(d, today)) || (d.photo && d.day >= addDays(today, -DUTY_GRACE)))
-    .sort((p, q) => String(p.day).localeCompare(String(q.day)) || String(p.start_time).localeCompare(String(q.start_time)));
+    .sort((p, q) => DUTY_RANK[dutyWhen(p, today)] - DUTY_RANK[dutyWhen(q, today)] || String(p.day).localeCompare(String(q.day)) || String(p.start_time).localeCompare(String(q.start_time)));
   function selfWork(x) {
     const wk = monOf(bkk()), dep = deptOfWeek(x.id, wk), list = assistsOf(x.id), today = bkk();
     const ok = periodsOk(list), can = x.active !== false && L().inPeriod(x);
@@ -101,7 +112,7 @@
       <div class="card iw-tap" id="iw-duty" data-action="iw-duty-all" title="แตะเพื่อดูเวรทั้งหมดและกรองวันที่"><div class="card-head"><h3>${icon('shield-check', 'i16')} เวรของฉัน</h3></div>
         ${now.slice(0, SHOW).map((d) => dutyRow(d, today)).join('') || '<p class="muted small iw-pad">ไม่มีเวรที่ต้องทำในช่วงนี้ · งานฝึกประสบการณ์วิชาชีพเป็นผู้จัดเวร</p>'}
         ${more(all.length, 'iw-duty-all', 'ดูเวรทั้งหมด · กรองวันที่')}
-        <p class="muted small iw-pad">ยืนเวรแล้วแนบรูป 1 รูป (ตั้งแต่วันเวรถึง ${DUTY_GRACE} วันหลังจากนั้น) · ไม่แนบรูป = ขาดเวร</p></div>`;
+        <p class="muted small iw-pad">ยืนเวรแล้วแนบรูป 1 รูป ได้เฉพาะวันและช่วงเวลาเวรที่จัดไว้ · ไม่แนบรูป = ขาดเวร</p></div>`;
   }
   // the whole list in a window (newest first) with a date filter (from / to, quick ranges); the list scrolls inside the window
   const dayOfRow = (kind, r) => (kind === 'duty' ? r.day : bkk(new Date(r.at)));
@@ -236,13 +247,17 @@
   /* ---------------------------------------------------------------- 5 duty: picture by the student teacher */
   function dutyDoneDialog(id) {
     const d = (Store.internDuties || []).find((y) => y.id === id); if (!d) return;
+    const late = () => toast(`แนบรูปได้เฉพาะ ${hm5(d.start_time)}–${hm5(d.end_time)} น. ของวันเวร`);
+    if (!dutyOpen(d, bkk())) { late(); return; }
     UI.dialog({
       title: 'แนบรูปยืนเวร', submitLabel: 'บันทึก',
       body: `<p><b>${esc(L().dateTh(d.day))}</b> · ${esc(hm5(d.start_time))}–${esc(hm5(d.end_time))} น. · ${esc(d.place)}</p>
+        <div class="notice info">${icon('clock', 'i16')}<div>แนบรูปได้ถึง <b>${esc(hm5(d.end_time))} น.</b> วันนี้เท่านั้น</div></div>
         <div class="field full"><label for="iw-dp">รูปขณะยืนเวร 1 รูป <span class="req">*</span></label><input class="input lf-file" type="file" id="iw-dp" name="photo" accept="image/*" required></div>`,
       onSubmit: async (v, form) => {
         const f = (form.querySelector('#iw-dp').files || [])[0];
         if (!f) throw new Error('เลือกรูปก่อน');
+        if (!dutyOpen(d, bkk())) throw new Error(`หมดเวลาแนบรูปเวรนี้ · แนบได้เฉพาะ ${hm5(d.start_time)}–${hm5(d.end_time)} น. ของวันเวร`);
         await Store.internDutyDone(id, f); toast('บันทึกการยืนเวรแล้ว'); App.render();
       },
     });
@@ -440,5 +455,5 @@
   };
   if (window.Intern && window.Intern.ACTIONS) Object.assign(window.Intern.ACTIONS, ACTIONS);
   window.InternWork = { reminder, selfWork, staffWork, workTab, signTab, feedbackCard, feedbackTab, watchReasons, watchBadges, certHtml, reportPart, reportSheets, pendingSigns, mySigns, ACTIONS,
-    _test: { dutyNow, historyDialog, dayOfRow, inRange, DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
+    _test: { dutyWhen, dutyOpen, dutyRow, dutyNow, historyDialog, dayOfRow, inRange, DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
 })();

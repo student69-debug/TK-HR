@@ -912,8 +912,11 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     wctx.Store.internLeaves = [];
     assert.equal(W.dutyState({ day: '2026-12-10', photo: 'p' }, '2026-12-16'), 'done');
     assert.equal(W.dutyState({ day: '2026-12-17', photo: null }, '2026-12-16'), 'soon');
-    assert.equal(W.dutyState({ day: '2026-12-13', photo: null }, '2026-12-16'), 'open', 'three days to attach');
-    assert.equal(W.dutyState({ day: '2026-12-12', photo: null }, '2026-12-16'), 'missed');
+    assert.equal(W.dutyState({ day: '2026-12-15', photo: null, start_time: '07:00:00', end_time: '08:00:00' }, '2026-12-16'), 'missed', 'yesterday = too late (22 Dec 2026: only during the duty)');
+    // only on the duty day, between its start and end (minute precision, the end minute counts)
+    const dt = { day: '2026-12-16', photo: null, start_time: '07:00:00', end_time: '08:00:00' };
+    assert.deepEqual(['06:59', '07:00', '07:30', '08:00', '08:01'].map((t) => W.dutyState(dt, '2026-12-16', t)), ['soon', 'open', 'open', 'open', 'missed']);
+    assert.deepEqual(['06:59', '07:00', '08:00', '08:01'].map((t) => W.dutyOpen({ ...dt, photo: 'p' }, '2026-12-16', t)), [false, true, true, false], 'change the picture only inside the time too');
     assert.equal(W.periodsOk([{ status: 'approved', periods: 2 }, { status: 'pending', periods: 5 }, { status: 'approved', periods: '3' }]), 5);
     assert.deepEqual([80, 79.9, 70, 60, 59.9, null].map(W.gradeWord), ['ดีมาก', 'ดี', 'ดี', 'พอใช้', 'ควรปรับปรุง', '—']);
     assert.equal(W.fbOpen({ end_date: '2026-12-30' }, '2026-12-16'), true); assert.equal(W.fbOpen({ end_date: '2026-12-31' }, '2026-12-16'), false);
@@ -941,7 +944,8 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     const h = IWk.selfWork(x);
     assert.equal((h.match(/บันทึกเมื่อ/g) || []).length, 1, 'only the newest help record on the card');
     assert.ok(/class="card iw-tap" id="iw-work" data-action="iw-assist-all"/.test(h) && /class="card iw-tap" id="iw-duty" data-action="iw-duty-all"/.test(h), 'tap the card = the whole list');
-    assert.equal((h.match(/data-action="iw-duty-done"/g) || []).length, 1, 'one duty on the card');
+    assert.equal((h.match(/data-action="iw-duty-done"/g) || []).length, 0, 'the nearest duty is a coming one: no picture button yet');
+    assert.ok(h.includes('แนบรูปได้เมื่อถึงเวลาเวร'), 'coming duty says when');
     assert.equal(W.dayOfRow('help', { at: '2026-12-18T18:30:00Z' }), '2026-12-19', 'help record day = Bangkok date');
     assert.equal(W.dayOfRow('duty', { day: '2026-12-05' }), '2026-12-05');
     assert.ok(W.inRange('2026-12-05', '2026-12-01', '2026-12-05') && !W.inRange('2026-12-06', '', '2026-12-05') && W.inRange('2026-01-01', '', ''), 'date range');
@@ -949,7 +953,11 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(h.includes('data-action="iw-assist-all"') && h.includes('(5)'), 'history button for help records');
     assert.ok(h.includes('data-action="iw-duty-all"') && h.includes('(6)'), 'history button for duties');
     assert.ok(h.includes('งาน&#60;5&#62;') && !h.includes('งาน<5>'), 'escaped');
-    assert.deepEqual(JSON.parse(JSON.stringify(W.dutyNow(wctx.Store.internDuties, today).map((d) => d.id))), ['du2', 'du3', 'du4', 'du5'], 'open + coming duties, nearest first (missed / old done left for the history)');
+    assert.deepEqual(JSON.parse(JSON.stringify(W.dutyNow(wctx.Store.internDuties, today).map((d) => d.id))), ['du3', 'du4', 'du5'], 'coming duties, nearest first (yesterday without a picture = missed, left for the history)');
+    const iwsrc = fs.readFileSync(new URL('../js/internwork.js', import.meta.url), 'utf8');
+    assert.ok(/if \(!dutyOpen\(d, bkk\(\)\)\) \{ late\(\); return; \}/.test(iwsrc) && /if \(!dutyOpen\(d, bkk\(\)\)\) throw new Error/.test(iwsrc), 'the picture dialog checks the time when it opens and before sending');
+    const mig = fs.readFileSync(new URL('../db/migrations/20261222090000_hr_intern_duty_window.sql', import.meta.url), 'utf8');
+    assert.ok(/v_d\.day > v_today or \(v_d\.day = v_today and v_m < v_s\)/.test(mig) && /v_d\.day < v_today or v_m > v_e/.test(mig), 'the database refuses outside the duty time');
     assert.ok(!/ส่งให้ครูลงนาม/.test(src) && /signField\('ผู้ยืนยัน/.test(src) && /pad\.empty\(\)\) throw new Error\('ให้ครูผู้มอบหมายงานเซ็นยืนยันก่อน'\)/.test(src), 'signature in the help form');
     const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
     const s1 = store.indexOf('async internAssistSave(p, signBlob)'), s2 = store.indexOf("upload(sign, signBlob", s1), s3 = store.indexOf("'hr_intern_help_save'", s1);

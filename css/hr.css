@@ -786,6 +786,7 @@ button.ib-card:focus-visible{outline:2px solid #A60000;outline-offset:2px}
 .iw-week{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 16px 12px;padding:10px 12px;border-radius:12px;background:var(--navy-50)}
 .iw-row{align-items:flex-start;gap:10px}
 .iw-row .grow{min-width:0;overflow-wrap:anywhere}
+.iw-when{flex:0 1 120px;text-align:right;line-height:1.35}
 .iw-top{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:2px}
 .iw-sign img{display:block;width:140px;max-width:100%;height:56px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px}
 .iw-pic img{display:block;width:120px;height:90px;object-fit:cover;border-radius:8px;margin-top:6px}

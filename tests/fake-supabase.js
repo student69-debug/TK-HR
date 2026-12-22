@@ -65,7 +65,8 @@
   interns[0].photo = 'i0/profile-1765790000000.jpg';  // so the picture viewer (แก้ไขรูป / ลบรูป) is checked (19 Dec 2026)
   // more signed records of i0 so ภาระงานเพิ่มเติม shows the history buttons (19 Dec 2026)
   [3, 4, 5].forEach((n) => internAssists.push({ id: 'as' + n, intern_id: 'i0', intern_name: 'นายนักศึกษาทดสอบ ฝึกสอน', dept: 'general', teacher_id: 'u2', teacher_name: 'นางสาวสมหญิง รักเรียน', task: 'ยกโต๊ะจัดห้องประชุม ' + n, periods: 1, at: iso(n) + 'T02:30:00Z', status: 'approved', sign: 'i0/helpsign-176579000000' + n + '.jpg', decide_at: iso(n) + 'T02:30:00Z', decide_note: null }));
-  const internDuties = [{ id: 'du0', intern_id: 'i0', day: iso(0), start_time: '07:00:00', end_time: '07:45:00', place: 'ประตูหน้าโรงเรียน', photo: null, done_at: null, by_name: 'x' },
+  // du0 runs all day so its picture button is open whatever time the layout check runs (22 Dec 2026: pictures only during the duty)
+  const internDuties = [{ id: 'du0', intern_id: 'i0', day: iso(0), start_time: '00:00:00', end_time: '23:59:00', place: 'ประตูหน้าโรงเรียน', photo: null, done_at: null, by_name: 'x' },
     { id: 'du1', intern_id: 'i0', day: iso(8), start_time: '15:30:00', end_time: '16:30:00', place: 'โรงอาหาร', photo: null, done_at: null, by_name: 'x' },
     { id: 'du2', intern_id: 'i0', day: iso(2), start_time: '07:00:00', end_time: '08:00:00', place: 'ลานจอดรถ <ทดสอบ>', photo: 'i0/duty-1765790000001.jpg', done_at: iso(2) + 'T01:00:00Z', by_name: 'x' },
     { id: 'du3', intern_id: 'i1', day: iso(-3), start_time: '07:00:00', end_time: '07:45:00', place: 'ประตูหลัง', photo: null, done_at: null, by_name: 'x' }];
