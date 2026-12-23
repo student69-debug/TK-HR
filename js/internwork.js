@@ -43,6 +43,10 @@
   /* ---------------------------------------------------------------- 1 the in-page reminder (no push for student teachers) */
   const REMIND = { in: ['07:30', '08:00', 'ลงเวลามา'], out: ['18:30', '19:00', 'ลงเวลากลับ'] };
   const minutes = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+  const hmOf = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  // the last 30 minutes of the student's own window (23 Dec 2026: hours per student); default = REMIND
+  const remindOf = (x, k) => { const w = L().winOf ? L().winOf(x)[k] : (k === 'in' ? ['05:00', '08:00'] : ['15:20', '19:00']);
+    return [hmOf(Math.max(minutes(w[0]), minutes(w[1]) - 30)), w[1], REMIND[k][2]]; };
   function workday(x, k = bkk()) {
     const lib = L();
     if (x.active === false || !lib.inPeriod(x, k) || lib.weekend(k) || lib.isHoliday(k)) return false;
@@ -51,14 +55,15 @@
   // pure: which reminder (if any) to show at hm for today's row td
   function reminderOf(x, td, hm, k = bkk()) {
     if (!workday(x, k)) return null;
-    if (hm >= REMIND.in[0] && hm <= REMIND.in[1] && !(td && td.in_at)) return { kind: 'in', left: minutes(REMIND.in[1]) - minutes(hm) };
-    if (hm >= REMIND.out[0] && hm <= REMIND.out[1] && td && td.in_at && !td.out_at) return { kind: 'out', left: minutes(REMIND.out[1]) - minutes(hm) };
+    const ri = remindOf(x, 'in'), ro = remindOf(x, 'out');
+    if (hm >= ri[0] && hm <= ri[1] && !(td && td.in_at)) return { kind: 'in', left: minutes(ri[1]) - minutes(hm) };
+    if (hm >= ro[0] && hm <= ro[1] && td && td.in_at && !td.out_at) return { kind: 'out', left: minutes(ro[1]) - minutes(hm) };
     return null;
   }
   function reminder(x) {
     const k = bkk(), td = L().days(x.id).find((d) => d.day === k), r = reminderOf(x, td, L().hmNow(), k);
     if (!r) return '';
-    const w = REMIND[r.kind];
+    const w = remindOf(x, r.kind);
     return `<div class="notice danger iw-remind" role="alert">${icon('alarm-clock', 'i16')}<span><b>ยังไม่ได้${esc(w[2])}วันนี้</b> · อีก ${esc(r.left)} นาทีปิดรับ (${esc(w[1])} น.)</span>
       <a class="btn sm accent" href="#/intern?v=checkin">${icon('camera', 'i16')} ${esc(w[2])}</a></div>`;
   }
@@ -455,5 +460,5 @@
   };
   if (window.Intern && window.Intern.ACTIONS) Object.assign(window.Intern.ACTIONS, ACTIONS);
   window.InternWork = { reminder, selfWork, staffWork, workTab, signTab, feedbackCard, feedbackTab, watchReasons, watchBadges, certHtml, reportPart, reportSheets, pendingSigns, mySigns, ACTIONS,
-    _test: { dutyWhen, dutyOpen, dutyRow, dutyNow, historyDialog, dayOfRow, inRange, DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
+    _test: { remindOf, dutyWhen, dutyOpen, dutyRow, dutyNow, historyDialog, dayOfRow, inRange, DEPTS, deptName, monOf, reminderOf, workday, REMIND, WATCH, dutyState, periodsOk, fbOpen, FB_ITEMS, gradeWord, thaiDate, certOne, assistRows, dutyRows } };
 })();

@@ -1322,6 +1322,27 @@ test('duties with a picture and help records: deleted by the intern job with a p
   const mig = fs.readFileSync(new URL('../db/migrations/20261221090000_hr_intern_work_delete.sql', import.meta.url), 'utf8');
   assert.ok(/hr_job\('intern'\)/.test(mig) && /hr_check_password/.test(mig) && /'intern_work'/.test(mig) && /from public, anon;/.test(mig), 'database rules');
 });
+test('check-in hours per student teacher (23 Dec 2026): own window, default otherwise, reminder in the last 30 minutes', () => {
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  const c = { console, Intl, UI: { esc, icon: () => '', fmtDate: (d) => d, toast() {}, picImg: () => '', staffInitial: () => '?' }, window: {},
+    Store: { isIntern: () => false, job: () => true, profile: { id: 'me' }, internDays: [], internHolidays: [], internLeaves: [], internEvals: [], internScores: new Map(), internDuties: [], internAssists: [], internConf: null } };
+  vm.createContext(c); vm.runInContext('var window = this.window;', c);
+  for (const f of ['hrlib.js', 'intern.js', 'internwork.js']) vm.runInContext(fs.readFileSync(new URL('../js/' + f, import.meta.url), 'utf8'), c);
+  const I = c.window.Intern._test, W = c.window.InternWork._test;
+  const own = { id: 'a', win: { in_from: '06:30', in_to: '07:30', out_to: '17:00' } }, def = { id: 'b' };
+  assert.equal(I.winOf(own).in.join(), '06:30,07:30'); assert.equal(I.winOf(own).out.join(), '15:20,17:00', 'missing key = default');
+  assert.equal(I.winOf(def).in.join(), '05:00,08:00');
+  assert.deepEqual(['06:29', '06:30', '07:30', '07:31'].map((h) => I.inWin('in', h, own)), [false, true, true, false]);
+  assert.equal(I.inWin('in', '07:50', def), true, 'default window when the student has none');
+  assert.equal(W.remindOf(own, 'in').slice(0, 2).join(), '07:00,07:30'); assert.equal(W.remindOf(def, 'out').slice(0, 2).join(), '18:30,19:00');
+  const card = I.winCard({ id: 'a<x', win: own.win });
+  assert.ok(card.includes('06:30–07:30 น.') && card.includes('กำหนดเฉพาะคนนี้') && card.includes('data-action="intern-win"') && !card.includes('a<x'), 'card + escaped id');
+  const intern = fs.readFileSync(new URL('../js/intern.js', import.meta.url), 'utf8');
+  assert.ok(intern.includes("inWin('in', now, x)") && intern.includes("winText('in', x)"), 'today card uses the student window');
+  assert.ok(/hr_intern_win_set/.test(store) && /join_code_id,win'/.test(store), 'store');
+  const mig = fs.readFileSync(new URL('../db/migrations/20261223090000_hr_intern_win.sql', import.meta.url), 'utf8');
+  assert.ok(/hr_job\('intern'\)/.test(mig) && /from public, anon;/.test(mig) && /v_hm not between v_a and v_b/.test(mig) && /'05:00' and '21:00'/.test(mig), 'database rules');
+});
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

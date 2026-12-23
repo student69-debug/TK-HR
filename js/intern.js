@@ -565,10 +565,47 @@
   /* ---------------------------------------------------------------- check-in hours + back-dated requests (17 Dec 2026, user: arrival 05:00–08:00,
      departure 15:20–19:00; forgot to scan or came late = "ขอลงเวลาย้อนหลัง" with own picture evidence, the mentor decides มา / สาย).
      The database checks the same hours (hr_intern_check) and every rule of a request (hr_intern_fix_save / hr_intern_fix_act). */
-  const WIN = { in: ['05:00', '08:00'], out: ['15:20', '19:00'] };
+  const WIN = { in: ['05:00', '08:00'], out: ['15:20', '19:00'] };   // school default
+  // the student's own hours (23 Dec 2026: hr_interns.win set per student by the intern job; a missing key = the default) — same rule as hr_intern_check
+  const winOf = (x) => { const w = (x && x.win) || {}; return { in: [w.in_from || WIN.in[0], w.in_to || WIN.in[1]], out: [w.out_from || WIN.out[0], w.out_to || WIN.out[1]] }; };
+  const ownWin = (x) => !!(x && x.win && Object.keys(x.win).length);
   const hmNow = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
-  const inWin = (k, hm = hmNow()) => hm >= WIN[k][0] && hm <= WIN[k][1];   // minute precision, like the database (08:00 still counts)
-  const winText = (k) => `${WIN[k][0]}–${WIN[k][1]} น.`;
+  const inWin = (k, hm = hmNow(), x) => { const w = winOf(x)[k]; return hm >= w[0] && hm <= w[1]; };   // minute precision, like the database (08:00 still counts)
+  const winText = (k, x) => { const w = winOf(x)[k]; return `${w[0]}–${w[1]} น.`; };
+  // staff detail page: the student's hours + "กำหนดเวลา" for the intern job
+  const winCard = (x) => `<div class="card" id="in-win"><div class="card-head"><h3>${icon('alarm-clock', 'i16')} เวลาลงเวลา</h3>
+      ${Store.job('intern') && !Store.isIntern() ? `<button class="btn blue sm" data-action="intern-win" data-id="${esc(x.id)}">${icon('clock-4', 'i16')}กำหนดเวลา</button>` : ''}</div>
+      <div class="card-body"><div class="kv-grid"><div class="kv"><span class="muted">ลงเวลามา</span><b>${esc(winText('in', x))}</b></div>
+        <div class="kv"><span class="muted">ลงเวลากลับ</span><b>${esc(winText('out', x))}</b></div>
+        <div class="kv"><span class="muted">ที่มา</span><b>${ownWin(x) ? 'กำหนดเฉพาะคนนี้' : 'ค่าเริ่มต้นของโรงเรียน'}</b></div></div></div></div>`;
+  function winDialog(id) {
+    const x = (Store.interns || []).find((y) => y.id === id); if (!x) return;
+    const w = winOf(x), others = (Store.interns || []).filter((y) => y.id !== id && y.active !== false).sort((a, b) => fullName(a).localeCompare(fullName(b), 'th'));
+    const t = (n, l, v) => `<div class="field"><label for="iw-${n}">${l}</label><input class="input" type="time" id="iw-${n}" name="${n}" min="05:00" max="21:00" value="${esc(v)}" required></div>`;
+    const f = UI.dialog({ title: 'กำหนดเวลาลงเวลา · ' + fullName(x), submitLabel: 'บันทึกเวลา',
+      body: `<p class="muted small">นักศึกษาลงเวลามา / กลับได้เฉพาะช่วงนี้ (05:00–21:00 น.) · นอกช่วงต้องกด "ขอลงเวลาย้อนหลัง" · ค่าเริ่มต้นของโรงเรียน มา ${WIN.in[0]}–${WIN.in[1]} · กลับ ${WIN.out[0]}–${WIN.out[1]} น.</p>
+        <div class="form-grid">${t('in_from', 'ลงเวลามาได้ตั้งแต่', w.in[0])}${t('in_to', 'ถึง', w.in[1])}${t('out_from', 'ลงเวลากลับได้ตั้งแต่', w.out[0])}${t('out_to', 'ถึง', w.out[1])}</div>
+        <button type="button" class="btn ghost sm" id="iw-def">${icon('rotate-ccw', 'i16')}ใช้ค่าเริ่มต้นของโรงเรียน</button>
+        ${others.length ? `<details class="iw-more"><summary>ใช้เวลานี้กับนักศึกษาคนอื่นด้วย (<span id="iw-n">0</span> คน)</summary>
+          <input class="input" id="iw-q" placeholder="ค้นชื่อ / มหาวิทยาลัย" aria-label="ค้นชื่อนักศึกษา">
+          <label class="check"><input type="checkbox" id="iw-all"> เลือกทั้งหมดที่แสดง</label>
+          <div class="iw-list">${others.map((y) => `<label class="check" data-s="${esc((fullName(y) + ' ' + (y.nick || '') + ' ' + (y.university || '')).replace(/\s+/g, ''))}"><input type="checkbox" name="also" value="${esc(y.id)}"> ${esc(fullName(y))}<span class="muted small"> · ${esc(winText('in', y))} / ${esc(winText('out', y))}</span></label>`).join('')}</div></details>` : ''}`,
+      onSubmit: async (v, f) => {
+        const win = { in_from: v.in_from, in_to: v.in_to, out_from: v.out_from, out_to: v.out_to };
+        // same as the default = no own hours (the default can change later)
+        Object.keys(win).forEach((k) => { const [s, e] = k.split('_'); if (win[k] === WIN[s][e === 'from' ? 0 : 1]) delete win[k]; });
+        const ids = [id, ...[...f.querySelectorAll('input[name=also]:checked')].map((c) => c.value)];
+        const n = await Store.internWinSet(ids, win);
+        UI.toast(`บันทึกเวลาแล้ว ${n} คน`, 'success'); App.render();
+      } }).form;
+    f.querySelector('#iw-def').addEventListener('click', () => { [['in_from', WIN.in[0]], ['in_to', WIN.in[1]], ['out_from', WIN.out[0]], ['out_to', WIN.out[1]]].forEach(([n, v]) => { f.querySelector('#iw-' + n).value = v; }); });
+    const q = f.querySelector('#iw-q'); if (!q) return;
+    const cnt = () => { f.querySelector('#iw-n').textContent = f.querySelectorAll('input[name=also]:checked').length; };
+    const shown = () => [...f.querySelectorAll('.iw-list label')].filter((l) => !l.hidden);
+    q.addEventListener('input', () => { const s = q.value.replace(/\s+/g, ''); f.querySelectorAll('.iw-list label').forEach((l) => { l.hidden = !!s && !l.dataset.s.includes(s); }); });
+    f.querySelector('#iw-all').addEventListener('change', (e) => { shown().forEach((l) => { l.querySelector('input').checked = e.target.checked; }); cnt(); });
+    f.querySelector('.iw-list').addEventListener('change', cnt);
+  }
   const FIX_KIND = { in: 'ลงเวลามา', out: 'ลงเวลากลับ', both: 'ทั้งมาและกลับ' };   // the form offers in / out only (19 Dec 2026: forgot both = 2 requests); 'both' = old rows
   const FIX_NEW = ['in', 'out'];
   const FIX_ST = { pending: ['b-warning', 'รออนุมัติ'], approved: ['b-success', 'อนุมัติแล้ว'], rejected: ['b-danger', 'ไม่อนุมัติ'], cancelled: ['b-neutral', 'ยกเลิกแล้ว'] };
@@ -1007,6 +1044,7 @@
           : canDecide(x, d.day) ? `<button class="btn sm ghost" data-action="intern-mark" data-intern="${esc(x.id)}" data-day="${esc(d.day)}">แก้ผลการเช็ค</button>` : ''}</td>` : ''}</tr>`).join('')
       : `<tr><td colspan="${canRev ? 5 : 4}">${UI.empty('ยังไม่มีการลงเวลา', 'clock')}</td></tr>`;
     return `${head}${scoreOf(x)}${ownCal(x, monthOf(q), base, canRev)}<div class="grid g4 ih-stats">${daysStat(x, base + 'go=in-days')}</div>
+      ${winCard(x)}
       ${ttCard(x, Store.internTts.get(x.id), canTt())}
       ${docSection(x)}
       ${leaveSection(x, false)}
@@ -1183,13 +1221,13 @@
   // today's arrival / departure (big buttons; the camera starts from them)
   function todayCard(x, now = hmNow()) {
     const today = bkk(), td = days(x.id).find((d) => d.day === today);
-    const wIn = inWin('in', now), wOut = inWin('out', now);
+    const wIn = inWin('in', now, x), wOut = inWin('out', now, x);
     return `<div class="card hr-check"><div class="card-head"><h3>${icon('clock', 'i16')} ลงเวลาวันนี้ · ${esc(dateTh(today))}</h3></div>
         ${x.join_pending ? joinNotice(x, true) : inPeriod(x, today) && x.active !== false ? `<div class="hr-check-row">
-          <button class="btn primary hr-big" data-action="intern-in"${(td && td.in_at) || !wIn ? ' disabled' : ''}>${icon('log-in', 'i20')}<span>ลงเวลามา<small>${td && td.in_at ? esc(timeTh(td.in_at)) : wIn ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('in')}</small></span></button>
-          <button class="btn accent hr-big" data-action="intern-out"${!td || !td.in_at || td.out_at || !wOut ? ' disabled' : ''}>${icon('log-out', 'i20')}<span>ลงเวลากลับ<small>${td && td.out_at ? esc(timeTh(td.out_at)) : wOut ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('out')}</small></span></button></div>
+          <button class="btn primary hr-big" data-action="intern-in"${(td && td.in_at) || !wIn ? ' disabled' : ''}>${icon('log-in', 'i20')}<span>ลงเวลามา<small>${td && td.in_at ? esc(timeTh(td.in_at)) : wIn ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('in', x)}</small></span></button>
+          <button class="btn accent hr-big" data-action="intern-out"${!td || !td.in_at || td.out_at || !wOut ? ' disabled' : ''}>${icon('log-out', 'i20')}<span>ลงเวลากลับ<small>${td && td.out_at ? esc(timeTh(td.out_at)) : wOut ? 'ยังไม่ลงเวลา' : 'เปิด ' + winText('out', x)}</small></span></button></div>
           ${td && (td.in_photo || td.out_photo) ? `<div class="ic-today">${td.in_at ? `<div><span class="muted small">มา</span>${dayCell(td, 'in')}</div>` : ''}${td.out_at ? `<div><span class="muted small">กลับ</span>${dayCell(td, 'out')}</div>` : ''}</div>` : ''}
-          <p class="muted small hr-pad">ลงเวลามาได้ ${esc(winText('in'))} · ลงเวลากลับได้ ${esc(winText('out'))} · ${onlineDay(today) ? '<b>วันนี้สอนออนไลน์</b> ลงเวลาได้จากที่ไหนก็ได้ ไม่ตรวจพื้นที่โรงเรียน แต่ยังต้องถ่ายรูปตัวเองจากกล้องสด' : 'กดแล้วถ่ายรูปตัวเองจากกล้องสด และเปิดตำแหน่ง (GPS) · ระบบตรวจว่าอยู่ในพื้นที่โรงเรียน'} · ลงได้วันละครั้ง</p>
+          <p class="muted small hr-pad">ลงเวลามาได้ ${esc(winText('in', x))} · ลงเวลากลับได้ ${esc(winText('out', x))} · ${onlineDay(today) ? '<b>วันนี้สอนออนไลน์</b> ลงเวลาได้จากที่ไหนก็ได้ ไม่ตรวจพื้นที่โรงเรียน แต่ยังต้องถ่ายรูปตัวเองจากกล้องสด' : 'กดแล้วถ่ายรูปตัวเองจากกล้องสด และเปิดตำแหน่ง (GPS) · ระบบตรวจว่าอยู่ในพื้นที่โรงเรียน'} · ลงได้วันละครั้ง</p>
           <div class="hr-pad ic-fixbtn"><button type="button" class="btn blue" data-action="intern-fix-new">${icon('history', 'i16')} ลืมสแกน / มาสาย · ขอลงเวลาย้อนหลัง</button></div>`
         : x.active === false ? `<div class="notice">${icon('info', 'i16')}<span>สิ้นสุดการฝึกแล้ว · ลงเวลาไม่ได้อีก</span></div>`
         : `<div class="notice">${icon('info', 'i16')}<span>วันนี้อยู่นอกช่วงฝึกประสบการณ์ (${esc(dateTh(x.start_date))} – ${esc(dateTh(x.end_date))})</span></div>`}</div>`;
@@ -2076,6 +2114,7 @@
     'intern-photo-view': () => photoView(),
     'intern-score': () => scoreDialog(),
     'intern-site': () => siteDialog(),
+    'intern-win': (b) => winDialog(b.dataset.id),
     'intern-leave-new': () => leaveDialog(),
     'intern-leave-edit': (b) => leaveDialog(b.dataset.id),
     'intern-leave-file': (b) => leaveFile(b.dataset.path),
@@ -2130,6 +2169,6 @@
       await Store.loadInterns(true); App.render(); toast(c.active ? 'ปิดรหัสแล้ว' : 'เปิดรหัสแล้ว'); },
   };
 
-  const lib = { fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
-  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { onlineDay, moreList, docShown, DOC_STEP, docsTab, sharedRow, sharedFor, reaches, reachList, audText, audHtml, audValue, ttClear, eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
+  const lib = { winOf, fullName, dateTh, timeTh, inPeriod, weekend, isHoliday, leavesOf, evalsOf, days, hmNow, unrecorded, scoreOfId, num1, EVAL_ITEMS, termText, mentorName };
+  window.Intern = { page, ACTIONS, viewOf, updateBell, lib, _test: { onlineDay, moreList, docShown, DOC_STEP, docsTab, sharedRow, sharedFor, reaches, reachList, audText, audHtml, audValue, ttClear, eventsCard, evRow, evDay, evMonth, EV_KIND, calHtml, reqTab, pendingReqs, fixRow, leaveRow, FIX_NEW, FIX_KIND, codesTab, codeBody, codeState, expDay, joinUrl, joinBadge, joinNotice, docSection, docRow, docTitle, docsOf, DOC_KIND, photoView, photoDialog, WIN, winOf, winCard, inWin, hmNow, todayCard, fixSection, fixBounds, fixTimes, fixesOf, ttHtml, ttCard, ttTable, ttUsed, ttRow, bellItems, bellCount, markSeen, bellHtml, newsFull, newsPic, helpTab, newsTab, canReply, selfView, viewOf, viewTitle, histRange, checkinHistory, helpCard, heroHtml, dedSection, evalSection, EVAL_ITEMS, canDeduct, canCancelDed, canEditEval, canCancelEval, leaveSection, leaveBounds, leaveFilesHtml, canDecideLeave, canDecide, scoreRing, unrecorded, reportHtml, reportSheets, isHoliday, ownCal, staffCal, calHtml, monthOf, shiftM, expected, stBadge, markField, isLive, STATUS, avatar, addDays, inPeriod, termText, flagBadge, mapUrl, dayCell, parseText, parseSheet, checkImport, splitName, IMPORT } };
 })();

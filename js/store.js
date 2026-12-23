@@ -48,7 +48,7 @@
 
   const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name';
 
-  const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name,join_pending,join_code_id';
+  const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name,join_pending,join_code_id,win';
   const CODE_COLS = 'id,code,label,year,term,start_date,end_date,expires_at,max_uses,used,active,by_name,created_at';   // registration codes (hr_intern_codes, intern job only by RLS)
 
   const LEAVE_COLS = 'id,intern_id,kind,start_date,end_date,reason,files,status,decide_name,decide_at,decide_note,by_name,created_at';
@@ -453,6 +453,8 @@
     async internFixDelete(id, password) { const r = check(await sb.rpc('hr_intern_fix_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
     // delete a duty that has its picture or a help record (password; hr_intern_work_delete, to the bin 30 days) — 21 Dec 2026
     async internWorkDelete(kind, id, password) { const r = check(await sb.rpc('hr_intern_work_delete', { p_kind: kind, p_id: id, p_password: password })); if (r === 'ok') { this.interns = null; this.trash = null; } return r; },
+    // check-in hours of one or several student teachers (intern job); win = {in_from, in_to, out_from, out_to}, missing = school default
+    async internWinSet(ids, win) { const n = check(await sb.rpc('hr_intern_win_set', { p_ids: ids, p_win: win })); await this.loadInterns(true); return n; },
     async internFixAct(id, action, note) { check(await sb.rpc('hr_intern_fix_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },
     // approve (writes ลา on the workdays: the page reloads the intern data) / reject (note required) / cancel (own pending)
     async internLeaveAct(id, action, note) { check(await sb.rpc('hr_intern_leave_act', { p_id: id, p_action: action, p_note: note || null })); this.interns = null; },

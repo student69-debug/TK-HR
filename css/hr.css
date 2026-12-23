@@ -1135,3 +1135,11 @@ html[data-theme=dark] .topbar .hr-uchip .avatar{background:rgba(255,77,85,.18);c
   #in-events .card-head h3{flex:1 1 100%;min-width:0}
   #in-events .card-head .btn{flex:1 1 100%;min-height:44px}
 }
+
+/* check-in hours per student teacher (23 Dec 2026) */
+.iw-more{margin-top:12px;border:1px solid var(--ink-200,#e3e7ef);border-radius:12px;padding:8px 12px}
+.iw-more summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.iw-more .input{margin:8px 0}
+.iw-list{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.iw-list .check{min-width:0;overflow-wrap:anywhere;margin:0;padding:4px 0}
+@media (max-width:640px){.iw-list .check{min-height:44px;display:flex;align-items:center;gap:8px}}
