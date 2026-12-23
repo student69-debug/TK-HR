@@ -31,10 +31,7 @@
       { k: 'develop', route: 'dev', icon: 'graduation-cap', label: 'งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา' },
     ] },
     { id: 'career', icon: 'trending-up', title: 'การประเมิน ความก้าวหน้า และวินัย', items: [
-      { k: 'evaluate', route: 'r?k=evaluate', show: () => Records.visible('evaluate'), icon: 'clipboard-check', label: 'ประเมินผล / เลื่อนขั้นเงินเดือน', plan: [
-        'ดึงสถิติการลาจากงานการลามาแสดงอัตโนมัติ',
-        'อัปโหลดแบบประเมิน (PA) รอบ เม.ย. / ต.ค.',
-        'ตารางคำนวณร้อยละการเลื่อนขั้นเงินเดือน'] },
+      // evaluate (ประเมินผล / เลื่อนขั้นเงินเดือน) removed from the menu by the user, 23 Dec 2026; its kind stays in the database
       { k: 'rank', route: 'r?k=rank', show: () => Records.visible('rank'), icon: 'award', label: 'ส่งเสริมการประเมินวิทยฐานะ', plan: [
         'Checklist เอกสาร และชั่วโมง PLC / อบรม',
         'แถบติดตามสถานะการขอมี / เลื่อนวิทยฐานะ'] },
