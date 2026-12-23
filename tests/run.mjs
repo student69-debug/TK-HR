@@ -1079,9 +1079,10 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   tctx.HRMods = tctx.window.HRMods; tctx.Records = { visible: () => true };
   vm.runInContext(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8'), tctx);
   const Tm = tctx.window.Team;
-  test('team: every job of the original brief (20) has a card, the leaders come first', async () => {
+  test('team: every job of the original brief (19 — recruit removed 23 Dec 2026) has a card, the leaders come first', async () => {
     const keys = Tm._test.jobs().flatMap((m) => m.items.map((i) => i.k));
-    assert.equal(keys.length, 20); assert.ok(!keys.includes('me') && !keys.includes('team') && !keys.includes('license'));
+    assert.equal(keys.length, 19); assert.ok(!keys.includes('me') && !keys.includes('team') && !keys.includes('license') && !keys.includes('recruit'));
+    assert.ok(!fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8').includes("k: 'recruit'"), 'recruit not in the menu');
     officer = true;
     const h = (await Tm.page({})).html;
     officer = false;
@@ -1123,7 +1124,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(h.includes('tm-pj is-admin') && h.includes('ทำได้ทุกงานอยู่แล้ว'), 'admin: dimmed + note');
     assert.ok(/name="pj_lead" data-pj="lead" checked/.test(h) && /<option value="head" selected>/.test(h), 'existing lead row ticked with its role');
     assert.ok(/name="pjr_leave" aria-label="[^"]*" disabled/.test(h), 'unticked job: role select off');
-    assert.equal((h.match(/data-pj="/g) || []).length, 21, 'lead + 20 jobs');
+    assert.equal((h.match(/data-pj="/g) || []).length, 20, 'lead + 19 jobs (recruit removed 23 Dec 2026)');
     // save: lead role changed, leave added, nothing else
     const calls = []; const st = tctx.Store;
     st.recordAction = async (id, act) => { calls.push(['cancel', id, act]); }; st.recordSave = async (p) => { calls.push(['save', p.data.job, p.data.role, p.title, p.person_id]); return 'n'; };

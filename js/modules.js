@@ -16,9 +16,7 @@
         'Dashboard อัตรากำลังจริงเทียบกรอบอัตรากำลัง แยกตามกลุ่มสาระฯ',
         'คาดการณ์เกษียณอายุราชการรายปีงบประมาณ (ใช้วันเกิดจากทะเบียนประวัติ)',
         'ติดตามคำร้องขอย้ายของข้าราชการครู'] },
-      { k: 'recruit', route: 'r?k=recruit', show: () => Records.visible('recruit'), icon: 'user-plus', label: 'สรรหา บรรจุ แต่งตั้ง / พัฒนาอย่างเข้ม', plan: [
-        'รายชื่อผู้สมัครและสถานะการคัดเลือก',
-        'ติดตามการประเมินครูผู้ช่วย (พัฒนาอย่างเข้ม) ครบ 4 ไตรมาส'] },
+      // recruit (สรรหา บรรจุ แต่งตั้ง / พัฒนาอย่างเข้ม) removed from the menu by the user, 23 Dec 2026; its kinds stay in the database (no rows)
       // a teacher a student teacher picked to sign a department help record also gets it (17 Dec 2026), as "ลงนามรับรองนักศึกษา" when not a mentor
       { k: 'intern', route: 'intern', icon: 'school', label: () => (Store.internReader() ? 'ฝึกประสบการณ์วิชาชีพ' : Store.interns && Store.interns.length ? 'นักศึกษาในความดูแล' : 'ลงนามรับรองนักศึกษา'),
         show: () => Store.internReader() || !!(Store.interns && Store.interns.length) || (Store.internAssists || []).some((h) => Store.profile && h.teacher_id === Store.profile.id) },
