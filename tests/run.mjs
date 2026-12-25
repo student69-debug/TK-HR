@@ -1039,10 +1039,14 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   test('records: read / write rules mirror private.hr_rec_read / hr_rec_write', () => {
     assert.equal(T.readRule('news'), 'all'); assert.equal(T.readRule('discipline'), 'secret'); assert.equal(T.readRule('frame'), 'readers'); assert.equal(T.readRule('trip'), 'own'); assert.equal(T.readRule('team'), 'all');
     assert.equal(T.writeRule('trip'), 'self'); assert.equal(T.writeRule('discipline'), 'secret'); assert.equal(T.writeRule('news'), 'officer');
+    for (const k of ['meeting', 'guest', 'docs', 'ethics', 'transfer', 'requisition']) assert.equal(T.readRule(k), 'readers', k + ' only for the job (23 Dec 2026)');
+    assert.equal(T.writeRule('transfer'), 'officer'); assert.equal(T.writeRule('requisition'), 'officer');
     assert.equal(T.jobOf('trip'), 'develop'); assert.equal(T.jobOf('frame'), 'manpower');
   });
   test('records: a teacher sees no discipline register and no reader-only job', () => {
-    assert.equal(R.visible('discipline'), true); // ethics part is public
+    // user, 23 Dec 2026: these six menus are for the job only
+    for (const j of ['discipline', 'docs', 'meeting', 'guest', 'supplies', 'manpower']) assert.equal(R.visible(j), false, j);
+    for (const j of ['news', 'honor', 'license', 'rank', 'decoration']) assert.equal(R.visible(j), true, j);
     assert.equal(R.visible('employees'), false); assert.equal(R.visible('project'), false); assert.equal(R.visible('office'), false);
     assert.equal(R.visible('welfare'), true);
   });

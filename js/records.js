@@ -13,8 +13,9 @@
   const opts = (o, cur, blank) => (blank != null ? `<option value="">${esc(blank)}</option>` : '') + Object.entries(o).map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
   /* ---------------------------------------------------------------- kinds (rules mirror private.hr_rec_*) */
-  const READ = { news: 'all', honor: 'all', meeting: 'all', guest: 'all', docs: 'all', ethics: 'all', team: 'all', employee: 'readers', recruit: 'readers', project: 'readers', supplies: 'readers', frame: 'readers', discipline: 'secret' };
-  const SELF = ['develop', 'trip', 'welfare', 'rank', 'license', 'transfer', 'requisition'];
+  // user, 23 Dec 2026: meeting / guest / docs / ethics / transfer / requisition only for the job (migration hr_records_teacher_view)
+  const READ = { news: 'all', honor: 'all', team: 'all', employee: 'readers', recruit: 'readers', project: 'readers', supplies: 'readers', frame: 'readers', meeting: 'readers', guest: 'readers', docs: 'readers', ethics: 'readers', transfer: 'readers', requisition: 'readers', discipline: 'secret' };
+  const SELF = ['develop', 'trip', 'welfare', 'rank', 'license'];
   const APPROVAL = { trip: 'approver', welfare: 'approver', transfer: 'approver', requisition: 'officer' };
   // the job a kind belongs to = private.hr_kind_job (people assigned to that job on แนะนำบุคลากรกลุ่มงาน write it; 'admin' = TK HR admin only)
   const KIND_JOB = { employee: 'employees', license: 'people', frame: 'manpower', transfer: 'manpower', recruit: 'recruit', coaching: 'recruit',
