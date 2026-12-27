@@ -186,6 +186,12 @@
   const PAGES = {
     team: (q) => Team.page(q),
     dev: (q) => Develop.page(q),
+    // งานสารบรรณ (shared js/saraban.js): '#/sb/<path>?…' → Sb.mount draws inside #srb-root; the database decides what each person sees
+    sb: async (q) => {
+      const rest = parse().path.split('/').slice(2).join('/');
+      if (!window.Sb || !Sb.on()) return { title: 'งานสารบรรณ', html: UI.empty('งานสารบรรณปิดให้บริการชั่วคราว', 'file-text') };
+      return { title: Sb.title(rest), html: '<div id="srb-root"></div>', after: () => Sb.mount(document.getElementById('srb-root'), rest, new URLSearchParams(q)) };
+    },
     // ---- home
     async ''() {
       const me = Store.me || await Store.loadMe().catch(() => null);
@@ -610,7 +616,14 @@
   async function pollBell() {
     if (bellBusy || document.hidden || !Store.isStaff() || Store.isIntern()) return;
     bellBusy = true;
-    try { await Store.loadNotices(); staffBellCount(); } catch (e) { /* offline: keep the old count */ } finally { bellBusy = false; }
+    try { await Store.loadNotices(); staffBellCount(); sbNotice(); } catch (e) { /* offline: keep the old count */ } finally { bellBusy = false; }
+  }
+  // a newer งานสารบรรณ notice (tag hr-saraban: a letter routed to the department, a number issued) → reload sb_me once for the menu
+  let sbSeen = null;
+  function sbNotice() {
+    const top = (Store.notices || []).find((x) => String(x.tag || '').startsWith('hr-saraban'));
+    if (top && sbSeen !== null && top.at > sbSeen && window.Sb) Sb.onNotice();
+    sbSeen = top ? top.at : sbSeen || '';
   }
   function staffBellHtml(list) {
     if (!list.length) return `<div class="ib-empty">${icon('bell-off', 'i28')}<b>ยังไม่มีการแจ้งเตือน</b><span class="muted small">งานที่รอคุณ ผลใบลา และคำขอต่าง ๆ จะขึ้นที่นี่ (เก็บไว้ 30 วัน)</span></div>`;
@@ -901,7 +914,9 @@
         if (await Store.tempPwUntil().catch(() => null)) return recoveryScreen(true);
         document.body.classList.add('intern-mode');
       } else {
-        await Promise.all([Store.loadRoles(), Store.loadMe()]);
+        if (window.Sb) Sb.init({ sb: Store.sb, me: () => ({ id: Store.profile && Store.profile.id, name: (Store.me && fullName(Store.me)) || (Store.profile && Store.profile.name) }),
+          site: 'hr', dept: 'hr', base: '#/sb', nav: () => { const { path, q } = parse(); drawNav(path, q); } });
+        await Promise.all([Store.loadRoles(), Store.loadMe(), window.Sb ? Sb.loadMe() : null]);
         // mentors see the menu when they have student teachers (RLS returns only theirs)
         if (!Store.internReader()) await Store.loadInterns().catch(() => null);
       }

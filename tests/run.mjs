@@ -1349,6 +1349,19 @@ test('check-in hours per student teacher (23 Dec 2026): own window, default othe
   const mig = fs.readFileSync(new URL('../db/migrations/20261223090000_hr_intern_win.sql', import.meta.url), 'utf8');
   assert.ok(/hr_job\('intern'\)/.test(mig) && /from public, anon;/.test(mig) && /v_hm not between v_a and v_b/.test(mig) && /'05:00' and '21:00'/.test(mig), 'database rules');
 });
+test('งานสารบรรณ (27 Dec 2026): shared saraban.js is a byte copy of the master, menu item hidden without it, not a team job', () => {
+  const mine = fs.readFileSync(new URL('../js/saraban.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const master = new URL('../../THK-Repair/js/saraban.js', import.meta.url);
+  if (fs.existsSync(master)) assert.equal(mine, fs.readFileSync(master, 'utf8').replace(/\r\n/g, '\n'), 'js/saraban.js differs from THK-Repair (copy the master)');
+  const box = vm.createContext({ window: {} }); box.window.window = box.window;
+  vm.runInContext(fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8').replace(/^\(function/m, '(function'), box);
+  const it = box.window.HRMods.find('sb').it;
+  assert.equal(it.route, 'sb'); assert.equal(it.show(), false, 'no Sb loaded = no menu item');
+  box.window.Sb = { on: () => true, me: { waiting: 2 } }; box.Sb = box.window.Sb;
+  assert.equal(it.show(), true); assert.ok(/\(2\)/.test(box.window.HRMods.label(it)));
+  assert.ok(/SKIP = \[[^\]]*'sb'/.test(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8')), 'team page skips sb');
+  assert.ok(/sb: async \(q\) =>/.test(main) && /site: 'hr', dept: 'hr'/.test(main), 'page + init');
+});
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

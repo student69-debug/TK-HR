@@ -49,6 +49,8 @@
       { k: 'office', route: 'r?k=office', show: () => Records.visible('office'), icon: 'layout-dashboard', label: 'สำนักงานกลุ่ม (งานค้าง / KPI)', plan: [
         'Dashboard รวมงานค้างอนุมัติจากทุกงาน',
         'KPI กลุ่มงาน และตารางภารกิจผู้บริหาร'] },
+      // งานสารบรรณ = the school's central number register (js/saraban.js, shared with TK ONE / Student Life / THK-Academic; 27 Dec 2026)
+      { k: 'sb', route: 'sb', show: () => !!(window.Sb && Sb.on()), icon: 'file-text', label: () => 'งานสารบรรณ (ขอเลขหนังสือ)' + (window.Sb && Sb.me.waiting ? ` (${Sb.me.waiting})` : '') },
       { k: 'docs', route: 'r?k=docs', show: () => Records.visible('docs'), icon: 'folder-open', label: 'ธุรการ / สารบรรณ / คำสั่ง', plan: [
         'ทะเบียนคุมเลขหนังสือรับ - ส่ง',
         'คลังคำสั่งโรงเรียน ค้นหาตามชื่อครูหรือคำสำคัญ'] },

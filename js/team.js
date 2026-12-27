@@ -10,7 +10,7 @@
   const LEAD_ROLES = { principal: 'ผู้อำนวยการโรงเรียน', director: 'รองผู้อำนวยการกลุ่มบริหารงานบุคคล', head: 'หัวหน้ากลุ่มบริหารงานบุคคล', deputy: 'รองหัวหน้ากลุ่มบริหารงานบุคคล', secretary: 'เลขานุการกลุ่มบริหารงานบุคคล' };
   const JOB_ROLES = { head: 'หัวหน้างาน', deputy: 'รองหัวหน้างาน', staff: 'เจ้าหน้าที่', assist: 'ผู้ช่วย' };
   const ORDER = ['principal', 'director', 'head', 'deputy', 'secretary', 'staff', 'assist'];
-  const SKIP = ['me', 'team', 'license'];  // not jobs of the original brief (own page, this page, added later inside ทะเบียนประวัติ)
+  const SKIP = ['me', 'team', 'license', 'sb'];  // not jobs of the original brief (own page, this page, added later inside ทะเบียนประวัติ, sb = the school-wide งานสารบรรณ page)
   const LABEL = { people: 'ทะเบียนประวัติบุคลากร', intern: 'ฝึกประสบการณ์วิชาชีพ' };  // fixed names (the menu labels change with the reader's rights)
 
   const pname = (p) => (p ? `${p.prefix || ''}${p.first_name || ''} ${p.last_name || ''}`.trim() : '');
