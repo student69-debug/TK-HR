@@ -10,6 +10,7 @@
   };
   // "1 ธันวาคม 2569", optionally followed by a note in brackets (weekend / holiday rows)
   const DAY = /^(\d{1,2})\s+([ก-๙]+)\s+(\d{4})(\s*\(.*\))?$/;
+  const DATEISH = new RegExp(`^\\d+\\s+(${MONTHS.join('|')})`);  // meant as a date, whatever follows
   function thaiDate(s) {
     const m = DAY.exec(String(s ?? '').trim());
     if (!m) return '';
@@ -24,7 +25,8 @@
   function detect(rows) {
     const head = rows.slice(0, 20);
     const has = (word) => head.some((r) => r.some((c) => String(c).includes(word)));
-    return has('เวลาเข้า') ? 'time' : has('ประเภทการลา') ? 'leave' : null;
+    // leave first: a leave file's free text can mention เวลาเข้า
+    return has('ประเภทการลา') ? 'leave' : has('เวลาเข้า') ? 'time' : null;
   }
 
   // columns from the header row of the time file; the fixed places are the fallback
@@ -63,7 +65,11 @@
         return;
       }
       if (/^(แผนก|กลุ่มสาระ)/.test(a)) { dp = a; cur = null; return; }
-      if (!DAY.test(a)) return;
+      if (!DAY.test(a)) {
+        if (DATEISH.test(a)) return skip('รูปแบบวันที่ไม่ถูกต้อง');
+        if (/^\d/.test(a)) { cur = null; skip('รหัสไม่ถูกต้อง'); }  // its days must not go to the person above
+        return;
+      }
       const d = thaiDate(a);
       if (!d) return skip('วันที่ไม่ถูกต้อง');
       if (!cur) return skip('ไม่พบรหัสของแถววันนี้');
@@ -97,8 +103,10 @@
       const person = /^(\d{5})\s+/.exec(a);
       if (person) { code = person[1]; return; }
       if (/^(แผนก|กลุ่มสาระ)/.test(a)) { code = ''; return; }
-      if (!/^\d+$/.test(a) || !cell(r, 7)) return;
+      if (!/^\d/.test(a)) return;
       const skip = (why) => skipped.push({ row: k + 1, why });
+      // neither a person nor a numbered leave: later leaves must not go to the person above
+      if (!/^\d+$/.test(a) || !cell(r, 7)) { code = ''; return skip('รหัสหรือแถวใบลาไม่ถูกต้อง'); }
       if (!code) return skip('ไม่พบรหัสของใบลานี้');
       const from = dmy(cell(r, 4)), to = dmy(cell(r, 5));
       if (!from || !to || to < from) return skip('วันที่ลาไม่ถูกต้อง');
@@ -114,9 +122,9 @@
   }
 
   const PREFIX = /^(ว่าที่\s*(ร้อยตรี|ร\.\s*ต\.)\s*(\(หญิง\)|หญิง)?|นางสาว|นาง|นาย|น\.ส\.|ดร\.|(mrs|mr|miss|ms)(?![a-z])\.?)\s*/i;
-  function norm(name) {
+  function norm(name, strip = true) {
     return String(name ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
-      .replace(PREFIX, '').replace(/^ครู /, '')
+      .replace(strip ? PREFIX : '', '').replace(/^ครู /, '')
       .toLowerCase().normalize('NFC')
       .replace(/\u0E4D([\u0E48-\u0E4B]?)\u0E32/g, '$1\u0E33').replace(/เเ/g, 'แ')
       .replace(/\./g, '').replace(/\s+/g, ' ').trim();
@@ -128,7 +136,11 @@
     const linked = new Map(people.filter((p) => p.scx_code).map((p) => [p.scx_code, p.id]));
     for (const { c } of codes) if (linked.has(c)) res.set(c, { c, id: linked.get(c), how: 'linked', ids: [] });
     let left = codes.filter((x) => !res.has(x.c)).map((x) => ({ c: x.c, name: norm(x.n) }));
-    let free = people.filter((p) => !p.scx_code).map((p) => ({ id: p.id, name: norm(`${p.first_name || ''} ${p.last_name || ''}`) }));
+    let free = people.filter((p) => !p.scx_code).map((p) => {
+      // strip only a real prefix: without the prefix column, "นาง…" at the front is part of the first name
+      const pre = String(p.prefix || '').trim();
+      return { id: p.id, name: norm(`${pre} ${p.first_name || ''} ${p.last_name || ''}`, !!pre) };
+    });
     const group = (list, key) => {
       const m = new Map();
       for (const x of list) {

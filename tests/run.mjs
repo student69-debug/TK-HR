@@ -1584,6 +1584,47 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.equal(S.thaiDate('31 กุมภาพันธ์ 2569'), ''); assert.equal(S.dmy('31/02/2026'), ''); assert.equal(S.dmy('26/10/2026'), '2026-10-26');
     assert.equal(S.detect([['อย่างอื่น']]), null);
   });
+  test('SCX parser: a leave file that mentions เวลาเข้า is still a leave file', () => {
+    assert.equal(S.detect([['ประเภทการลา :'], ['ลืมสแกนเวลาเข้า']]), 'leave');
+  });
+  test('SCX parser: a broken person row never passes its rows to the person above', () => {
+    const t = plain(S.parseTime(timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('1 ธันวาคม 2569', '07:00 น.'),
+      row({ 0: '6900', 1: 'นายรหัส ผิด' }),
+      day('2 ธันวาคม 2569', '07:00 น.'),
+    ])));
+    assert.deepEqual(t.rows.map((x) => [x.c, x.d]), [['69001', '2026-12-01']]);
+    assert.equal(t.codes[0].l, '2026-12-01');
+    assert.equal(t.skipped.length, 2, 'the broken row and its day');
+    const l = plain(S.parseLeave([
+      row({ 0: '69001  สมมติ ทดสอบ' }, 17),
+      leaveRow('1', 'เต็มวัน', '2/11/2026', '2/11/2026', '1.00 วัน', 'ลาป่วย', '', 'ไม่มี'),
+      row({ 0: '690022  รหัส ผิด' }, 17),
+      leaveRow('1', 'เต็มวัน', '3/11/2026', '3/11/2026', '1.00 วัน', 'ลาป่วย', '', 'ไม่มี'),
+      row({ 0: '69003  อีก คน' }, 17),
+      row({ 0: '69004' }, 17),
+      leaveRow('1', 'เต็มวัน', '4/11/2026', '4/11/2026', '1.00 วัน', 'ลาป่วย', '', 'ไม่มี'),
+    ]));
+    assert.deepEqual(l.rows.map((x) => [x.c, x.d1]), [['69001', '2026-11-02']]);
+    assert.equal(l.skipped.length, 4);
+  });
+  test('SCX parser: a date-like row in another shape is reported, not dropped', () => {
+    const t = plain(S.parseTime(timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('1 ธันวาคม', '07:00 น.'),
+      day('2 ธันวาคม 2569 วันหยุด', '07:00 น.'),
+      day('3 ธันวาคม 2569', '07:00 น.'),
+    ])));
+    assert.equal(t.skipped.length, 2);
+    assert.deepEqual(t.rows.map((x) => [x.c, x.d]), [['69001', '2026-12-03']], 'the person stays current');
+  });
+  test('SCX name matching: only the registry prefix column is stripped', () => {
+    const got = plain(S.suggest(
+      [{ c: '69001', n: 'นางสาวนางนวล สมใจ' }, { c: '69002', n: 'นายนายิกา ทดสอบ' }, { c: '69003', n: 'Mr. John Smith' }],
+      [{ id: 'a', prefix: 'นางสาว', first_name: 'นางนวล', last_name: 'สมใจ' }, { id: 'b', prefix: '', first_name: 'นายิกา', last_name: 'ทดสอบ' }, { id: 'c', prefix: 'Mr', first_name: 'John', last_name: 'Smith' }]));
+    assert.deepEqual(got.map((x) => [x.how, x.id]), [['exact', 'a'], ['exact', 'b'], ['exact', 'c']]);
+  });
   test('SCX name matching', () => {
     assert.equal(S.norm('นางสาวสมหญิง  ใจดี'), S.norm('สมหญิง ใจดี'));
     assert.equal(S.norm('Mr. John  Smith'), 'john smith');
