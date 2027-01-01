@@ -1842,11 +1842,21 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.equal(A._test.linkError(new Error('อื่น')), 'อื่น');
   });
 
-  test('attendance link page: without registry read rights nobody is suggested', async () => {
+  test('attendance link page: the leave job without registry rights suggests from the directory, links from the summary', async () => {
     linkStore();
-    actx.Store.peopleReader = () => false;
+    const calls = [];
+    // hr_directory: active people only, no scx_code; d (linked) is inactive here, so only the summary knows them
+    const dir = linkPeople.filter((p) => p.id !== 'd').map(({ scx_code, scan_exempt, active, ...p }) => p);
+    Object.assign(actx.Store, { peopleReader: () => false, loadPeople: async () => { throw new Error('RLS: own row only'); }, loadDirectory: async () => dir,
+      scxSummary: async (d1, d2) => { calls.push([d1, d2]); return { last_day: null, people: [
+        { code: '69009', person_id: 'd', name: 'นายสาม ทดสอบ', linked: true, exempt: true }, { code: '69001', person_id: null, name: 'x', linked: false, exempt: false }] }; } });
     const { html } = await A.tab({ tab: 'scx-link' });
-    assert.ok(html.includes('สิทธิ์อ่านทะเบียน') && !html.includes('data-code=') && html.includes('data-action="scx-off-add"'));
+    const rows = [...html.matchAll(/<tr data-code="(\d{5})">([\s\S]*?)<\/tr>/g)];
+    assert.deepEqual(rows.map((m) => m[1]).sort(), ['69001', '69002', '69003', '69004'], '69009 is linked already');
+    assert.ok(/data-scx-tick checked/.test(rows.find((m) => m[1] === '69001')[2]) && rows.find((m) => m[1] === '69001')[2].includes('<option value="a" selected>'));
+    assert.ok(/data-scx-exempt data-id="d" checked/.test(html) && html.includes('นายสาม ทดสอบ') && html.includes('data-action="scx-unlink" data-id="d"'));
+    assert.ok(!html.includes('สิทธิ์อ่านทะเบียน') && !html.includes('<i>สี่'));
+    assert.equal(calls.length, 1); assert.equal(calls[0][0], calls[0][1], 'one day: the summary lists every code whatever the range');
     actx.Store.peopleReader = () => true;
   });
 

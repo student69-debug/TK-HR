@@ -360,15 +360,24 @@
     });
   }
 
+  // RLS gives full registry rows to registry readers only. The leave job alone takes the names from the staff directory (active people)
+  // and who holds which code from the summary, which lists every code whatever the range (so one day is asked for).
+  async function registry() {
+    if (Store.peopleReader()) return Store.loadPeople(true);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const [dir, sum] = await Promise.all([Store.loadDirectory(), Store.scxSummary(today, today)]);
+    const links = new Map(sum.people.filter((x) => x.person_id).map((x) => [x.person_id, x]));
+    const held = (id) => ({ scx_code: links.get(id)?.code || null, scan_exempt: !!links.get(id)?.exempt });
+    const listed = new Set(dir.map((p) => p.id));
+    // linked but not in the directory = no longer working: the summary still has the name
+    return [...dir.map((p) => ({ ...p, ...held(p.id) })),
+      ...[...links.values()].filter((x) => !listed.has(x.person_id)).map((x) => ({ id: x.person_id, first_name: x.name, active: false, ...held(x.person_id) }))];
+  }
+
   async function linkTab() {
-    // the registry gives its full rows only to its readers (RLS); the leave job alone would see nobody to match
-    const reads = Store.peopleReader();
-    const [codes, people, offs] = await Promise.all([reads ? Store.scxCodes(true) : [], reads ? Store.loadPeople(true) : [], Store.scxOffdays(true)]);
+    const [codes, people, offs] = await Promise.all([Store.scxCodes(true), registry(), Store.scxOffdays(true)]);
     const missing = Store.scxMissing ? notice('warn', 'database', 'ฐานข้อมูลยังไม่ได้ติดตั้งระบบมา-ลา-สาย') : '';
     view = { people, offs, free: people.filter((p) => !p.scx_code).sort((a, b) => (a.first_name || '').localeCompare(b.first_name || '', 'th')) };
-    if (!reads) {
-      return { html: missing + notice('warn', 'lock', 'การจับคู่รหัสต้องมีสิทธิ์อ่านทะเบียนบุคลากรด้วย (เช่น งานทะเบียนประวัติ) · ให้ผู้ดูแลจัดผู้รับผิดชอบเพิ่ม') + offHtml(offs), after: () => {} };
-    }
     const how = new Map(SCX.suggest(codes.map((x) => ({ c: x.code, n: x.name })), people).map((s) => [s.c, s]));
     const rows = codes.map((x) => ({ x, s: how.get(x.code) })).filter((r) => r.s.how !== 'linked').sort((a, b) => RANK[a.s.how] - RANK[b.s.how]);
     const html = `${missing}<div class="card"><div class="card-head"><h3>${icon('link', 'i16')} ยังไม่จับคู่ ${esc(fmt(rows.length))} รหัส</h3></div>
