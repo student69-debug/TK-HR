@@ -541,7 +541,7 @@
         <b>${esc(thMonth(m))}</b><a class="icon-btn" href="${esc(base + 'm=' + shiftM(m, 1))}" aria-label="เดือนถัดไป">${icon('chevron-right')}</a></div></div>
       <div class="ic-grid">${WD.map((w, i) => `<span class="ic-wd${i === 0 || i === 6 ? ' we' : ''}">${w}</span>`).join('')}${cells}</div>
       <div class="ic-foot"><div class="ic-legend">${LEGEND}</div>
-      ${m !== today.slice(0, 7) ? `<a class="btn sm ghost" href="${esc(base + 'm=' + today.slice(0, 7))}">${icon('calendar-check', 'i16')} เดือนปัจจุบัน</a>` : ''}</div>`;
+      ${m !== today.slice(0, 7) ? `<a class="btn sm ghost at-sm" href="${esc(base + 'm=' + today.slice(0, 7))}">${icon('calendar-check', 'i16')} เดือนปัจจุบัน</a>` : ''}</div>`;
   }
 
   function stat(ic, label, val, unit, tone, hint, href, on) {
@@ -566,7 +566,7 @@
   }
 
   // the calendar + fiscal-year totals + leaves of one code (own, or a reader's person detail)
-  let att = { code: null, days: new Map(), list: null, range: null };
+  let att = { code: null, days: new Map(), list: null, range: null, last: null };
   async function personView(code, q, back) {
     const today = bkk(), m = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.m || '') ? q.m : today.slice(0, 7);
     const cur = fyOf(today), fy = Math.max(cur - 4, Math.min(Number(q.fy) || cur, cur));
@@ -580,7 +580,7 @@
     const fys = [cur, cur - 1, cur - 2];
     const hidden = Object.entries({ ...keep, m }).filter(([k]) => k !== 'tab').map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
     const html = `${Store.scxMissing ? notice('warn', 'database', 'ฐานข้อมูลยังไม่ได้ติดตั้งระบบมา-ลา-สาย') : ''}
-      ${back ? `<p class="no-print"><a class="btn sm ghost" href="${esc('#/leave?' + new URLSearchParams(rangeQuery(q)).toString())}">${icon('arrow-left', 'i16')} กลับไปภาพรวม</a>
+      ${back ? `<p class="no-print"><a class="btn sm ghost at-sm" href="${esc('#/leave?' + new URLSearchParams(rangeQuery(q)).toString())}">${icon('arrow-left', 'i16')} กลับไปภาพรวม</a>
         <span class="muted small">${esc(code)}${p && p.dept ? ' · ' + esc(p.dept) : ''}${p && p.linked === false ? ' · ยังไม่จับคู่' : ''}</span></p>` : ''}
       <div class="card ic-cal">${calHtml(m, base, att.days, name, today)}</div>
       <div class="card"><div class="card-head"><h3>${icon('chart-bar', 'i16')} สรุปปีงบประมาณ ${esc(be(fy))}</h3>
@@ -633,21 +633,24 @@
     no_out: ['ลืมสแกนออก', 'log-out', 'red', (p) => p.no_out > 0],
   };
   const HEADS = ['ชื่อ-สกุล', 'แผนก / กลุ่มสาระ', 'วันทำการ', 'มา', 'ตรงเวลา', 'สาย (ครั้ง / นาที)', 'ลา (วันทำการ)', 'ลา TK HR', 'ไม่พบการสแกน', 'ลืมสแกนออก'];
-  function personRow(q, p) {
+  function personRow(q, p, R) {
     const n = (v) => `<td class="num">${esc(String(v || 0))}</td>`;
-    return `<tr><td><a href="${esc(allHref(q, { who: p.code }))}"><b>${esc(p.name || '—')}</b></a><div class="muted small">${esc(p.code)}${p.exempt ? ' · ไม่ต้องสแกน' : ''}${p.linked === false ? ' · ยังไม่จับคู่' : ''}</div></td>
+    const at = R ? { m: R.d2.slice(0, 7), fy: String(fyOf(R.d2)) } : {};  // the person view opens on the range's end, not on today
+    return `<tr><td><a href="${esc(allHref(q, { who: p.code, ...at }))}"><b>${esc(p.name || '—')}</b></a><div class="muted small">${esc(p.code)}${p.exempt ? ' · ไม่ต้องสแกน' : ''}${p.linked === false ? ' · ยังไม่จับคู่' : ''}</div></td>
       <td><div class="hr-cellw">${esc(p.dept || '—')}</div></td>${n(p.counted)}${n(p.came)}${n(onTime(p))}<td class="num">${esc(`${p.late || 0} / ${p.late_min || 0}`)}</td>
       <td><div class="hr-cellw">${esc(leaveText(p) || '—')}</div></td>${n(p.tkhr)}${n(p.none)}${n(p.no_out)}</tr>`;
   }
-  const peopleTable = (q, list) => `<div class="tbl-wrap"><table class="tbl"><thead><tr>${HEADS.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${list.map((p) => personRow(q, p)).join('')}</tbody></table></div>`;
+  const peopleTable = (q, list, R) => `<div class="tbl-wrap"><table class="tbl"><thead><tr>${HEADS.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${list.map((p) => personRow(q, p, R)).join('')}</tbody></table></div>`;
 
+  // a date box fires change while the year is typed digit by digit (0002, 0020 …): wait for a real year
+  const dateReady = (v) => isDay(v) && v >= '2000';
   async function overview(q) {
     const today = bkk(), R = rangeOf(q, today);
     const sum = await Store.scxSummary(R.d1, R.d2);  // one call per range: every total comes from here
     const all = sum.people || [], term = findKey(q.q);
     const base = all.filter((p) => (!q.dept || p.dept === q.dept) && (!term || findKey(`${p.name} ${p.code}`).includes(term)));
     const list = FILT[q.f] ? base.filter(FILT[q.f][3]) : base;
-    att = { ...att, list, range: R };
+    att = { ...att, list, range: R, last: sum.last_day || null };
     const linked = list.filter((p) => p.linked !== false), un = list.filter((p) => p.linked === false);
     const depts = [...new Set(all.map((p) => p.dept).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
     const chip = (k, label) => `<a class="chip${R.key === k ? ' on' : ''}" href="${esc(allHref(q, { r: k === 'month' ? '' : k, from: '', to: '' }))}">${esc(label)}</a>`;
@@ -664,13 +667,13 @@
           <input class="input" name="q" placeholder="ค้นหาชื่อหรือรหัส" value="${esc(q.q || '')}" aria-label="ค้นหาชื่อหรือรหัส"><span class="muted small">พบ ${esc(fmt(list.length))} คน</span></form>
         <div class="at-bar no-print"><button type="button" class="btn green" data-action="att-xlsx">${icon('file-down', 'i16')} ส่งออก Excel</button>
           <button type="button" class="btn blue" data-action="att-print">${icon('printer', 'i16')} พิมพ์รายงาน</button><span class="muted small" id="att-prog" role="status" aria-live="polite"></span></div>
-        ${linked.length ? peopleTable(q, linked) : UI.empty('ไม่พบบุคลากรตามเงื่อนไข', 'users')}</div>
-      ${un.length ? `<div class="card"><div class="card-head"><h3>${icon('link-2-off', 'i16')} ยังไม่จับคู่ ${esc(fmt(un.length))} รหัส</h3>${Store.job && Store.job('leave') ? `<a class="btn sm ghost" href="#/leave?tab=scx-link">${icon('link', 'i16')} ไปหน้าจับคู่รหัส</a>` : ''}</div>
-        <div class="card-body"><p class="muted small">ชื่อตาม School Connex · นับรวมในรายงานและ Excel แล้ว</p>${peopleTable(q, un)}</div></div>` : ''}`;
+        ${linked.length ? peopleTable(q, linked, R) : UI.empty('ไม่พบบุคลากรตามเงื่อนไข', 'users')}</div>
+      ${un.length ? `<div class="card"><div class="card-head"><h3>${icon('link-2-off', 'i16')} ยังไม่จับคู่ ${esc(fmt(un.length))} รหัส</h3>${Store.job && Store.job('leave') ? `<a class="btn sm ghost at-sm" href="#/leave?tab=scx-link">${icon('link', 'i16')} ไปหน้าจับคู่รหัส</a>` : ''}</div>
+        <div class="card-body"><p class="muted small">ชื่อตาม School Connex · นับรวมในรายงานและ Excel แล้ว</p>${peopleTable(q, un, R)}</div></div>` : ''}`;
     const after = () => {
       if (window.App) App.bindFilter('#/leave');
       const f = document.querySelector('form[data-filter]');
-      if (f) f.querySelectorAll('input[type=date]').forEach((i) => i.addEventListener('change', () => { if (f.from.value && f.to.value) f.requestSubmit(); }));
+      if (f) f.querySelectorAll('input[type=date]').forEach((i) => i.addEventListener('change', () => { if (dateReady(f.from.value) && dateReady(f.to.value)) f.requestSubmit(); }));
     };
     return { html, after };
   }
@@ -710,13 +713,17 @@
   }
 
   // A4: รายงานการมาปฏิบัติราชการ (.rp-official, TH SarabunPSK), signatures ผู้รายงาน / หัวหน้ากลุ่มบริหารงานบุคคล / ผู้อำนวยการ
-  function printHtml(list, R) {
+  function printHtml(list, R, last) {
     const m = R.d1.slice(0, 7), whole = R.d1 === m + '-01' && R.d2.slice(0, 7) === m;
+    // coverage comes from the last imported day, not from the range: counts leave out days not imported yet
+    const upto = last && last < R.d2 ? last : R.d2;
+    const cover = !last ? '<div>(ยังไม่มีการนำเข้าข้อมูลในช่วงนี้)</div>'
+      : last < R.d2 || (whole && R.d2 < monthEnd(m)) ? `<div>(ข้อมูลถึงวันที่ ${esc(dateTh(upto))})</div>` : '';
     const title = whole ? `รายงานการมาปฏิบัติราชการ ประจำเดือน${thMonth(m)}` : `รายงานการมาปฏิบัติราชการ ระหว่างวันที่ ${dateTh(R.d1)} ถึง ${dateTh(R.d2)}`;
     const dots = '..................................................';
     const sign = (role) => `<div>ลงชื่อ ${dots}<br>(${dots})<br>${esc(role)}</div>`;
     return `<div class="rp-official at-print"><div class="ro-head"><img src="img/school-logo.png" alt="" class="ro-logo" width="56" height="56"><h1>${esc(title)}</h1>
-        <div>กลุ่มบริหารงานบุคคล ${esc(SCHOOL)}</div>${whole && R.d2 < monthEnd(m) ? `<div>(ข้อมูลถึงวันที่ ${esc(dateTh(R.d2))})</div>` : ''}</div>
+        <div>กลุ่มบริหารงานบุคคล ${esc(SCHOOL)}</div>${cover}</div>
       <table class="ro-tbl" data-no-page><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>วันทำการ</th><th>มา</th><th>สาย (ครั้ง)</th><th>ลา (วัน)</th><th>ไม่พบการสแกน</th><th>ลืมสแกนออก</th><th>หมายเหตุ</th></tr></thead><tbody>
       ${list.length ? list.map((p, i) => `<tr><td>${i + 1}</td><td class="ro-l">${esc(p.name || '—')}</td><td>${esc(String(p.counted || 0))}</td><td>${esc(String(p.came || 0))}</td><td>${esc(String(p.late || 0))}</td>
         <td>${esc(num(leaveDays(p)))}</td><td>${esc(String(p.none || 0))}</td><td>${esc(String(p.no_out || 0))}</td>
@@ -737,9 +744,9 @@
     window.print();
   }
   function printDialog() {
-    const { list, range: R } = att;
+    const { list, range: R, last } = att;
     if (!list || !R) return;
-    const html = printHtml(list, R);
+    const html = printHtml(list, R, last);
     const d = UI.dialog({ title: 'รายงานการมาปฏิบัติราชการ', size: 'lg', body: `<div class="rp-preview">${html}</div>`,
       footer: `<button type="button" class="btn ghost" data-close>ปิด</button><button type="button" class="btn primary" data-att-print>${icon('printer', 'i16')} พิมพ์ / PDF</button>` });
     d.form.querySelector('[data-att-print]').addEventListener('click', () => printSheet(html));
@@ -762,5 +769,5 @@
     'att-day': openDay, 'att-xlsx': exportXlsx, 'att-print': printDialog };
 
   window.Attend = { tab, ACTIONS, _test: { guard, removals, chunks, validate, checkHtml, send, choose, pairsOf, linkError, dupHtml, linkConfirmHtml, view: () => view,
-    STATUS, fyRange, fyOf, rangeOf, dayLabel, cellSub, cellCls, dayHtml, lvAmount, calHtml, totalsHtml, printHtml, summaryAoa, dayRow, FILT } };
+    STATUS, fyRange, fyOf, rangeOf, dayLabel, cellSub, cellCls, dayHtml, lvAmount, calHtml, totalsHtml, printHtml, dateReady, summaryAoa, dayRow, FILT } };
 })();

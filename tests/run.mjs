@@ -1953,6 +1953,29 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     Object.assign(actx.Store, { leaveReader: () => false });
     assert.ok((await A.tab({ tab: 'att-all' })).html.includes('ไม่มีสิทธิ์'), 'readers only');
   });
+  test('attendance review fixes: print states the imported data, person link keeps the range, date inputs wait for a full year, phone buttons 44 px', async () => {
+    const T = A._test, p = [{ code: '69001', name: 'ครูหนึ่ง', linked: true, counted: 20, came: 20, late: 0, none: 0, no_out: 0, leave: {}, tkhr: 0 }];
+    const past = T.printHtml(p, { d1: '2026-11-01', d2: '2026-11-30', key: 'prev' }, '2026-11-20');
+    assert.ok(past.includes('ข้อมูลถึงวันที่'), 'a past month imported only partly says where the data ends');
+    const pastFull = T.printHtml(p, { d1: '2026-11-01', d2: '2026-11-30', key: 'prev' }, '2026-12-05');
+    assert.ok(!pastFull.includes('ข้อมูลถึงวันที่'), 'a fully imported past month has no note');
+    const custom = T.printHtml(p, { d1: '2026-10-05', d2: '2026-11-10', key: 'custom' }, '2026-10-20');
+    assert.ok(custom.includes('ข้อมูลถึงวันที่'), 'custom ranges get the note too');
+    const a = T.printHtml(p, { d1: '2026-12-01', d2: '2026-12-15', key: 'month' }, '2026-12-10'), b = T.printHtml(p, { d1: '2026-12-01', d2: '2026-12-15', key: 'month' }, '2026-12-15');
+    assert.notEqual(a, b, 'the running month prints the last imported day, not the end of the range');
+    assert.ok(T.printHtml(p, { d1: '2026-11-01', d2: '2026-11-30', key: 'prev' }, null).includes('ยังไม่มีการนำเข้าข้อมูล'));
+    assert.equal(T.dateReady('0002-11-01'), false);
+    assert.equal(T.dateReady('2026-11-01'), true);
+    assert.equal(T.dateReady(''), false);
+    Object.assign(actx.Store, { leaveReader: () => true, job: () => true, me: null, scxSummary: async () => ({ last_day: '2026-11-30', people: p }) });
+    const prev = await A.tab({ tab: 'att-all', from: '2026-10-05', to: '2026-11-10' });
+    const link = (prev.html.match(/href="([^"]*who=69001[^"]*)"/) || [])[1] || '';
+    assert.ok(link.includes('m=2026-11') && link.includes('fy=2027'), 'person link carries the month and fiscal year of the range end: ' + link);
+    const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+    assert.ok(/@media \(max-width:640px\)\{[^}]*\.at-sm/.test(css), 'small buttons of มา-ลา-สาย are 44 px on phones');
+    const src = fs.readFileSync(new URL('../js/attend.js', import.meta.url), 'utf8');
+    assert.equal((src.match(/class="btn sm ghost at-sm"/g) || []).length, 3);
+  });
   test('attendance my view: no code = notice; with a code = calendar, fiscal-year totals, leaves with SCX amounts', async () => {
     Object.assign(actx.Store, { leaveReader: () => false, me: { id: 'p1', scx_code: null } });
     assert.ok((await A.tab({ tab: 'att' })).html.includes('ยังไม่ได้เชื่อมรหัส School Connex'));
