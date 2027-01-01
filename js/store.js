@@ -174,14 +174,26 @@
     },
 
     /* ---- registry ---- */
+    // กลุ่มสาระจาก THK-Academic (ss_people of จัดสอนแทน, staff read) when the registry has none (user, 1 Jan 2027: "รายชื่อบุคลากร ดึงกลุ่มสาระมาด้วย")
+    // an empty dept is filled in memory (x.dept_acad marks it; every page that shows dept gets it; an officer who saves the form stores it). A read error = no fallback, never a broken page.
+    acadDept: null,
+    async withAcadDept(rows) {
+      if (!this.acadDept) {
+        try { const { data, error } = await sb.from('ss_people').select('user_id,dept').limit(2000); this.acadDept = new Map(error ? [] : (data || []).map((r) => [r.user_id, r.dept])); }
+        catch { this.acadDept = new Map(); }
+      }
+      (rows || []).forEach((x) => { const d = x && !x.dept && x.user_id && this.acadDept.get(x.user_id); if (d) { x.dept = d; x.dept_acad = d; } });
+      return rows;
+    },
     async loadMe() {
       const rows = check(await sb.from('hr_people').select(PEOPLE_COLS).eq('user_id', this.profile.id));
+      await this.withAcadDept(rows);
       this.me = rows[0] || null;
       return this.me;
     },
     async loadPeople(fresh) {
       if (this.people && !fresh) return this.people;
-      this.people = check(await sb.from('hr_people').select(PEOPLE_COLS).order('first_name').limit(2000));
+      this.people = await this.withAcadDept(check(await sb.from('hr_people').select(PEOPLE_COLS).order('first_name').limit(2000)));
       return this.people;
     },
     // รูปบุคลากรในหน้าแนะนำบุคลากรกลุ่มงาน (hr_team_photos): every staff member reads, only hr_admin writes (hr_team_photo)
@@ -194,7 +206,7 @@
     async setTeamPhoto(person, url) { check(await sb.rpc('hr_team_photo', { p_person: person, p_url: url || null })); this.teamPhotos = null; },
     async loadDirectory(fresh) {
       if (this.directory && !fresh) return this.directory;
-      this.directory = check(await sb.rpc('hr_directory'));
+      this.directory = await this.withAcadDept(check(await sb.rpc('hr_directory')));
       return this.directory;
     },
     async savePerson(p) {

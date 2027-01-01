@@ -1435,6 +1435,21 @@ test('งานสารบรรณ (27 Dec 2026): shared saraban.js is a byte 
   assert.ok(/SKIP = \[[^\]]*'sb'/.test(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8')), 'team page skips sb');
   assert.ok(/sb: async \(q\) =>/.test(main) && /site: 'hr', dept: 'hr'/.test(main), 'page + init');
 });
+test('งานสารบรรณ (1 Jan 2027): an ordinary teacher gets only ขอเลขหนังสือ + คำขอของฉัน; department sites list only their own department, TK ONE lists all', () => {
+  const box = vm.createContext({ window: {}, UI: { esc: (x) => String(x), icon: () => '' } }); box.window.window = box.window;
+  vm.runInContext(fs.readFileSync(new URL('../js/saraban.js', import.meta.url), 'utf8'), box);
+  const Sb = box.window.Sb;
+  Sb.init({ site: 'hr', dept: 'hr', base: '#/sb' });
+  Sb.me = { on: true, depts: [] };
+  assert.equal(JSON.stringify(Sb.menu().map((m) => m[0])), '["sb/new","sb/mine"]', 'ordinary teacher: two items only');
+  Sb.me = { on: true, depts: [{ dept: 'hr', role: 'dept_clerk' }] };
+  assert.ok(Sb.menu().map((m) => m[0]).includes('sb'), 'department clerk: overview');
+  Sb.me = { on: true, clerk: true, depts: [] };
+  assert.ok(Sb.menu().map((m) => m[0]).includes('sb/queue'), 'central clerk: queue');
+  const src = fs.readFileSync(new URL('../js/saraban.js', import.meta.url), 'utf8');
+  assert.ok(/const allDepts = \(\) => H\(\)\.site === 'onestop'/.test(src) && (src.match(/here\(S\.list\)/g) || []).length >= 2 && /const lock = full && !allDepts\(\)/.test(src), 'lists narrowed to the site department');
+  assert.ok(/!desk\(\) && !q\.get\('id'\)/.test(src), 'ordinary teacher opening the overview lands on คำขอของฉัน');
+});
 // ---- home: แจ้งเตือนของฉัน + ปฏิทินกลาง + ข่าวและประกาศ (js/home.js, 27 Dec 2026)
 test('home: retirement day = 30 Sep of the fiscal year; time left in years / months / days', () => {
   assert.equal(HR.retireDate('1966-10-01'), '2026-09-30');

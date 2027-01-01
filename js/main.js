@@ -18,6 +18,7 @@
 
   /* ---------------------------------------------------------------- small helpers */
   const fullName = (p) => (p ? `${p.prefix || ''}${p.first_name || ''} ${p.last_name || ''}`.trim() : '');
+  const deptOf = (p) => (p ? p.dept || p.dept_acad || '' : '');  // registry dept, else THK-Academic's learning area (Store.withAcadDept)
   const today = () => new Date();
   const be = (y) => (y ? y + 543 : '');
   const dateTh = (d) => (d ? fmtDate(d + 'T00:00:00') : '—');
@@ -166,7 +167,7 @@
     return `<div class="card"><div class="card-head"><h3>${icon('id-card', 'i16')} ข้อมูลของฉัน</h3>${edit ? `<button type="button" class="btn sm ghost" data-action="me-edit">${icon('pencil', 'i16')} แก้ไข</button>` : ''}</div>
         <div class="kv-grid">
           ${row('ชื่อ - สกุล', esc(fullName(me)) + (me.nick ? ` <span class="muted">(${esc(me.nick)})</span>` : ''))}${row('ประเภทบุคลากร', esc(STAFF_TYPES[me.staff_type] || ''))}
-          ${row('ตำแหน่ง', esc(me.position))}${row('วิทยฐานะ', esc(me.academic_rank))}${row('กลุ่มสาระ / ฝ่าย', esc(me.dept))}${row('งานที่รับผิดชอบ', esc(me.duty))}
+          ${row('ตำแหน่ง', esc(me.position))}${row('วิทยฐานะ', esc(me.academic_rank))}${row('กลุ่มสาระ / ฝ่าย', esc(deptOf(me)))}${row('งานที่รับผิดชอบ', esc(me.duty))}
           ${row('วันบรรจุ / เริ่มงาน', me.start_date ? esc(dateTh(me.start_date)) + (tenure != null ? ` <span class="muted">(${tenure} ปี)</span>` : '') : '')}
           ${row('วันเกิด', me.birth_date ? esc(dateTh(me.birth_date)) + (age != null ? ` <span class="muted">(อายุ ${age} ปี)</span>` : '') : '')}
           ${row('เกษียณอายุราชการ', fy ? 'ปีงบประมาณ ' + be(fy) : '')}
@@ -238,8 +239,8 @@
       if (!Store.peopleReader()) {
         const dir = await Store.loadDirectory();
         const term = (q.q || '').trim();
-        const shown = dir.filter((x) => (!term || fullName(x).includes(term) || (x.nick || '').includes(term)) && (!q.dept || x.dept === q.dept));
-        const depts = [...new Set(dir.map((x) => x.dept).filter(Boolean))].sort();
+        const shown = dir.filter((x) => (!term || fullName(x).includes(term) || (x.nick || '').includes(term)) && (!q.dept || deptOf(x) === q.dept));
+        const depts = [...new Set(dir.map(deptOf).filter(Boolean))].sort();
         return {
           title: 'รายชื่อบุคลากร',
           html: `<div class="card"><form class="toolbar" data-filter>
@@ -247,7 +248,7 @@
               <select class="select" name="dept" aria-label="กลุ่มสาระ / ฝ่าย">${opts(depts.map((d) => [d, d]), q.dept, 'ทุกกลุ่มสาระ / ฝ่าย')}</select></form>
             ${!term && !q.dept ? SEARCH_FIRST : `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ตำแหน่ง / วิทยฐานะ</th><th>กลุ่มสาระ / ฝ่าย</th></tr></thead><tbody>
             ${shown.length ? shown.map((x) => `<tr><td><span class="hr-who">${UI.staffAvatar(x.user_id, fullName(x))}<span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></span></td>
-              <td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(x.dept || '—')}</td></tr>`).join('')
+              <td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(deptOf(x) || '—')}</td></tr>`).join('')
               : `<tr><td colspan="3">${UI.empty('ไม่พบรายชื่อ', 'users')}</td></tr>`}</tbody></table></div>`}</div>
             <p class="muted small">แสดงเฉพาะข้อมูลการทำงาน · ข้อมูลส่วนตัว (วันเกิด ที่อยู่ เบอร์โทร) เห็นเฉพาะเจ้าตัวและเจ้าหน้าที่บุคคล</p>`,
           after: () => bindFilter('#/people'),
@@ -279,10 +280,10 @@
       const term = (q.q || '').trim();
       const shown = all.filter((x) => (q.active === 'no' ? !x.active : x.active)
         && (!term || fullName(x).includes(term) || (x.nick || '').includes(term) || (x.email || '').toLowerCase().includes(term.toLowerCase()))
-        && (!q.type || x.staff_type === q.type) && (!q.dept || x.dept === q.dept)
+        && (!q.type || x.staff_type === q.type) && (!q.dept || deptOf(x) === q.dept)
         && (!q.retire || String(retireFY(x.birth_date)) === q.retire) && (q.acc !== 'none' || !x.user_id));
       const active = all.filter((x) => x.active);
-      const depts = [...new Set(all.map((x) => x.dept).filter(Boolean))].sort();
+      const depts = [...new Set(all.map(deptOf).filter(Boolean))].sort();
       const href = (extra) => '#/people?' + new URLSearchParams(extra).toString();
       const cards = `<div class="grid g4">
         ${stat('users', 'บุคลากรทั้งหมด', active.length.toLocaleString(), 'คน', '', 'ที่ยังปฏิบัติงานอยู่', '#/people?all=1', q.all === '1')}
@@ -308,7 +309,7 @@
           ${shown.length ? shown.map((x) => {
             const t = yearsSince(x.start_date), r = retireFY(x.birth_date);
             return `<tr><td><span class="hr-who">${UI.staffAvatar(x.user_id, fullName(x))}<span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></span></td>
-              <td>${esc(STAFF_TYPES[x.staff_type] || '')}</td><td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(x.dept || '—')}</td>
+              <td>${esc(STAFF_TYPES[x.staff_type] || '')}</td><td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(deptOf(x) || '—')}</td>
               <td class="num">${t != null ? t + ' ปี' : '—'}</td><td class="num">${r ? (r === fy ? `<span class="badge b-warning">${be(r)}</span>` : be(r)) : '—'}</td>
               <td>${x.user_id ? `<span class="badge b-success">${icon('link', 'i16')} ผูกแล้ว</span>` : '<span class="badge b-neutral">ยังไม่ผูก</span>'}</td>
               ${off ? `<td><div class="row-acts"><button class="icon-btn" data-action="person-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(fullName(x))}">${icon('pencil')}</button>
@@ -434,7 +435,7 @@
       <div class="field"><label>ประเภทบุคลากร</label><select class="select" name="staff_type">${opts(Object.entries(STAFF_TYPES), x.staff_type || 'teacher_gov')}</select></div>
       <div class="field"><label>ตำแหน่ง</label><input class="input" name="position" maxlength="120" value="${esc(x.position || '')}" placeholder="เช่น ครู, รองผู้อำนวยการ"></div>
       <div class="field"><label>วิทยฐานะ</label><input class="input" name="academic_rank" list="dl-rank" maxlength="80" value="${esc(x.academic_rank || '')}">${datalist('dl-rank', RANKS)}</div>
-      <div class="field"><label>กลุ่มสาระ / ฝ่าย</label><input class="input" name="dept" list="dl-dept" maxlength="120" value="${esc(x.dept || '')}">${datalist('dl-dept', [...new Set(DEPTS.concat((Store.people || []).map((p) => p.dept).filter(Boolean)))])}</div>
+      <div class="field"><label>กลุ่มสาระ / ฝ่าย</label><input class="input" name="dept" list="dl-dept" maxlength="120" value="${esc(x.dept || '')}" placeholder="${esc(x.dept_acad ? 'ตาม THK-Academic: ' + x.dept_acad : '')}">${datalist('dl-dept', [...new Set(DEPTS.concat((Store.people || []).map((p) => p.dept).filter(Boolean)))])}</div>
       <div class="field full"><label>งานที่รับผิดชอบ</label><input class="input" name="duty" maxlength="500" value="${esc(x.duty || '')}"></div>
       <div class="field"><label>วันบรรจุ / เริ่มงาน</label><input class="input" type="date" name="start_date" value="${esc(x.start_date || '')}"></div>
       <div class="field"><label>วันเกิด</label><input class="input" type="date" name="birth_date" value="${esc(x.birth_date || '')}" max="${new Date().toISOString().slice(0, 10)}"></div>
