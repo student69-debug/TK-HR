@@ -1,11 +1,13 @@
 -- check hr_scx (1 Jan 2027): one do-block, everything rolled back by the final raise (runs in the SQL Editor too).
 -- Actors picked by role only; errors reported as sqlstate only; made-up codes 99001–99003 and made-up registry rows; dates in 2019
--- (before any real import) so the leave removal counts only see the rows made here. Checks 11–22 = hr_scx_read (per-day results, totals).
+-- (before any real import) so the leave removal counts only see the rows made here. Checks 11–22 = hr_scx_read (per-day results, totals),
+-- 23–30 = hr_scx_read_fix (blank window, inactive people, TK HR total, two half days, hourly, unlinked window, p_code null, on_time).
 do $$
 declare r text := ''; ok int := 0; bad int := 0; e text; n int; j jsonb; t text;
   v_adm uuid; v_tch uuid; pa uuid; pb uuid; v_off uuid;
   s_rows jsonb; s_codes jsonb; l1 jsonb; l2 jsonb; l3 jsonb;
   p11 uuid; p12 uuid; p13 uuid; v_t date; v_real boolean; dj jsonb; ej jsonb; tj jsonb; sj jsonb; m int;
+  p21 uuid; p23 uuid; dk jsonb; sk jsonb; su jsonb;
 begin
   select user_id into v_adm from public.hr_roles where role = 'hr_admin' limit 1;
   select id into v_tch from public.profiles pr where role = 'teacher' and id <> v_adm
@@ -318,6 +320,98 @@ begin
   if n = 3 and (select in_time from public.hr_scx_scans where code = '99011' and day = '2019-11-26') = '07:40' then
     ok := ok + 1; r := r || E'\nPASS 22 row outside the range / bad late value = 22023, nothing changed';
   else bad := bad + 1; r := r || E'\nFAIL 22 refused ' || n || ' of 3'; end if;
+
+  -- 23..30 review round 1 (hr_scx_read_fix). Made-up codes 99021–99025, scans 2–6 Dec 2019 (Mon–Fri), a made-up TK HR leave
+  -- (user = the test teacher, person = a made-up registry row). 99022 is listed with a blank first / last day; 99025 is unlinked with a
+  -- window of 3–4 Dec and is listed again blank in a later import.
+  insert into public.hr_people (first_name, last_name, scx_code, active) values ('ทดสอบ', 'สแกนหก', '99021', false) returning id into p21;
+  insert into public.hr_people (first_name, last_name, scx_code) values ('ทดสอบ', 'สแกนเจ็ด', '99023') returning id into p23;
+  insert into public.hr_people (first_name, last_name, scx_code) values ('ทดสอบ', 'สแกนแปด', '99024');
+  insert into public.hr_leaves (user_id, person_id, kind, start_date, end_date, half, days, fy, status)
+    values (v_tch, p23, 'sick', '2019-12-03', '2019-12-03', null, 1, 2020, 'approved'),
+           (v_tch, p23, 'personal', '2019-12-04', '2019-12-04', 'am', 0.5, 2020, 'approved');
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform public.hr_scx_import_scans('2019-12-02', '2019-12-06', jsonb_build_array(
+      jsonb_build_object('c', '99021', 'd', '2019-12-02', 'i', '07:40', 'lm', null, 'o', '15:30'),
+      jsonb_build_object('c', '99023', 'd', '2019-12-03', 'i', '07:40', 'lm', null, 'o', '15:30'),
+      jsonb_build_object('c', '99024', 'd', '2019-12-02', 'i', '07:40', 'lm', null, 'o', null),
+      jsonb_build_object('c', '99024', 'd', '2019-12-03', 'i', '07:45', 'lm', null, 'o', '15:30')),
+      jsonb_build_array(
+        jsonb_build_object('c', '99021', 'f', '2019-12-02', 'l', '2019-12-06'),
+        jsonb_build_object('c', '99022', 'f', '', 'l', ''),
+        jsonb_build_object('c', '99023', 'f', '2019-12-02', 'l', '2019-12-06'),
+        jsonb_build_object('c', '99024', 'f', '2019-12-02', 'l', '2019-12-06'),
+        jsonb_build_object('c', '99025', 'f', '2019-12-03', 'l', '2019-12-04')));
+    perform public.hr_scx_import_scans('2019-12-09', '2019-12-13', '[]'::jsonb,
+      jsonb_build_array(jsonb_build_object('c', '99025', 'f', '', 'l', '')));
+    perform public.hr_scx_import_leaves('2019-12-01', '2019-12-31', jsonb_build_array(
+      jsonb_build_object('c', '99024', 'form', 'ครึ่งวันบ่าย', 'd1', '2019-12-02', 'd2', '2019-12-02', 'amt', 0.5, 'unit', 'day', 'kind', 'ลากิจ', 'filed', '2019-12-01'),
+      jsonb_build_object('c', '99024', 'form', 'ชั่วโมง', 'd1', '2019-12-03', 'd2', '2019-12-03', 'amt', 2.5, 'unit', 'hour', 'kind', 'ลากิจ', 'filed', '2019-12-02'),
+      jsonb_build_object('c', '99024', 'form', 'ครึ่งวันเช้า', 'd1', '2019-12-05', 'd2', '2019-12-05', 'amt', 0.5, 'unit', 'day', 'kind', 'ลากิจ', 'filed', '2019-12-04'),
+      jsonb_build_object('c', '99024', 'form', 'ครึ่งวันบ่าย', 'd1', '2019-12-05', 'd2', '2019-12-05', 'amt', 0.5, 'unit', 'day', 'kind', 'ลาป่วย', 'filed', '2019-12-04')));
+    select jsonb_object_agg(x ->> 'code' || ' ' || (x ->> 'day'), x::jsonb) into dk from (
+      select * from public.hr_scx_days('2019-12-02', '2019-12-13', '99021') union all select * from public.hr_scx_days('2019-12-02', '2019-12-13', '99022')
+      union all select * from public.hr_scx_days('2019-12-02', '2019-12-13', '99023') union all select * from public.hr_scx_days('2019-12-02', '2019-12-13', '99024')
+      union all select * from public.hr_scx_days('2019-12-02', '2019-12-13', '99025')) s(x);
+    select coalesce(jsonb_object_agg(p ->> 'code', p - 'name' - 'dept' - 'person_id'), '{}'::jsonb) into sk
+      from jsonb_array_elements(public.hr_scx_summary('2019-12-02', '2019-12-13') -> 'people') p where p ->> 'code' between '99021' and '99025';
+    select count(*) into m from public.hr_scx_days('2019-11-11', '2019-12-13', null);
+    select p into su from jsonb_array_elements(public.hr_scx_summary('2019-11-11', '2019-11-27') -> 'people') p where p ->> 'code' = '99011';
+    e := 'none';
+  exception when others then e := sqlstate; end;
+  reset role;
+
+  -- 23 a code listed with a blank first / last day gets no window and no counted day; a blank in a later import keeps a stored window
+  if e = 'none' and (select first_day is null and last_day is null from public.hr_scx_codes where code = '99022')
+     and not exists (select 1 from jsonb_object_keys(dk) k where k like '99022 %') and (sk -> '99022' ->> 'counted')::int = 0
+     and (select first_day = '2019-12-03' and last_day = '2019-12-04' from public.hr_scx_codes where code = '99025') then
+    ok := ok + 1; r := r || E'\nPASS 23 blank first / last day = no window, no counted day; a later blank keeps the stored window';
+  else bad := bad + 1; r := r || E'\nFAIL 23 err ' || e || ' 99022 ' || coalesce((sk -> '99022' ->> 'counted'), 'null'); end if;
+
+  -- 24 an inactive person's past scan day is still counted (came), and counts in the summary
+  if dk -> '99021 2019-12-02' ->> 'st' = 'came' and (dk -> '99021 2019-12-02' ->> 'counted')::boolean
+     and (sk -> '99021' ->> 'came')::int = 1 and (sk -> '99021' ->> 'counted')::int = 5 then
+    ok := ok + 1; r := r || E'\nPASS 24 inactive person: past scan day counted (came), summary counted 5 / came 1';
+  else bad := bad + 1; r := r || E'\nFAIL 24 ' || coalesce((dk -> '99021 2019-12-02')::text, 'null'); end if;
+
+  -- 25 an approved TK HR leave on a day with a scan → came, tkhr 0 for that day; a TK HR morning half with no scan → tkhr + half_am,
+  -- tkhr total 0.5
+  if dk -> '99023 2019-12-03' ->> 'st' = 'came' and dk -> '99023 2019-12-04' ->> 'st' = 'tkhr' and dk -> '99023 2019-12-04' -> 'flags' ? 'half_am'
+     and (sk -> '99023' ->> 'tkhr')::numeric = 0.5 and (sk -> '99023' ->> 'came')::int = 1 then
+    ok := ok + 1; r := r || E'\nPASS 25 TK HR leave + scan = came, not counted as tkhr; TK HR half day = tkhr 0.5';
+  else bad := bad + 1; r := r || E'\nFAIL 25 tkhr ' || coalesce(sk -> '99023' ->> 'tkhr', 'null') || ' st ' || coalesce(dk -> '99023 2019-12-03' ->> 'st', 'null'); end if;
+
+  -- 26 a morning half (ลากิจ) + an afternoon half (ลาป่วย) on one day → leave, half_am + half_pm; leave total 1 for that day
+  if dk -> '99024 2019-12-05' ->> 'st' = 'leave' and dk -> '99024 2019-12-05' -> 'flags' ? 'half_am' and dk -> '99024 2019-12-05' -> 'flags' ? 'half_pm'
+     and (sk -> '99024' -> 'leave' ->> 'ลาป่วย')::numeric = 0.5 and (sk -> '99024' -> 'leave' ->> 'ลากิจ')::numeric = 1 then
+    ok := ok + 1; r := r || E'\nPASS 26 morning + afternoon half on one day = leave, both flags, 1 day (ลากิจ 0.5 of it + afternoon 0.5 of 2 Dec)';
+  else bad := bad + 1; r := r || E'\nFAIL 26 ' || coalesce((dk -> '99024 2019-12-05')::text, 'null') || ' leave ' || coalesce((sk -> '99024' -> 'leave')::text, 'null'); end if;
+
+  -- 27 an afternoon half with a scan-in only → came + half_pm, no no_out
+  if dk -> '99024 2019-12-02' ->> 'st' = 'came' and dk -> '99024 2019-12-02' -> 'flags' ? 'half_pm'
+     and not (dk -> '99024 2019-12-02' -> 'flags' ? 'no_out') and (sk -> '99024' ->> 'no_out')::int = 0 then
+    ok := ok + 1; r := r || E'\nPASS 27 afternoon half excuses the missing scan-out (came + half_pm, no no_out)';
+  else bad := bad + 1; r := r || E'\nFAIL 27 ' || coalesce((dk -> '99024 2019-12-02')::text, 'null'); end if;
+
+  -- 28 an hourly leave → flag hours, leave_hours 2.5, not in the leave days
+  if dk -> '99024 2019-12-03' ->> 'st' = 'came' and dk -> '99024 2019-12-03' -> 'flags' ? 'hours'
+     and (sk -> '99024' ->> 'leave_hours')::numeric = 2.5 then
+    ok := ok + 1; r := r || E'\nPASS 28 hourly leave = flag hours, leave_hours 2.5';
+  else bad := bad + 1; r := r || E'\nFAIL 28 hours ' || coalesce(sk -> '99024' ->> 'leave_hours', 'null'); end if;
+
+  -- 29 an unlinked code counts only inside its own window (3–4 Dec): 2 counted days, status none, linked false
+  if (select count(*) from jsonb_object_keys(dk) k where k like '99025 %') = 2 and dk -> '99025 2019-12-03' ->> 'st' = 'none'
+     and dk -> '99025 2019-12-04' ->> 'st' = 'none' and (sk -> '99025' ->> 'counted')::int = 2 and not (sk -> '99025' ->> 'linked')::boolean then
+    ok := ok + 1; r := r || E'\nPASS 29 unlinked code: counted only in its window (2 days, none), linked false';
+  else bad := bad + 1; r := r || E'\nFAIL 29 counted ' || coalesce(sk -> '99025' ->> 'counted', 'null'); end if;
+
+  -- 30 a reader calling hr_scx_days with p_code null gets no rows; on_time = came − late (99011 earlier: came 6, late 1 → on_time 5,
+  -- tkhr 0)
+  if m = 0 and (su ->> 'came')::int = 6 and (su ->> 'late')::int = 1 and (su ->> 'on_time')::int = 5 and (su ->> 'tkhr')::numeric = 0 then
+    ok := ok + 1; r := r || E'\nPASS 30 reader + p_code null = no rows; on_time = came − late (5)';
+  else bad := bad + 1; r := r || E'\nFAIL 30 rows ' || m; end if;
 
   -- timing (information, not a check): 300 made-up codes × 23 weekdays of Oct 2019 + 60 leaves, summary of 31 days and of a fiscal year
   insert into public.hr_scx_codes (code, name, dept, first_day, last_day)
