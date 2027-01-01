@@ -93,6 +93,15 @@
       body: 'รายละเอียดทดสอบ\nบรรทัดที่สอง', position: 'ครูผู้ช่วย', place: 'เขตพื้นที่การศึกษาตัวอย่าง', no: 'ที่ ' + (100 + i) + '/2569', q1: 'pass', q2: i ? 'pass' : '', score: 85, c_pa: true, passport_exp: iso(-10), time: '13:30', room: 'ห้องประชุม 1' },
     files: i === 0 ? ['r' + j + '-0/f-1.pdf'] : [], decide_name: i === 2 ? 'ผอ.ทดสอบ' : null, decide_at: i === 2 ? '2026-12-12T02:00:00Z' : null, decide_note: i === 2 ? 'ตามระเบียบ' : null,
     by_name: 'เจ้าหน้าที่ทดสอบ', created_at: '2026-12-1' + i + 'T02:00:00Z', updated_at: '2026-12-1' + i + 'T02:00:00Z' })));
+  // รายงานผลการอบรม (js/devreport.js): two of the three develop rows are full reports (with students / with work); the third is a bare register row
+  records.filter((r) => r.kind === 'develop').forEach((r, i) => {
+    if (i === 2) return;
+    Object.assign(r.data, { r: 1, organizer: 'สำนักงานเขตพื้นที่การศึกษาตัวอย่าง', learn: ['การออกแบบกิจกรรมการเรียนรู้เชิงรุก (Active Learning) ที่ให้นักเรียนลงมือทำและสะท้อนคิด ข้อความยาวเพื่อทดสอบการตัดบรรทัด', 'การวัดผลตามสภาพจริง'],
+      use: i ? 'work' : 'student', subject: 'วิทยาศาสตร์', classes: 'ม.2/1, ม.2/3', n_students: 72, used_on: iso(25), work: 'measure',
+      what: 'จัดกิจกรรมทดลองเป็นกลุ่ม นักเรียนออกแบบการทดลองเอง', result: 'นักเรียนร้อยละ 85 ผ่านเกณฑ์\nนักเรียนกล้าถามมากขึ้น', share: !i, share_note: 'นำเสนอใน PLC กลุ่มสาระ', problem: 'เวลาไม่พอ · แบ่งเป็น 2 คาบ',
+      pa: i ? ['2.3', '3.1'] : ['1.3', '3.1', '3.2', '3.3'], rdate: iso(20) });
+    if (!i) r.files = ['r6-0/cert-1.jpg', 'r6-0/pic-1-0.jpg', 'r6-0/pic-1-1.jpg'];
+  });
   // แนะนำบุคลากรกลุ่มงาน: leaders + a few jobs (made-up people p0–p6)
   [['lead', 'principal', 'ผู้อำนวยการโรงเรียน', 'p7'], ['lead', 'head', 'หัวหน้ากลุ่มบริหารงานบุคคล', 'p1'], ['lead', 'director', 'รองผู้อำนวยการกลุ่มบริหารงานบุคคล', 'p2'], ['people', 'head', 'หัวหน้างาน', 'p0'], ['people', 'staff', 'เจ้าหน้าที่', 'p3'],
     ['leave', 'head', 'หัวหน้างาน', 'p4'], ['leave', 'assist', 'ผู้ช่วย', 'p5'], ['news', 'staff', 'เจ้าหน้าที่', 'p6'], ['docs', 'staff', 'เจ้าหน้าที่', 'p6']].forEach(([job, role, title, pid], i) => records.push({

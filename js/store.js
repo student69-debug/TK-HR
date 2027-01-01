@@ -585,6 +585,20 @@
       this.records = {};
       return id;
     },
+    // รายงานผลการอบรม (1 Jan 2027): the same register row (kind develop); <id>/cert-* = certificate, <id>/pic-*.jpg = pictures
+    async devReportSave(p, { cert = null, pics = [], remove = [] } = {}) {
+      const id = check(await sb.rpc('hr_record_save', { p }));
+      for (const path of remove) check(await sb.rpc('hr_record_file', { p_id: id, p_path: path, p_remove: true }));
+      const up = async (blob, name, type) => {
+        const path = id + '/' + name;
+        check(await sb.storage.from('hr-files').upload(path, blob, { contentType: type }));
+        check(await sb.rpc('hr_record_file', { p_id: id, p_path: path, p_remove: false }));
+      };
+      if (cert) await up(cert.blob, 'cert-' + Date.now() + '.' + cert.ext, cert.type);
+      for (let i = 0; i < pics.length; i++) await up(pics[i], 'pic-' + Date.now() + '-' + i + '.jpg', 'image/jpeg');
+      this.records = {};
+      return id;
+    },
     async recordFile(id, path, remove) { check(await sb.rpc('hr_record_file', { p_id: id, p_path: path, p_remove: !!remove })); this.records = {}; },
     async recordAction(id, action, note) { check(await sb.rpc('hr_record_action', { p_id: id, p_action: action, p_note: note || null })); this.records = {}; },
     async recordDelete(id, password) { const r = check(await sb.rpc('hr_record_delete', { p_id: id, p_password: password })); if (r === 'ok') { this.records = {}; this.trash = null; } return r; },

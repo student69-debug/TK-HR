@@ -1,7 +1,7 @@
 /* TK HR — งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา (user, 15 Dec 2026: the old THK HUMAN Apps Script site brought into TK HR with
    this project's look; no separate admin password, no old data, no staff list — แนะนำบุคลากรกลุ่มงาน already shows the people).
-   Tabs: หน้าหลัก (calendar with dots, month counts, news) · การอบรม (filter open / closed, search, #tags) · เอกสาร · รายงานผล (link set
-   by the job) · ข้อเสนอแนะ (wanted training topics only) · จัดการ (TK HR admin + people assigned to job 'develop').
+   Tabs: หน้าหลัก (calendar with dots, month counts, news) · การอบรม (filter open / closed, search, #tags) · เอกสาร · รายงานผล (js/devreport.js:
+   รายงานผลการอบรม for PA, since 1 Jan 2027; was a link set by the job) · ข้อเสนอแนะ (wanted training topics only) · จัดการ (TK HR admin + people assigned to job 'develop').
    Data: hr_trainings, hr_news, hr_documents, hr_settings (every staff member reads), hr_feedback (own + the develop job).
    Writes only through hr_dev_save / hr_dev_pin / hr_dev_delete / hr_feedback_send / hr_setting_set (the database checks the job).
    Every value goes through esc(); links must be https (checked here and in the database). Route: #/dev. */
@@ -9,7 +9,7 @@
   const { esc, icon, toast } = UI;
   const FORMATS = { onsite: 'อบรม ณ สถานที่', online: 'ออนไลน์', hybrid: 'ผสม (Onsite + Online)', scholarship: 'ทุนการศึกษา' };
   const TABS = [['home', 'หน้าหลัก', 'house'], ['train', 'การอบรม', 'graduation-cap'], ['docs', 'เอกสาร', 'folder-open'], ['report', 'รายงานผล', 'chart-column'], ['feedback', 'ข้อเสนอแนะ', 'message-square-heart']];
-  const ADMIN = [['train', 'การอบรม'], ['news', 'ข่าวประชาสัมพันธ์'], ['docs', 'เอกสาร'], ['feedback', 'หัวข้อที่เสนอ'], ['settings', 'ตั้งค่า'], ['trash', 'ที่ลบไว้ (30 วัน)']];
+  const ADMIN = [['train', 'การอบรม'], ['news', 'ข่าวประชาสัมพันธ์'], ['docs', 'เอกสาร'], ['feedback', 'หัวข้อที่เสนอ'], ['trash', 'ที่ลบไว้ (30 วัน)']];
   const WD = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   const BKK = { timeZone: 'Asia/Bangkok' };
 
@@ -93,9 +93,7 @@
         ${n.image_url && okUrl(n.image_url) ? `<img src="${esc(n.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="dv-news-ic">${icon('megaphone', 'i20')}</span>`}
         <span class="dv-news-txt"><b>${n.is_pinned ? icon('pin', 'i12') + ' ' : ''}${esc(n.title)}</b><span class="muted small">${esc(thDate(n.news_date))}</span></span></button>${adm}</li>`;
   }
-  const tabBar = (cur) => `<div class="tabs no-print">${TABS.map(([k, l]) => (k === 'report'
-    ? `<button type="button" data-action="dev-report">${esc(l)}</button>`
-    : `<button type="button" data-href="#/dev?tab=${k}" class="${k === cur ? 'on' : ''}">${esc(l)}</button>`)).join('')}
+  const tabBar = (cur) => `<div class="tabs no-print">${TABS.map(([k, l]) => `<button type="button" data-href="#/dev?tab=${k}" class="${k === cur ? 'on' : ''}">${esc(l)}</button>`).join('')}
     ${Store.job('develop') ? `<button type="button" data-href="#/dev?tab=admin" class="${cur === 'admin' ? 'on' : ''}">จัดการ</button>` : ''}</div>`;
   function stat(ic, label, val, unit, tone, link, on) {
     return `<a class="card stat link${on ? ' on' : ''}" href="${esc(link)}"><div class="lbl"><span class="ic ${tone}">${icon(ic)}</span>${esc(label)}</div><div class="val">${esc(val)}<small> ${esc(unit)}</small></div></a>`;
@@ -205,13 +203,6 @@
           <td><button type="button" class="btn sm green" data-action="dev-restore" data-id="${esc(x.id)}">${icon('undo-2', 'i16')} กู้คืน</button></td></tr>`).join('')
           : `<tr><td colspan="4">${UI.empty('ถังขยะว่าง', 'trash-2')}</td></tr>`}</tbody></table></div></div>`;
     }
-    if (a === 'settings') {
-      const cur = d.settings.dev_report_url || '';
-      return sub + `<form class="card" id="dv-set"><div class="card-head"><h3>${icon('settings', 'i16')} ลิงก์หน้ารายงานผล</h3></div>
-          <div class="field"><label for="dv-rep">ลิงก์ (https://)</label><input class="input" id="dv-rep" name="url" type="url" maxlength="600" value="${esc(cur)}" placeholder="https://lookerstudio.google.com/…" autocomplete="off">
-          <span class="help">แท็บ "รายงานผล" จะเปิดลิงก์นี้ · เว้นว่างแล้วบันทึก = ขึ้นข้อความกำลังปรับปรุงระบบ</span></div>
-          <button type="submit" class="btn primary">${icon('save', 'i16')} บันทึก</button></form>`;
-    }
     const list = trainSort(d.trainings, now);
     return sub + `<div class="dv-addrow">${add('training', 'เพิ่มการอบรม')}</div>`
       + (list.length ? `<ul class="dv-trains">${list.map((t) => trainCard(t, now)).join('')}</ul>` : `<div class="card">${UI.empty('ยังไม่มีการอบรม', 'graduation-cap')}</div>`);
@@ -220,24 +211,17 @@
   async function page(q) {
     await Store.loadDev();
     const now = new Date();
-    let tab = TABS.some(([k]) => k === q.tab) && q.tab !== 'report' ? q.tab : q.tab === 'admin' && Store.job('develop') ? 'admin' : 'home';
+    let tab = TABS.some(([k]) => k === q.tab) ? q.tab : q.tab === 'admin' && Store.job('develop') ? 'admin' : 'home';
     const missing = Store.devMissing ? `<div class="notice">${icon('info', 'i16')}<span>ระบบงานพัฒนาบุคลากรกำลังติดตั้งฐานข้อมูล · เปิดใช้งานได้เร็ว ๆ นี้</span></div>` : '';
-    const body = tab === 'train' ? train(q, now) : tab === 'docs' ? docs(q) : tab === 'feedback' ? feedback() : tab === 'admin' ? await admin(q, now) : home(q, now);
+    const body = tab === 'report' ? (window.DevReport ? await DevReport.tab(q) : '') : tab === 'train' ? train(q, now) : tab === 'docs' ? docs(q) : tab === 'feedback' ? feedback() : tab === 'admin' ? await admin(q, now) : home(q, now);
     return {
       title: 'งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา',
       html: missing + tabBar(tab) + body,
       after: () => {
-        if (tab === 'train' || tab === 'docs' || (tab === 'admin' && q.a === 'docs')) App.bindFilter('#/dev');
+        if (tab === 'train' || tab === 'docs' || tab === 'report' || (tab === 'admin' && q.a === 'docs')) App.bindFilter('#/dev');
         document.querySelectorAll('.dv-cover img, .dv-news-btn img').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
         const fb = document.getElementById('dv-fb');
         if (fb) bindFeedback(fb);
-        const set = document.getElementById('dv-set');
-        if (set) set.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const u = set.url.value.trim();
-          if (u && !okUrl(u)) { toast('ลิงก์ต้องขึ้นต้นด้วย https://'); return; }
-          await Store.devSetting('dev_report_url', u).then(() => { toast('บันทึกแล้ว', 'ok'); App.render(); }, (err) => toast('บันทึกไม่สำเร็จ: ' + err.message));
-        });
       },
     };
   }
@@ -402,12 +386,6 @@
   const ACTIONS = {
     'dev-view': (b) => { const t = find('training', b.dataset.id); if (t) viewTraining(t); },
     'dev-news': (b) => { const n = find('news', b.dataset.id); if (n) viewNews(n); },
-    'dev-report': async () => {
-      await Store.loadDev();
-      const u = D().settings.dev_report_url;
-      if (u && okUrl(u)) window.open(u, '_blank', 'noopener');
-      else toast('🔧 กำลังปรับปรุงระบบ ต้องขออภัยในความไม่สะดวก');
-    },
     'dev-new': (b) => (b.dataset.kind === 'news' ? newsDialog() : b.dataset.kind === 'document' ? docDialog() : trainingDialog()),
     'dev-edit': (b) => {
       const x = find(b.dataset.kind, b.dataset.id);

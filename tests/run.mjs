@@ -1204,6 +1204,75 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(/'feedback_send'|hr_feedback_send/.test(store));
   });
 }
+// ---- รายงานผลการอบรม (js/devreport.js, 1 Jan 2027): one register row (kind develop) per training, memo / Word / PA year summary
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const bad = '<img src=x onerror=1>';
+  let job = false;
+  const rec = (o) => ({ kind: 'develop', status: 'open', files: [], created_at: '2026-11-01T00:00:00Z', ...o });
+  const rows = [
+    rec({ id: 'r1', user_id: 'me', title: bad, d1: '2026-11-10', d2: '2026-11-11', num: 12, files: ['r1/cert-1.pdf', 'r1/pic-1-0.jpg'],
+      data: { r: 1, type: 'plc', organizer: bad, place: bad, learn: [bad, 'ข้อสอง'], use: 'student', subject: bad, classes: 'ม.2/1', n_students: 35, what: bad, result: bad, share: true, share_note: bad, problem: bad, pa: ['3.1', '3.2', '9.9'], rdate: '2026-11-20' } }),
+    rec({ id: 'r2', user_id: 'me', title: 'งานวัดผล', d1: '2026-09-30', num: 6, data: { r: 1, type: 'training', use: 'work', work: 'measure', what: 'ทำข้อสอบ', result: 'ดีขึ้น', pa: ['2.3', '3.1'] } }),
+    rec({ id: 'r3', user_id: 'me', title: 'ทะเบียนเดิม', d1: '2026-12-01', num: 3, data: { type: 'online' } }),
+    rec({ id: 'r4', user_id: 'other', title: 'ของคนอื่น', d1: '2026-12-02', num: 4, data: { r: 1, use: 'work', work: 'office' } }),
+  ];
+  const dir = [{ id: 'p1', user_id: 'me', prefix: 'นาย', first_name: 'ทดสอบ', last_name: bad, position: 'ครู', dept: bad }, { id: 'p2', user_id: 'other', prefix: 'นาง', first_name: 'อื่น', last_name: 'คน' }, { id: 'p3', user_id: 'none', first_name: 'ยังไม่', last_name: 'รายงาน' }];
+  const rctx = { console, Intl, URLSearchParams, TextEncoder, location: { href: 'http://x/' }, window: {},
+    UI: { esc, icon: () => '', toast() {}, empty: (t) => t },
+    Store: { profile: { id: 'me' }, me: null, records: { develop: rows }, dev: { trainings: [] }, job: () => job, readsAll: () => false,
+      loadRecords: async () => rows, loadDirectory: async () => dir } };
+  vm.createContext(rctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/devreport.js', import.meta.url), 'utf8'), rctx);
+  const DR = rctx.window.DevReport, T = DR._test;
+  test('dev report: PA defaults, fiscal year = PA round, which PA groups apply', () => {
+    assert.deepEqual(Array.from(T.paDefault({})), ['3.1', '3.3']);
+    assert.deepEqual(Array.from(T.paDefault({ type: 'plc' })), ['3.1', '3.2', '3.3']);
+    assert.deepEqual(Array.from(T.paDefault({ share: true })), ['3.1', '3.2', '3.3']);
+    assert.deepEqual(Array.from(T.sidesFor('student')), [1, 3]); assert.deepEqual(Array.from(T.sidesFor('work')), [2, 3]);
+    assert.equal(T.fyOf('2026-09-30'), 2026); assert.equal(T.fyOf('2026-10-01'), 2027);
+    assert.equal(Object.keys(T.PA).length, 15);
+    assert.equal(T.certOf(rows[0]), 'r1/cert-1.pdf'); assert.deepEqual(Array.from(T.picsOf(rows[0])), ['r1/pic-1-0.jpg']);
+    assert.ok(T.isReport(rows[0]) && !T.isReport(rows[2]));
+    assert.equal(T.useFilter(rows, 'none').length, 1);
+  });
+  test('dev report: memo and year summary escape every value; unknown PA codes dropped; appendix only with pictures', async () => {
+    await DR.tab({});  // loads the directory for names
+    const m = T.memoHtml(rows[0]);
+    assert.ok(!m.includes('<img src=x'), 'escaped');
+    assert.ok(m.includes('บันทึกข้อความ') && m.includes('ผลที่เกิดกับนักเรียน') && m.includes('3.2') && !m.includes('9.9'));
+    assert.ok(m.includes('data-pic="hr-files:r1/pic-1-0.jpg"') && m.includes('<!--pb-->') && !m.includes('hr-files:r1/cert-1.pdf'), 'pictures in the appendix, a PDF is not drawn');
+    const w = T.memoHtml(rows[1]);
+    assert.ok(w.includes('ผลที่เกิดกับงาน') && w.includes('งานวัดและประเมินผล') && !w.includes('<!--pb-->'));
+    const y = T.yearHtml(rows.filter((x) => x.user_id === 'me'), dir[0], 2027);
+    assert.ok(!y.includes('<img src=x') && y.includes('พ.ศ. 2570') && y.includes('ยังไม่ได้รายงานผล'));
+    const xl = T.xlRow(rows[0], 0);
+    assert.equal(xl[7], 12); assert.equal(xl[9], 'ใช้กับนักเรียน'); assert.equal(xl[17], '3.1, 3.2');
+  });
+  test('dev report: own list per fiscal year; overview only for the develop job', async () => {
+    job = false;
+    const h = await DR.tab({ fy: '2027' });
+    assert.ok(!h.includes('<img src=x'));
+    assert.ok(h.includes('data-action="dr-new"') && h.includes('data-action="dr-year"'));
+    assert.ok(h.includes('data-id="r1"') && h.includes('data-id="r3"') && !h.includes('data-id="r2"') && !h.includes('data-id="r4"'), 'FY 2570 = 1 Oct 2026 on, own rows only');
+    assert.ok(h.includes('เขียนรายงาน') && !h.includes('rv=all'));
+    assert.ok((await DR.tab({ fy: '2026' })).includes('data-id="r2"'));
+    assert.ok(!(await DR.tab({ rv: 'all', fy: '2027' })).includes('บุคลากรที่รายงานแล้ว'), 'no overview without the job');
+    job = true;
+    const a = await DR.tab({ rv: 'all', fy: '2027' });
+    assert.ok(a.includes('บุคลากรที่รายงานแล้ว') && a.includes('2 / 3') && a.includes('who=other') && !a.includes('<img src=x'));
+    const one = await DR.tab({ rv: 'all', fy: '2027', who: 'other' });
+    assert.ok(one.includes('data-id="r4"') && !one.includes('data-id="r1"'));
+    job = false;
+  });
+  test('dev report: wired into งานพัฒนา, main actions and index.html; no database change needed', () => {
+    const dv = fs.readFileSync(new URL('../js/develop.js', import.meta.url), 'utf8');
+    assert.ok(dv.includes("DevReport.tab(q)") && !dv.includes("'dev-report'") && !dv.includes('dv-set'));
+    assert.ok(main.includes('DevReport.ACTIONS'));
+    assert.ok(html.indexOf('js/devreport.js') > html.indexOf('js/develop.js') && html.indexOf('js/devreport.js') < html.indexOf('js/main.js'));
+    assert.ok(/devReportSave[\s\S]*hr_record_save[\s\S]*cert-[\s\S]*pic-/.test(store));
+  });
+}
 // ---- intern app shell (16 Dec 2026): emblem header + bell, bottom bar views, show-password eye
 test('intern app shell (16 Dec 2026): header emblem, bottom bar views, password eye', () => {
   const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
@@ -1414,6 +1483,22 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(!c.day.includes(bad) && c.day.includes('&lt;img'));
     assert.ok(c.cal.includes('dv-cell hm-cell today') && /hol" href/.test(c.cal), 'today + holiday cell');
     assert.equal(H.eachDay('2026-12-01', '2027-12-01').length, 62, 'a wrong end date cannot flood the calendar');
+  });
+  test('home calendar (1 Jan 2027): ประชาสัมพันธ์ + ยกย่องเชิดชูเกียรติ on their dates, filter chips keep the choice in links', () => {
+    const d2 = { ...d, dir: [{ id: 'pp', prefix: 'ครู', first_name: 'เก่ง', last_name: bad }],
+      recs: [...d.recs, { id: 'h1', kind: 'honor', status: 'open', title: bad, d1: '2026-12-05', person_id: 'pp', data: {} }, { id: 'h2', kind: 'honor', status: 'cancelled', title: 'ยกเลิก', d1: '2026-12-06', data: {} }] };
+    const ev = H.events(d2, me);
+    const by = (s) => Array.from(ev.filter((e) => e.src === s), (e) => e.date);
+    assert.deepEqual(by('news').sort(), ['2026-11-01', '2026-12-01', '2026-12-20'], 'board news (also past ones) + งานพัฒนา news');
+    assert.deepEqual(by('honor'), ['2026-12-05'], 'cancelled honor left out');
+    const d1 = H.calHtml(ev, { m: '2026-12', d: '2026-12-01', f: 'all' }, now), d20 = H.calHtml(ev, { m: '2026-12', d: '2026-12-20', f: 'all' }, now);
+    assert.ok(d1.day.includes('data-action="rec-news"') && d20.day.includes('data-action="dev-news"') && !d1.day.includes('<img src=x'), 'news rows open the news dialog; escaped');
+    const only = H.calHtml(ev, { m: '2026-12', f: 'honor' }, now);
+    assert.ok(only.cal.includes('hm-f s-honor on') && /f=honor/.test(only.cal) && !only.day.includes('ประชุมครู') && !only.day.includes('dev-news'), 'only ยกย่อง shown, links keep f');
+    const two = H.calHtml(ev, { m: '2026-12', d: '2026-12-15', f: 'honor,meet' }, now);
+    assert.ok(two.day.includes('ประชุมครู') && !two.day.includes('dev-news'));
+    assert.deepEqual(Array.from(H.filterOf({ f: 'nope' })), Object.keys(H.SRC), 'unknown = every source');
+    assert.ok(H.calHtml(ev, { m: '2026-12', d: '2026-12-05', f: 'all' }, now).day.includes('ยกย่องเชิดชูเกียรติ'));
   });
   test('home news: both sources, pinned first, expired hidden, unsafe picture link dropped, escaped', () => {
     const items = H.newsItems(d, now);

@@ -1159,7 +1159,7 @@ html[data-theme=dark] .topbar .hr-uchip .avatar{background:rgba(255,77,85,.18);c
 .hm-tile.grey .hm-big{font-size:17px;color:var(--ink-700,#344054)}
 .hm-dots{display:flex;gap:3px;font-style:normal}
 .hm-dots b,.hm-legend b{width:7px;height:7px;border-radius:50%;display:inline-block;background:#A60000}
-.s-train{--c:#A60000}.s-trip{--c:#2563EB}.s-meet{--c:#15803D}.s-leave{--c:#D97706}.s-hol{--c:#7C3AED}
+.s-train{--c:#A60000}.s-trip{--c:#2563EB}.s-meet{--c:#15803D}.s-leave{--c:#D97706}.s-hol{--c:#7C3AED}.s-news{--c:#0891B2}.s-honor{--c:#CA8A04}
 .hm-dots b[class],.hm-legend b[class]{background:var(--c)}
 .dv-cell.sel .hm-dots b{background:#fff}
 .dv-cell.hol:not(.sel){background:#f4efff;color:#6D28D9}
@@ -1189,7 +1189,66 @@ html[data-theme=dark] .topbar .hr-uchip .avatar{background:rgba(255,77,85,.18);c
   html[data-theme=dark] .hm-tile.red{background:rgba(255,92,98,.10);border-color:rgba(255,92,98,.30)}html[data-theme=dark] .hm-tile.red .hm-tile-ic{background:rgba(255,92,98,.16);color:#FF8A8E}html[data-theme=dark] .hm-tile.red .hm-big,html[data-theme=dark] .hm-warn{color:#FF8A8E}
   html[data-theme=dark] .hm-tile.grey .hm-big{color:#E4E7EC}
   html[data-theme=dark] .dv-cell.hol:not(.sel){background:rgba(124,58,237,.16);color:#C4B5FD}
-  html[data-theme=dark] .s-trip{--c:#60A5FA}html[data-theme=dark] .s-meet{--c:#4ADE80}html[data-theme=dark] .s-leave{--c:#FBBF24}html[data-theme=dark] .s-hol{--c:#A78BFA}html[data-theme=dark] .s-train{--c:#FF6B72}
+  html[data-theme=dark] .s-trip{--c:#60A5FA}html[data-theme=dark] .s-meet{--c:#4ADE80}html[data-theme=dark] .s-leave{--c:#FBBF24}html[data-theme=dark] .s-hol{--c:#A78BFA}html[data-theme=dark] .s-train{--c:#FF6B72}html[data-theme=dark] .s-news{--c:#22D3EE}html[data-theme=dark] .s-honor{--c:#FACC15}
   html[data-theme=dark] .hr-post.pinned{border-color:rgba(245,158,11,.35)}
   html[data-theme=dark] .hr-post-cover{background:rgba(255,92,98,.14)}
 }
+
+/* ---- รายงานผลการอบรม (js/devreport.js, 1 Jan 2027): form sections, the two ways of use, the memo on A4 ---- */
+.dr-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dr-bar .dr-fy{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dr-bar .input{flex:1 1 200px;min-width:0}
+.dr-chips{padding:0 16px 8px}
+.dr-pa-chip{font-variant-numeric:tabular-nums}
+.dr-sec{border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin:0 0 14px;min-width:0}
+.dr-sec>legend{font-weight:600;padding:0 6px;color:var(--navy-800)}
+.dr-learn{margin-bottom:6px}
+.dr-uses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.dr-use{position:relative;display:block;cursor:pointer}
+.dr-use input{position:absolute;opacity:0;pointer-events:none}
+.dr-use span{display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;font-weight:600;background:var(--white)}
+.dr-use input:checked+span{border-color:var(--navy-700);background:var(--navy-50,#fdecec);color:var(--navy-800)}
+.dr-use input:focus-visible+span{outline:2px solid var(--navy-700);outline-offset:2px}
+.dr-blk{margin-bottom:8px}
+.dr-share{margin:6px 0}
+.dr-paside{border:0;padding:0;margin:0 0 8px;min-width:0}
+.dr-paside>legend{font-weight:600;font-size:.92rem;margin-bottom:4px}
+.dr-paside .check{display:flex;align-items:flex-start;gap:8px;margin:4px 0;line-height:1.4}
+.dr-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.dr-thumb{display:flex;flex-direction:column;align-items:center;gap:4px;width:96px}
+.dr-thumb img{width:96px;height:72px;object-fit:cover;border-radius:8px;background:var(--ink-100,#eef0f4)}
+.dr-kept{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media (max-width:640px){.dr-uses{grid-template-columns:1fr}.dr-sec{padding:10px}}
+/* the memo: TH SarabunPSK 16 pt on A4 (shares .rp-official with the student-teacher summary) */
+.dr-memo .dr-title{font-size:26pt;text-align:center;margin:0 0 8px}
+.dr-memo p{margin:0 0 4px}
+.dr-memo .dr-ol{margin:0 0 6px;padding-left:2.5em}
+.dr-memo .dr-pa{list-style:none;margin:0 0 6px;padding-left:1.5em}
+.dr-nb{width:100%;border-collapse:collapse;break-inside:avoid}
+.dr-nb td{border:0;padding:6px 4px;vertical-align:top}
+.dr-nb .dr-half{width:45%}
+.dr-nb .dr-sign{text-align:center;line-height:1.5}
+.dr-nb .dr-cm{width:50%;line-height:1.5;padding-top:14px}
+.dr-kv th{width:32%;font-weight:700;background:#f4f5f8}
+.dr-kv td,.dr-kv th{text-align:left}
+.dr-picc{text-align:center}
+.dr-picc img{max-width:100%;height:auto;border:1px solid #ccc}
+.dr-pic{width:300px}
+.dr-cert{width:560px}
+.dr-ytbl td,.dr-ytbl th{font-size:14pt}
+.rp-preview .dr-memo,.rp-preview .dr-year{min-width:640px}
+
+/* home calendar filter chips (1 Jan 2027: "กรองเฉพาะงานได้") — a chip per source, tap to show / hide; ทั้งหมด = every source */
+.hm-filter{gap:6px}
+.hm-f{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--glass,rgba(255,255,255,.6));color:var(--ink-700,#334);text-decoration:none;font-size:13px;white-space:nowrap}
+.hm-f b{width:9px;height:9px;border-radius:50%;background:var(--c,#A60000);display:inline-block}
+.hm-f:hover{border-color:var(--c,var(--navy-700))}
+.hm-f.on{background:color-mix(in srgb,var(--c,#A60000) 14%,#fff);border-color:var(--c,#A60000);color:var(--ink-900,#111);font-weight:600}
+.hm-f:not([class*=" s-"]).on{background:#A60000;border-color:#A60000;color:#fff}
+.hm-ev-btn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+@media (max-width:640px){.hm-f{min-height:40px}}
+@media screen{html[data-theme=dark] .hm-f{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:#E8E6EE}
+  html[data-theme=dark] .hm-f.on{background:color-mix(in srgb,var(--c,#A60000) 28%,transparent);color:#fff}
+  html[data-theme=dark] .hm-f:not([class*=" s-"]).on{background:#A60000}}
+.dr-pacell{display:inline-flex;flex-wrap:wrap;gap:4px;min-width:132px}
+.dr-head{flex-wrap:wrap;gap:8px}.dr-head>h3{flex:1 1 240px;min-width:0}.dr-head .actions{display:flex;flex-wrap:wrap;gap:8px}
