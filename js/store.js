@@ -535,6 +535,15 @@
         .order('start_date', { ascending: false }).limit(5000));
       return this.leaves;
     },
+    // home calendar (27 Dec 2026): only the person's own leaves (readers' loadLeaves reads everyone's), 10 min in memory
+    myLeaves: null, myLeavesAt: 0,
+    async loadMyLeaves(fresh) {
+      if (this.myLeaves && !fresh && Date.now() - this.myLeavesAt < 6e5) return this.myLeaves;
+      this.myLeaves = check(await sb.from('hr_leaves').select('id,kind,start_date,end_date,half,status').eq('user_id', this.profile.id)
+        .in('status', ['pending', 'checked', 'approved']).order('start_date', { ascending: false }).limit(300));
+      this.myLeavesAt = Date.now();
+      return this.myLeaves;
+    },
     async loadHolidays(fresh) {
       if (this.holidays && !fresh) return this.holidays;
       this.holidays = check(await sb.from('hr_holidays').select('day,name').order('day').limit(1000));
@@ -548,10 +557,10 @@
         check(await sb.storage.from('hr-leave').upload(path, file, { contentType: file.type }));
         check(await sb.rpc('hr_leave_file', { p_id: id, p_path: path }));
       }
-      this.leaves = null;
+      this.leaves = null; this.myLeaves = null;
       return id;
     },
-    async leaveAction(id, action, note) { check(await sb.rpc('hr_leave_action', { p_id: id, p_action: action, p_note: note || null })); this.leaves = null; },
+    async leaveAction(id, action, note) { check(await sb.rpc('hr_leave_action', { p_id: id, p_action: action, p_note: note || null })); this.leaves = null; this.myLeaves = null; },
     async holidaySet(day, name) { check(await sb.rpc('hr_holiday_set', { p_day: day, p_name: name })); this.holidays = null; },
 
     /* ---- งานบุคคลอื่น ๆ (hr_records): one table, rights per kind in the database ---- */

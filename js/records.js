@@ -138,8 +138,9 @@
       cols: [['ผู้เบิก', (x) => esc(who(x))], ['รายการ', (x) => esc(x.title)], ['จำนวน', (x) => esc(`${Number(x.num || 0)} ${x.data.unit || ''}`)], ['วันที่', (x) => esc(dateTh(x.d1))]] },
     news: { name: 'ประกาศ / ประชาสัมพันธ์', icon: 'newspaper', view: 'board', fields: [
       f('title', 'หัวข้อ', 'text', { req: 1 }), f('level', 'ความสำคัญ', 'select', { req: 1, o: { normal: 'ทั่วไป', urgent: 'สำคัญ / ด่วน' } }),
-      f('d1', 'วันที่ประกาศ', 'date', { req: 1, def: 'today' }), f('d2', 'แสดงถึงวันที่ (ว่าง = ตลอด)', 'date'), f('body', 'รายละเอียด / กำหนดการ', 'textarea', { req: 1 })],
-      files: 'ไฟล์แนบ',
+      f('d1', 'วันที่ประกาศ', 'date', { req: 1, def: 'today' }), f('d2', 'แสดงถึงวันที่ (ว่าง = ตลอด)', 'date'), f('body', 'รายละเอียด / กำหนดการ', 'textarea', { req: 1 }),
+      f('pin', 'ปักหมุดไว้บนสุด (หน้าแรกและกระดานประกาศ)', 'check')],
+      files: 'ไฟล์แนบ · รูปภาพแรกใช้เป็นรูปปก',
       cols: [['วันที่', (x) => esc(dateTh(x.d1))], ['หัวข้อ', (x) => esc(x.title)]] },
     welfare: { name: 'ขอรับสวัสดิการ', icon: 'heart-handshake', person: 1, fields: [
       f('person', 'ผู้ขอ', 'person', { req: 1 }), f('type', 'ประเภท', 'select', { req: 1, o: { sick: 'เยี่ยมไข้', birth: 'คลอดบุตร', funeral: 'ฌาปนกิจ', other: 'อื่น ๆ' } }),
@@ -275,13 +276,30 @@
       ${canEdit(x) ? `<button class="icon-btn" data-action="rec-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(x.title)}">${icon('pencil')}</button>
         <button class="icon-btn" data-action="rec-delete" data-id="${esc(x.id)}" title="ลบ" aria-label="ลบ ${esc(x.title)}">${icon('trash-2')}</button>` : ''}</div>`;
   }
+  // ประกาศ (news, 27 Dec 2026): the first picture among the files is the cover; data.pin = on top (home page + board)
+  const coverOf = (x) => (x.files || []).find((p) => /\.(jpe?g|png)$/i.test(p)) || '';
+  const newsSort = (list) => [...list].sort((a, b) => (!!b.data.pin - !!a.data.pin) || String(b.d1 || '').localeCompare(String(a.d1 || '')) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
   function board(list) {
     const today = bkk();
-    const shown = list.filter((x) => !x.d2 || x.d2 >= today || onJob(x.kind));
-    return shown.length ? `<div class="hr-board">${shown.map((x) => `<article class="hr-post${x.data.level === 'urgent' ? ' urgent' : ''}">
-      <div class="hr-post-head">${x.data.level === 'urgent' ? '<span class="badge b-danger">สำคัญ / ด่วน</span>' : ''}<span class="muted small">${esc(dateTh(x.d1))}${x.d2 && x.d2 < today ? ' · หมดเวลาแสดงแล้ว' : ''}</span></div>
-      <h3>${esc(x.title)}</h3><p>${esc(x.data.body || '')}</p><div class="hr-post-foot"><span class="muted small">${esc(x.by_name || '')}</span>${acts(x)}</div></article>`).join('')}</div>`
+    const shown = newsSort(list.filter((x) => !x.d2 || x.d2 >= today || onJob(x.kind)));
+    return shown.length ? `<div class="hr-board">${shown.map((x) => { const c = coverOf(x); return `<article class="hr-post${x.data.level === 'urgent' ? ' urgent' : ''}${x.data.pin ? ' pinned' : ''}">
+      ${c ? `<button type="button" class="hr-post-cover" data-action="rec-news" data-id="${esc(x.id)}" aria-label="ดูประกาศ ${esc(x.title)}"><img data-pic="${esc('hr-files:' + c)}" alt="" loading="lazy"></button>` : ''}
+      <div class="hr-post-head">${x.data.pin ? `<span class="badge b-warning">${icon('pin', 'i12')} ปักหมุด</span>` : ''}${x.data.level === 'urgent' ? '<span class="badge b-danger">สำคัญ / ด่วน</span>' : ''}<span class="muted small">${esc(dateTh(x.d1))}${x.d2 && x.d2 < today ? ' · หมดเวลาแสดงแล้ว' : ''}</span></div>
+      <h3><button type="button" class="hr-post-title" data-action="rec-news" data-id="${esc(x.id)}">${esc(x.title)}</button></h3><p>${esc(x.data.body || '')}</p><div class="hr-post-foot"><span class="muted small">${esc(x.by_name || '')}</span>${acts(x)}</div></article>`; }).join('')}</div>`
       : UI.empty('ยังไม่มีประกาศ', 'newspaper');
+  }
+  // one ประกาศ in a window: big cover, text, files (board and home page)
+  function newsView(x) {
+    const c = coverOf(x);
+    const d = UI.dialog({
+      title: x.title, cancelLabel: 'ปิด',
+      body: `<p class="muted small">${icon('calendar', 'i12')} ${esc(dateTh(x.d1))} · ประกาศกลุ่มบริหารงานบุคคล${x.by_name ? ' · ' + esc(x.by_name) : ''}</p>
+        ${x.data.level === 'urgent' ? '<p><span class="badge b-danger">สำคัญ / ด่วน</span></p>' : ''}
+        ${c ? `<div class="dv-cover big"><img data-pic="${esc('hr-files:' + c)}" alt=""></div>` : ''}
+        ${x.data.body ? `<div class="dv-desc">${esc(x.data.body)}</div>` : ''}
+        ${(x.files || []).length ? `<div class="chips">${x.files.map((p, i) => `<button type="button" class="btn sm ghost" data-action="rec-file" data-path="${esc(p)}">${icon('paperclip', 'i16')} ไฟล์ ${i + 1}</button>`).join('')}</div>` : ''}`,
+    });
+    if (d && d.form) UI.hydratePhotos(d.form);
   }
   function hallCards(list) {
     return list.length ? `<div class="hr-hall">${list.map((x) => { const p = dirById.get(x.person_id) || dirByUser.get(x.user_id);
@@ -531,6 +549,7 @@
     'rec-new': async (b) => { await loadNames(); editDialog(b.dataset.kind, null); },
     'rec-edit': (b) => { const x = rec(b.dataset.id); if (x) editDialog(x.kind, x); },
     'rec-view': (b) => { const x = rec(b.dataset.id); if (x) viewDialog(x); },
+    'rec-news': (b) => { const x = rec(b.dataset.id); if (x) newsView(x); },
     'rec-act': (b) => { const x = rec(b.dataset.id); if (x) actDialog(x, b.dataset.act); },
     'rec-export': (b) => exportXlsx(b.dataset.kind),
     'rec-file': async (b) => { const u = (await Store.signedUrls('hr-files', [b.dataset.path])).get(b.dataset.path); if (u) window.open(u, '_blank', 'noopener'); else toast('เปิดไฟล์ไม่ได้'); },
@@ -543,5 +562,5 @@
     },
   };
 
-  window.Records = { page, ACTIONS, visible, KINDS, JOBS, _test: { KIND_JOB, readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
+  window.Records = { page, ACTIONS, visible, KINDS, JOBS, coverOf, newsSort, canRead, _test: { KIND_JOB, readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
 })();

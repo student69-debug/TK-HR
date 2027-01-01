@@ -193,7 +193,7 @@
       return { title: Sb.title(rest), html: '<div id="srb-root"></div>', after: () => Sb.mount(document.getElementById('srb-root'), rest, new URLSearchParams(q)) };
     },
     // ---- home
-    async ''() {
+    async ''(q) {
       const me = Store.me || await Store.loadMe().catch(() => null);
       const p = Store.profile;
       const now = today();
@@ -212,7 +212,9 @@
           </div>
           <div class="hr-hero-av">${UI.staffAvatar(p.id, name, 'lg')}</div>
         </section>`;
-      return { title: 'หน้าแรก', html: hero + (window.Push ? Push.slot() : '') + (me ? meDetail(me) : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`) };
+      // แจ้งเตือนของฉัน + ปฏิทินกลาง + ข่าว / ประกาศ (js/home.js, 27 Dec 2026); a failure there never blanks the home page
+      const dash = window.HomeDash ? await HomeDash.html(me, q || {}).catch(() => '') : '';
+      return { title: 'หน้าแรก', html: hero + (window.Push ? Push.slot() : '') + dash + (me ? meDetail(me) : `<div class="notice">${icon('info', 'i16')}<span>ยังไม่มีข้อมูลของคุณในทะเบียนบุคลากร · <a href="#/me">เพิ่มข้อมูลของฉัน</a> หรือรอเจ้าหน้าที่บุคคลเพิ่มให้</span></div>`) };
     },
 
     // ---- my own data

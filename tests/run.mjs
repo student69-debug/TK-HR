@@ -1362,6 +1362,74 @@ test('งานสารบรรณ (27 Dec 2026): shared saraban.js is a byte 
   assert.ok(/SKIP = \[[^\]]*'sb'/.test(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8')), 'team page skips sb');
   assert.ok(/sb: async \(q\) =>/.test(main) && /site: 'hr', dept: 'hr'/.test(main), 'page + init');
 });
+// ---- home: แจ้งเตือนของฉัน + ปฏิทินกลาง + ข่าวและประกาศ (js/home.js, 27 Dec 2026)
+test('home: retirement day = 30 Sep of the fiscal year; time left in years / months / days', () => {
+  assert.equal(HR.retireDate('1966-10-01'), '2026-09-30');
+  assert.equal(HR.retireDate('1966-10-02'), '2027-09-30');
+  assert.equal(HR.retireDate(''), null);
+  assert.deepEqual({ ...HR.timeLeft('2027-09-30', '2026-12-27') }, { y: 0, m: 9, d: 3, days: 277 });
+  assert.deepEqual({ ...HR.timeLeft('2030-01-05', '2026-12-27') }, { y: 3, m: 0, d: 9, days: 1105 });
+  assert.equal(HR.timeLeft('2026-12-01', '2026-12-27').days, -26);
+  assert.equal(HR.timeLeft('bad', '2026-12-27'), null);
+});
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const bad = '<img src=x onerror=1>';
+  const hctx = { console, Intl, window: {}, HR, Records: { coverOf: (x) => (x.files || []).find((f) => /\.(jpe?g|png)$/i.test(f)) || '' },
+    UI: { esc, icon: () => '', empty: (t) => t }, Store: { profile: { id: 'me' } } };
+  hctx.window.Leave = { KINDS: { sick: 'ลาป่วย' } };
+  vm.createContext(hctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/home.js', import.meta.url), 'utf8'), hctx);
+  const H = hctx.window.HomeDash._test;
+  const now = new Date('2026-12-27T05:00:00Z');
+  const me = { id: 'p1', staff_type: 'teacher_gov', birth_date: '1967-03-15' };
+  const lic = (d2, extra = {}) => ({ kind: 'license', user_id: 'me', status: 'open', title: bad, d2, data: {}, ...extra });
+  test('home alerts: retirement countdown, licence days left / expired / missing, escaped', () => {
+    let h = H.alertsHtml(me, [lic('2027-03-01')], now);
+    assert.ok(h.includes('เกษียณอายุราชการ') && h.includes('อีก 9 เดือน') && h.includes('2570'), 'retire FY 2027 = พ.ศ. 2570');
+    assert.ok(/hm-tile amber[^]*ใบอนุญาต[^]*อีก 64 วัน/.test(h), 'licence within 180 days = amber');
+    assert.ok(!h.includes(bad) && h.includes('&lt;img'), 'licence number escaped');
+    h = H.alertsHtml(me, [lic('2026-12-01')], now);
+    assert.ok(/hm-tile red[^]*หมดอายุแล้ว/.test(h));
+    h = H.alertsHtml(me, [lic('2031-01-01', { user_id: 'other' })], now);
+    assert.ok(h.includes('ยังไม่ได้บันทึก') && h.includes('data-kind="license"'), 'someone else\'s licence is not mine');
+    assert.equal(H.alertsHtml({ id: 'p2', staff_type: 'temp_employee' }, [], now), '', 'no tile for temporary staff without a licence');
+    assert.ok(H.alertsHtml({ id: 'p3', staff_type: 'teacher_gov' }, [], now).includes('ยังไม่มีวันเกิด'));
+    assert.equal(H.alertsHtml(null, [], now), '');
+  });
+  const d = { dev: { trainings: [{ name: bad, date_time_groups: [{ date: '2026-12-28', timeStart: '09:00' }] }], news: [{ id: 'n1', title: 'ข่าวพัฒนา', news_date: '2026-12-20', is_pinned: false, image_url: 'javascript:alert(1)' }] },
+    holidays: [{ day: '2026-12-31', name: 'สิ้นปี' }], leaves: [{ kind: 'sick', start_date: '2026-12-21', end_date: '2026-12-23', status: 'approved' }],
+    recs: [{ kind: 'trip', user_id: 'me', status: 'pending', title: 'ไปอบรม', d1: '2026-12-10', d2: '2026-12-11', data: {} },
+      { kind: 'trip', user_id: 'x', person_id: 'y', status: 'approved', title: 'ของคนอื่น', d1: '2026-12-12', data: {} },
+      { kind: 'meeting', status: 'open', title: 'ประชุมครู', d1: '2026-12-15', data: { time: '15:30' } },
+      { id: 'r1', kind: 'news', status: 'open', title: bad, d1: '2026-12-01', data: { pin: true }, files: ['r1/f-1.png'] },
+      { id: 'r2', kind: 'news', status: 'open', title: 'หมดเวลา', d1: '2026-11-01', d2: '2026-11-30', data: {} }] };
+  test('home calendar: trainings, holidays, own leaves (each day), own trips only, meetings; escaped', () => {
+    const ev = H.events(d, me);
+    const by = (s) => Array.from(ev.filter((e) => e.src === s), (e) => e.date);
+    assert.deepEqual(by('leave'), ['2026-12-21', '2026-12-22', '2026-12-23']);
+    assert.deepEqual(by('trip'), ['2026-12-10', '2026-12-11'], 'only my own trips');
+    assert.deepEqual(by('meet'), ['2026-12-15']); assert.deepEqual(by('hol'), ['2026-12-31']); assert.deepEqual(by('train'), ['2026-12-28']);
+    const c = H.calHtml(ev, { m: '2026-12', d: '2026-12-28' }, now);
+    assert.ok(!c.day.includes(bad) && c.day.includes('&lt;img'));
+    assert.ok(c.cal.includes('dv-cell hm-cell today') && /hol" href/.test(c.cal), 'today + holiday cell');
+    assert.equal(H.eachDay('2026-12-01', '2027-12-01').length, 62, 'a wrong end date cannot flood the calendar');
+  });
+  test('home news: both sources, pinned first, expired hidden, unsafe picture link dropped, escaped', () => {
+    const items = H.newsItems(d, now);
+    assert.deepEqual(Array.from(items, (x) => x.id), ['r1', 'n1']);
+    assert.equal(items[1].img, '', 'javascript: picture dropped');
+    const h = H.newsHtml(items);
+    assert.ok(!h.includes(bad) && h.includes('data-action="rec-news"') && h.includes('data-action="dev-news"') && h.includes('hr-files:r1/f-1.png'));
+  });
+  test('home: wired into the staff home, loaded before main.js, board has pin + cover', () => {
+    assert.ok(main.includes('HomeDash.html(me, q || {})') && main.includes("async ''(q)"));
+    assert.ok(html.indexOf('js/home.js') > html.indexOf('js/develop.js') && html.indexOf('js/home.js') < html.indexOf('js/main.js'));
+    const rec = fs.readFileSync(new URL('../js/records.js', import.meta.url), 'utf8');
+    assert.ok(rec.includes("f('pin', 'ปักหมุดไว้บนสุด") && rec.includes("'rec-news'") && rec.includes('hr-files:'));
+    assert.ok(store.includes(".eq('user_id', this.profile.id)") && store.includes('this.myLeaves = null'), 'own leaves only, reset after a leave write');
+  });
+}
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
