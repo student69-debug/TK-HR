@@ -46,7 +46,7 @@
     return out;
   }
 
-  const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name';
+  const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name,checked_at,checked_by';
 
   const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name,join_pending,join_code_id,win';
   const CODE_COLS = 'id,code,label,year,term,start_date,end_date,expires_at,max_uses,used,active,by_name,created_at';   // registration codes (hr_intern_codes, intern job only by RLS)
@@ -203,6 +203,9 @@
       this.teamPhotos = new Map(check(await sb.from('hr_team_photos').select('person_id,url')).map((r) => [r.person_id, r.url]));
       return this.teamPhotos;
     },
+    // รูปบุคลากร via Google Apps Script → Drive (1 Jan 2027): settings readable by hr_admin only
+    async teamDriveGet() { return check(await sb.rpc('hr_team_drive_get')); },
+    async teamDriveSet(url, secret) { check(await sb.rpc('hr_team_drive_set', { p_url: url || null, p_secret: secret || null })); },
     async setTeamPhoto(person, url) { check(await sb.rpc('hr_team_photo', { p_person: person, p_url: url || null })); this.teamPhotos = null; },
     async loadDirectory(fresh) {
       if (this.directory && !fresh) return this.directory;
@@ -218,6 +221,27 @@
       if (row && row.user_id === this.profile.id) this.me = row;
       this.directory = null;
       return id;
+    },
+    // งานส่งเสริม PA (1 Jan 2027): hr_pa = own row (or all for the PA job, by RLS), hr_pa_rounds = every staff member
+    pa: null, paRounds: null,
+    async loadPa(fresh) {
+      if (this.pa && !fresh) return this.pa;
+      const [rows, rounds] = await Promise.all([
+        sb.from('hr_pa').select('person_id,rank_date,plan,waiting,cond,topic,due_override,note,updated_at,updated_by_name').limit(2000),
+        sb.from('hr_pa_rounds').select('id,day,at_time,title,place,people,by_name,updated_at').order('day', { ascending: false }).limit(300)]);
+      this.pa = check(rows); this.paRounds = check(rounds);
+      return this.pa;
+    },
+    async paSave(p) { check(await sb.rpc('hr_pa_save', { p })); this.pa = null; },
+    async paRoundSave(p) { check(await sb.rpc('hr_pa_round_save', { p })); this.pa = null; },
+    async paRoundDelete(id) { check(await sb.rpc('hr_pa_round_delete', { p_id: id })); this.pa = null; },
+    // the people job marks a person's data as checked (1 Jan 2027); the edit stamp stays, so open forms still save
+    async confirmPerson(id) {
+      check(await sb.rpc('hr_person_confirm', { p_id: id }));
+      const row = check(await sb.from('hr_people').select(PEOPLE_COLS).eq('id', id))[0];
+      if (row && this.people) { const i = this.people.findIndex((x) => x.id === id); if (i >= 0) this.people[i] = row; }
+      if (row && row.user_id === this.profile.id) this.me = row;
+      return row;
     },
     async seedFromAccounts() { const n = check(await sb.rpc('hr_seed_from_accounts')); this.people = null; this.directory = null; return n; },
     async importPeople(rows) { const r = check(await sb.rpc('hr_import', { p_rows: rows })); this.people = null; this.directory = null; return r; },

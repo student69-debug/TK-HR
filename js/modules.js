@@ -42,6 +42,8 @@
       { k: 'rank', route: 'r?k=rank', show: () => Records.visible('rank'), icon: 'award', label: 'ส่งเสริมการประเมินวิทยฐานะ', plan: [
         'Checklist เอกสาร และชั่วโมง PLC / อบรม',
         'แถบติดตามสถานะการขอมี / เลื่อนวิทยฐานะ'] },
+      // PA (1 Jan 2027): every teacher fills own (คศ.1 up); the PA job sees everyone and arranges presentations — js/pa.js
+      { k: 'pa', route: 'pa', icon: 'presentation', label: 'งานส่งเสริมข้อตกลงในการพัฒนางาน (PA)' },
       { k: 'decoration', route: 'r?k=decoration', show: () => Records.visible('decoration'), icon: 'medal', label: 'เครื่องราชอิสริยาภรณ์', plan: [
         'คัดกรองผู้มีสิทธิ์ตามเกณฑ์อายุงานและชั้นตราเดิม',
         'ประวัติการได้รับเครื่องราชฯ ของแต่ละคน'] },

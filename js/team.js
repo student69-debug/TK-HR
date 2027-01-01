@@ -33,6 +33,74 @@
   const okUrl = (u) => /^https:\/\/[^\s"'<>\\]+$/.test(u) && u.length >= 12 && u.length <= 600;
 
   let dir = new Map(), rows = [], photos = new Map();
+
+  /* ---- drag a picture onto a card (owner, 1 Jan 2027: "drag ภาพมาวางได้ โดยใช้ GAS เป็นตัวกลาง กับไดร์ฟ … คนที่เห็นแค่ผู้ดูแลเว็บ TK HR")
+     the admin's own Apps Script web app saves the JPEG in Drive and shares it "anyone with the link"; the card shows it through lh3 */
+  let drive;   // undefined = not loaded, null = not set up
+  const driveId = (u) => ((String(u || '').match(/^https:\/\/lh3\.googleusercontent\.com\/d\/([\w-]{10,})/) || [])[1] || '');
+  const randSecret = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  const toB64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('อ่านไฟล์ไม่ได้')); r.readAsDataURL(blob); });
+  const GAS_OK = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,200}\/exec$/;
+  async function loadDrive() { if (drive === undefined) drive = await Store.teamDriveGet().catch(() => null); return drive; }
+  function driveSetup(after) {
+    const secret = (drive && drive.secret) || randSecret();
+    const d = UI.dialog({
+      title: 'ที่เก็บรูปบุคลากร (Google Drive)', size: 'lg', submitLabel: 'บันทึก',
+      body: `<p class="muted small">รูปที่ลากมาวางจะเก็บในโฟลเดอร์ "TK HR รูปบุคลากร" ของบัญชี Google ที่สร้างสคริปต์ และแชร์แบบ "ทุกคนที่มีลิงก์ดูได้" เพื่อให้การ์ดแสดงรูป (ทำครั้งเดียว)</p>
+        <ol class="tm-steps">
+          <li>เปิด <a href="https://script.google.com/home/start" target="_blank" rel="noopener">script.google.com</a> ด้วยบัญชีที่จะเก็บรูป → <b>โปรเจกต์ใหม่</b></li>
+          <li>ลบโค้ดเดิม แล้ว <button type="button" class="btn sm blue" id="tm-copy">${icon('copy', 'i16')} คัดลอกโค้ดสคริปต์</button> ไปวาง (รหัสลับใส่ให้แล้ว) → บันทึก</li>
+          <li><b>ทำให้ใช้งานได้ → การทำให้ใช้งานได้รายการใหม่</b> → ประเภท <b>เว็บแอป</b> · เรียกใช้ในฐานะ <b>ฉัน</b> · ผู้มีสิทธิ์เข้าถึง <b>ทุกคน</b> → กดอนุญาตสิทธิ์</li>
+          <li>คัดลอก <b>URL ของเว็บแอป</b> (ลงท้ายด้วย /exec) มาวางด้านล่าง</li></ol>
+        <div class="field"><label for="tm-gas">URL ของเว็บแอป</label><input class="input" id="tm-gas" name="url" type="url" maxlength="260" value="${esc((drive && drive.url) || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+          <span class="help">เว้นว่างแล้วบันทึก = ยกเลิกการเชื่อม (รูปเดิมยังอยู่) · บัญชีโรงเรียนที่ห้ามแชร์ "ทุกคนที่มีลิงก์" จะเปิดรูปไม่ได้ ให้ใช้บัญชีที่แชร์ได้</span></div>
+        ${drive && drive.set_by ? `<p class="muted small">ตั้งค่าล่าสุดโดย ${esc(drive.set_by)} · ${esc(UI.fmtDate(drive.set_at, true))}</p>` : ''}`,
+      onSubmit: async (v) => {
+        const url = (v.url || '').trim();
+        if (url && !GAS_OK.test(url)) throw new Error('URL ต้องเป็นเว็บแอป Apps Script ที่ลงท้ายด้วย /exec');
+        await Store.teamDriveSet(url, url ? secret : null);
+        drive = url ? { url, secret } : null;
+        toast(url ? 'บันทึกแล้ว · ลากรูปมาวางบนการ์ดได้เลย' : 'ยกเลิกการเชื่อมแล้ว');
+        if (url && after) after(); else App.render();
+      },
+    });
+    d.form.querySelector('#tm-copy').addEventListener('click', async () => {
+      try {
+        const code = await (await fetch('docs/gas/team-photos.gs', { cache: 'no-store' })).text();
+        await navigator.clipboard.writeText(code.replace('__SECRET__', secret));
+        toast('คัดลอกโค้ดแล้ว');
+      } catch { toast('คัดลอกไม่ได้ ลองใหม่อีกครั้ง'); }
+    });
+  }
+  async function upload(pid, file) {
+    if (!file || !/^image\//.test(file.type)) throw new Error('ลากไฟล์รูปภาพ (JPG / PNG)');
+    if (file.size > 20 * 1024 * 1024) throw new Error('รูปใหญ่เกิน 20 MB');
+    const blob = await UI.squareImage(file, 800, 0.85);
+    const body = JSON.stringify({ secret: drive.secret, name: 'staff-' + pid.slice(0, 8), data: await toB64(blob), old: driveId(photos.get(pid)) });
+    let j;
+    try { j = await (await fetch(drive.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body })).json(); }
+    catch { throw new Error('ติดต่อสคริปต์ Google ไม่ได้ · ตรวจ URL และการ Deploy (ผู้มีสิทธิ์เข้าถึง = ทุกคน)'); }
+    if (!j || !j.ok || !/^[\w-]{10,}$/.test(j.id || '')) throw new Error((j && j.error) || 'อัปโหลดไม่สำเร็จ');
+    const url = `https://lh3.googleusercontent.com/d/${j.id}=w800`;
+    await Store.setTeamPhoto(pid, url);
+    photos.set(pid, url);
+    return url;
+  }
+  // the one entry for a dropped / picked picture: asks for the set-up first when there is none
+  async function take(pid, file, done) {
+    if (!Store.isAdmin()) return;
+    await loadDrive();
+    if (!drive) return driveSetup(() => take(pid, file, done));
+    const name = pname(dir.get(pid));
+    toast('กำลังอัปโหลดรูปของ ' + name + ' …');
+    try { await upload(pid, file); toast('บันทึกรูปแล้ว'); if (done) done(); App.render(); }
+    catch (e) { toast(e.message || 'อัปโหลดไม่สำเร็จ'); }
+  }
+  function bindDrop(el, pid, done) {
+    ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); el.classList.add('tm-over'); }));
+    ['dragleave', 'drop'].forEach((ev) => el.addEventListener(ev, () => el.classList.remove('tm-over')));
+    el.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (!f) return; e.preventDefault(); take(pid, f, done); });
+  }
   async function load() {
     const [d, r, ph] = await Promise.all([Store.loadDirectory().catch(() => []), Store.loadRecords(['team']), Store.loadTeamPhotos().catch(() => new Map())]);
     dir = new Map(d.map((p) => [p.id, p]));
@@ -43,9 +111,9 @@
 
   function card(x) {
     const p = dir.get(x.person_id), name = pname(p), url = photos.get(x.person_id);
-    const acts = (Store.isAdmin() ? `<button type="button" class="tm-act" data-action="team-photo" data-person="${esc(x.person_id)}" title="ใส่ลิงก์รูป" aria-label="ใส่ลิงก์รูปของ ${esc(name)}">${icon('image-plus')}</button>` : '')
+    const acts = (Store.isAdmin() ? `<button type="button" class="tm-act" data-action="team-photo" data-person="${esc(x.person_id)}" title="ใส่รูป (ลากมาวาง / เลือกไฟล์ / ลิงก์)" aria-label="ใส่รูปของ ${esc(name)}">${icon('image-plus')}</button>` : '')
       + (Store.isAdmin() ? `<button type="button" class="tm-act" data-action="team-del" data-id="${esc(x.id)}" title="นำออก" aria-label="นำ ${esc(name)} ออกจาก${esc(jobLabel(x.data.job))}">${icon('x')}</button>` : '');
-    return `<li class="tm-card"><div class="tm-photo"><span class="tm-ini" aria-hidden="true">${esc(UI.staffInitial(name))}</span>
+    return `<li class="tm-card"${Store.isAdmin() ? ` data-person="${esc(x.person_id)}"` : ''}><div class="tm-photo"><span class="tm-ini" aria-hidden="true">${esc(UI.staffInitial(name))}</span>
         ${url ? `<img src="${esc(url)}" alt="${esc(name)}" loading="lazy" referrerpolicy="no-referrer">` : ''}${acts ? `<div class="tm-acts">${acts}</div>` : ''}</div>
       <div class="tm-info"><b>${esc(name)}</b><span>${esc(x.title)}</span></div></li>`;
   }
@@ -74,10 +142,13 @@
     const empty = !lead && !mods ? `<div class="card">${UI.empty(term ? 'ไม่พบชื่อหรืองานที่ค้นหา' : 'ยังไม่ได้จัดผู้รับผิดชอบงาน', term ? 'search-x' : 'users')}</div>` : '';
     return {
       title: 'แนะนำบุคลากรกลุ่มงาน', html: search + lead + mods + empty,
+      actions: Store.isAdmin() ? `<button class="btn blue" data-action="team-drive">${icon('hard-drive', 'i16')} ที่เก็บรูป (Google Drive)</button>` : '',
       after: () => {
         App.bindFilter('#/team');
         // a picture that does not load (wrong link, Drive file not shared) leaves the initial behind
         document.querySelectorAll('.tm-photo img').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
+        // ผู้ดูแลเว็บ: drop a picture on a card
+        if (Store.isAdmin()) document.querySelectorAll('.tm-card[data-person]').forEach((li) => bindDrop(li, li.dataset.person));
       },
     };
   }
@@ -118,7 +189,9 @@
     if (!p) return;
     const d = UI.dialog({
       title: 'รูปบุคลากร · ' + pname(p), size: 'sm', submitLabel: 'บันทึก',
-      body: `<div class="tm-preview"><span class="tm-ini" aria-hidden="true">${esc(UI.staffInitial(pname(p)))}</span>${cur ? `<img src="${esc(cur)}" alt="" referrerpolicy="no-referrer">` : ''}</div>
+      body: `<div class="tm-drop" id="tm-drop">${icon('image-up', 'i20')}<span>ลากรูปมาวางที่นี่ หรือ</span><button type="button" class="btn sm blue" id="tm-pick">เลือกไฟล์รูป</button><input type="file" accept="image/*" id="tm-file" hidden>
+          <span class="muted small">เก็บใน Google Drive ของผู้ดูแล · ย่อเป็นรูปจัตุรัสให้เอง</span></div>
+        <div class="tm-preview"><span class="tm-ini" aria-hidden="true">${esc(UI.staffInitial(pname(p)))}</span>${cur ? `<img src="${esc(cur)}" alt="" referrerpolicy="no-referrer">` : ''}</div>
         <div class="field"><label for="tm-url">ลิงก์รูป (https://)</label><input class="input" id="tm-url" name="url" type="url" maxlength="600" value="${esc(cur)}" placeholder="https://drive.google.com/file/d/…" autocomplete="off">
           <span class="help">วางลิงก์รูปภาพ หรือลิงก์แชร์ไฟล์ Google Drive (ไฟล์ต้องแชร์แบบ "ทุกคนที่มีลิงก์") · เว้นว่างแล้วบันทึก = ลบรูป · รูปจัตุรัสจะพอดีการ์ดที่สุด</span></div>`,
       onSubmit: async (v) => {
@@ -142,6 +215,11 @@
     };
     let t;
     inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(show, 300); });
+    // drop or pick a file = upload through the admin's Apps Script to Drive, then close
+    const drop = d.form.querySelector('#tm-drop'), file = d.form.querySelector('#tm-file');
+    bindDrop(drop, pid, d.close);
+    d.form.querySelector('#tm-pick').addEventListener('click', () => file.click());
+    file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; if (f) take(pid, f, d.close); });
   }
 
   /* ---------------------------------------------------------------- jobs of ONE person (user, 19 Dec 2026, screenshot of ตั้งสิทธิ์ TK HR: "ทำไมไม่มีฝ่ายงานให้เลือก" → "เอาเลย")
@@ -194,6 +272,7 @@
   const ACTIONS = {
     'team-add': async (b) => { await load(); addDialog(b.dataset.job); },
     'team-photo': async (b) => { await load(); photoDialog(b.dataset.person); },
+    'team-drive': async () => { await loadDrive(); driveSetup(); },
     'team-del': async (b) => {
       const x = rows.find((r) => r.id === b.dataset.id);
       if (!x) return;
@@ -205,5 +284,5 @@
     },
   };
 
-  window.Team = { page, ACTIONS, load, personJobsHtml, bindPersonJobs, savePersonJobs, jobCount, _test: { HIDDEN, NO_PAGE, personOf, jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
+  window.Team = { page, ACTIONS, load, personJobsHtml, bindPersonJobs, savePersonJobs, jobCount, _test: { driveId, GAS_OK, HIDDEN, NO_PAGE, personOf, jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
 })();

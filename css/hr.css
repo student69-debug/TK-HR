@@ -401,6 +401,11 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .hr-gate-note b{font:600 16px var(--font-display);color:var(--navy-900)}
 .hr-gate-note p{margin:6px 0 0;line-height:1.6}
 @media (max-width:640px){.hr-gate-note{margin:8px 12px 14px;padding:14px}}
+html[data-theme=dark] .hr-gate-note{background:rgba(255,255,255,.05);border-color:rgba(255,120,120,.22)}
+html[data-theme=dark] .hr-gate-note>svg{color:#FF6B72}
+html[data-theme=dark] .hr-gate-note b{color:#FFB3B6}
+html[data-theme=dark] .hr-gate-note p{color:#D9D3E0}
+html[data-theme=dark] .hr-gate-note p.muted{color:#A79FB2}
 /* menu search under หน้าแรก */
 .nav-search{position:relative;margin:6px 0 4px}
 .nav-search>span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ink-400);display:flex;pointer-events:none}
@@ -442,6 +447,14 @@ a.card.stat:hover,a.stat.link:hover{transform:translateY(-2px);border-color:var(
 .tm-act svg{width:18px;height:18px}
 .tm-none{margin:0}
 .tm-preview{max-width:240px;margin:0 auto 14px;border-radius:16px}
+/* drag a picture onto a card / the dialog (hr_admin, 1 Jan 2027) */
+.tm-drop{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;text-align:center;padding:16px;margin-bottom:14px;border:2px dashed rgba(166,0,0,.35);border-radius:16px;background:rgba(166,0,0,.04)}
+.tm-drop>.muted{flex-basis:100%}
+.tm-drop.tm-over,.tm-card.tm-over{outline:3px dashed #A60000;outline-offset:-3px;background:rgba(166,0,0,.08)}
+.tm-steps{padding-left:20px;display:grid;gap:8px;margin:10px 0 14px}
+.tm-steps .btn{vertical-align:middle}
+html[data-theme=dark] .tm-drop{border-color:rgba(255,120,120,.35);background:rgba(255,255,255,.04)}
+@media (max-width:640px){.tm-drop .btn{min-height:44px}}
 @media (max-width:640px){
   .tm-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .tm-sec-head h3{font-size:17px}
@@ -1252,3 +1265,19 @@ html[data-theme=dark] .topbar .hr-uchip .avatar{background:rgba(255,77,85,.18);c
   html[data-theme=dark] .hm-f:not([class*=" s-"]).on{background:#A60000}}
 .dr-pacell{display:inline-flex;flex-wrap:wrap;gap:4px;min-width:132px}
 .dr-head{flex-wrap:wrap;gap:8px}.dr-head>h3{flex:1 1 240px;min-width:0}.dr-head .actions{display:flex;flex-wrap:wrap;gap:8px}
+
+/* งานส่งเสริม PA (1 Jan 2027) */
+.pa-who{display:flex;flex-direction:column;gap:2px;margin:0 0 12px}
+.pa-calc{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pa-calc>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:rgba(166,0,0,.07)}
+.pa-calc b{font-size:16px}
+label.chip-radio{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border:1px solid rgba(127,127,127,.35);border-radius:999px;cursor:pointer}
+label.chip-radio:has(input:checked){border-color:#A60000;background:rgba(166,0,0,.08);font-weight:600}
+.pa-order{margin:8px 0 0;padding-left:24px;display:grid;gap:6px}
+.pa-order>li>b{display:block}
+.pa-order.edit{padding-left:28px}
+.pa-order.edit>li{display:flex;align-items:center;gap:4px}
+.pa-order.edit>li .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.pa-add{display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px}
+.pa-round.past{opacity:.75}
+@media (max-width:640px){.pa-add{grid-template-columns:1fr}.pa-calc{grid-template-columns:1fr}label.chip-radio{min-height:44px}}
