@@ -1515,6 +1515,95 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(store.includes(".eq('user_id', this.profile.id)") && store.includes('this.myLeaves = null'), 'own leaves only, reset after a leave write');
   });
 }
+// ---- School Connex parser (js/scx.js, 1 Jan 2027): the two SCX exports → rows; made-up data only
+{
+  const sctx = { console, window: {} };
+  vm.createContext(sctx);
+  try { vm.runInContext(fs.readFileSync(new URL('../js/scx.js', import.meta.url), 'utf8'), sctx); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const S = sctx.window.SCX;
+  const plain = (v) => JSON.parse(JSON.stringify(v));  // objects from the vm have another prototype
+  const row = (cells, n = 13) => Array.from({ length: n }, (_, k) => cells[k] ?? '');
+  const day = (label, i = '-', lm = '-', o = '-') => row({ 0: label, 4: i, 5: lm, 7: i === '-' ? '' : 'ประตู 1', 10: o, 11: '-', 12: o === '-' ? '' : 'ประตู 2' });
+  const timeFile = (days) => [
+    row({ 0: 'รายงานสรุปการบันทึกเวลาเข้า-ออกโรงเรียน รายบุคคล ย้อนหลัง' }),
+    row({ 0: 'รหัสประจำตัว', 1: 'ชื่อ-นามสกุล', 4: 'เวลาเข้า', 7: 'เครื่องสแกน', 10: 'เวลาออก', 12: 'เครื่องสแกน' }),
+    row({ 0: 'แผนก ทดสอบ' }),
+    row({ 0: 'หัวกลุ่ม', 4: 'เวลาเข้า-ออกงาน : 08:00 - 15:20 น.' }),
+    ...days,
+  ];
+  test('SCX parser: time file', () => {
+    const rows = timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('30 พฤศจิกายน 2569', '07:41 น.', '-', '15:32 น.'),
+      day('1 ธันวาคม 2569', '08:12 น.', '12', '-'),
+      day('2 ธันวาคม 2569'),
+      row({ 0: '69002', 1: 'นางสาวตัวอย่าง ระบบ' }),
+      day('1 ธันวาคม 2569 (วันหยุดทดสอบ)', '-', '-', '16:00 น.'),
+    ]);
+    assert.equal(S.detect(rows), 'time');
+    const t = plain(S.parseTime(rows));
+    assert.equal(t.d1, '2026-11-30'); assert.equal(t.d2, '2026-12-02');
+    assert.equal(t.rows.length, 3, 'blank day dropped');
+    assert.deepEqual(t.rows[0], { c: '69001', d: '2026-11-30', i: '07:41', lm: null, o: '15:32', di: 'ประตู 1', do: 'ประตู 2' });
+    assert.deepEqual(t.rows[1], { c: '69001', d: '2026-12-01', i: '08:12', lm: 12, o: null, di: 'ประตู 1', do: null });
+    assert.deepEqual(t.rows[2], { c: '69002', d: '2026-12-01', i: null, lm: null, o: '16:00', di: null, do: 'ประตู 2' });
+    assert.deepEqual(t.codes[0], { c: '69001', n: 'นายสมมติ ทดสอบ', dp: 'แผนก ทดสอบ', f: '2026-11-30', l: '2026-12-02' });
+    assert.deepEqual(t.codes[1], { c: '69002', n: 'นางสาวตัวอย่าง ระบบ', dp: 'แผนก ทดสอบ', f: '2026-12-01', l: '2026-12-01' });
+    assert.deepEqual(t.skipped, []);
+    assert.deepEqual(plain(S.parseTime(rows)), t, 'the same file gives the same rows');
+  });
+  const leaveRow = (no, form, d1, d2, amt, kind, detail, proof) => row({ 0: no, 1: form, 4: d1, 5: d2, 6: amt, 7: kind, 8: detail, 9: proof, 12: '1/11/2026', 14: 'ผู้ยื่น', 15: '2/11/2026', 16: 'ผู้อนุมัติ สมมติ' }, 17);
+  test('SCX parser: leave file', () => {
+    const rows = [
+      row({ 0: 'ประเภทการลา :' }, 17),
+      row({ 11: 'ข้อมูล ณ วันที่ ', 13: '01 พฤศจิกายน 2569 ถึง 30 พฤศจิกายน 2569' }, 17),
+      row({ 0: 'ลำดับ', 1: 'รูปแบบการลา', 4: 'ตั้งแต่วันที่', 5: 'ถึงวันที่', 6: 'จำนวน', 7: 'ประเภทการลา', 8: 'รายละเอียดเพิ่มเติม', 9: 'หลักฐานประกอบ', 12: 'วันที่ยื่นคำร้อง', 16: 'ผุ้อนุมัติ' }, 17),
+      row({ 0: 'แผนก ทดสอบ' }, 17),
+      row({ 0: '69001  สมมติ ทดสอบ' }, 17),
+      leaveRow('1', 'เต็มวัน', '19/10/2026', '27/02/2027', '90.00 วัน', 'ลาคลอด', '', 'มี'),
+      leaveRow('2', 'ครึ่งวันบ่าย', '5/11/2026', '5/11/2026', '2.33 ชั่วโมง', 'ลาป่วย', 'ไปหาหมอ <b>', 'ไม่มี'),
+    ];
+    assert.equal(S.detect(rows), 'leave');
+    const l = plain(S.parseLeave(rows));
+    assert.equal(l.d1, '2026-11-01', 'range from the title, not the rows'); assert.equal(l.d2, '2026-11-30');
+    assert.deepEqual(l.rows[0], { c: '69001', form: 'เต็มวัน', d1: '2026-10-19', d2: '2027-02-27', amt: 90, unit: 'day', kind: 'ลาคลอด', proof: true, filed: '2026-11-01', appr: '2026-11-02', by: 'ผู้อนุมัติ สมมติ' });
+    assert.equal(l.rows[1].amt, 2.33); assert.equal(l.rows[1].unit, 'hour'); assert.equal(l.rows[1].proof, false);
+    assert.equal(l.rows.length, 2); assert.deepEqual(l.skipped, []);
+    assert.ok(!JSON.stringify(l).includes('ไปหาหมอ'), 'detail column never read');
+  });
+  test('SCX parser: bad rows are skipped with a reason', () => {
+    const t = S.parseTime(timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('31 กุมภาพันธ์ 2569', '07:00 น.'),
+      day('1 ธันวาคม 2569', '25:99 น.'),
+      day('2 ธันวาคม 2569', '07:00 น.'),
+    ]));
+    assert.equal(t.skipped.length, 2);
+    assert.ok(t.skipped.every((x) => x.row > 0 && x.why));
+    assert.equal(t.rows.length, 1);
+    assert.equal(S.thaiDate('31 กุมภาพันธ์ 2569'), ''); assert.equal(S.dmy('31/02/2026'), ''); assert.equal(S.dmy('26/10/2026'), '2026-10-26');
+    assert.equal(S.detect([['อย่างอื่น']]), null);
+  });
+  test('SCX name matching', () => {
+    assert.equal(S.norm('นางสาวสมหญิง  ใจดี'), S.norm('สมหญิง ใจดี'));
+    assert.equal(S.norm('Mr. John  Smith'), 'john smith');
+    assert.equal(S.norm('ว่าที่ร้อยตรีหญิงก ข'), 'ก ข');
+    assert.equal(S.norm('ว่าที่ ร.ต.หญิง ก ข'), 'ก ข');
+    assert.equal(S.norm('ครู เเก้ว นํ้าใจ'), S.norm('แก้ว น้ำใจ'));
+    assert.equal(S.norm('Mrinal Das'), 'mrinal das');
+    const p = (id, first_name, last_name, scx_code = null) => ({ id, prefix: 'นาย', first_name, last_name, scx_code });
+    const got = plain(S.suggest(
+      [{ c: '69001', n: 'นายเอก ใจดี' }, { c: '69002', n: 'นางซ้ำ ชื่อเดิม' }, { c: '69003', n: 'นางสาวดวง สกุลใหม่' }, { c: '69004', n: 'Mr. Nobody Here' }],
+      [p('a', 'เอก', 'ใจดี'), p('b', 'ซ้ำ', 'ชื่อเดิม'), p('c', 'ซ้ำ', 'ชื่อเดิม'), p('d', 'ดวง', 'สกุลเก่า'), p('e', 'อื่น', 'คน')]));
+    assert.deepEqual(got, [
+      { c: '69001', id: 'a', how: 'exact', ids: [] }, { c: '69002', id: null, how: 'dup', ids: ['b', 'c'] },
+      { c: '69003', id: 'd', how: 'first', ids: [] }, { c: '69004', id: null, how: 'none', ids: [] }]);
+    const more = plain(S.suggest(
+      [{ c: '69005', n: 'หนึ่ง กลาง ท้าย' }, { c: '69006', n: 'ชื่อใหม่ สกุลคง' }, { c: '69007', n: 'เอก ใจดี' }],
+      [p('f', 'หนึ่ง', 'ท้าย'), p('g', 'ชื่อเก่า', 'สกุลคง'), p('h', 'เอก', 'ใจดี', '69007')]));
+    assert.deepEqual(more.map((x) => [x.how, x.id]), [['parts', 'f'], ['last', 'g'], ['linked', 'h']]);
+  });
+}
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
