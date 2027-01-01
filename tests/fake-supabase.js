@@ -132,7 +132,7 @@
   const scxCodes = people.slice(0, 12).map((p, i) => ({ code: p.scx_code, name: i === 2 ? full(p) + ' <b>x</b>' : full(p), dept: p.dept, first_day: scxFrom, last_day: today }));
   const scxOffdays = [{ id: 'of0', d1: iso(10), d2: iso(8), kind: 'online', note: 'สอนออนไลน์ <ทดสอบ>', by_name: 'เจ้าหน้าที่ทดสอบ', updated_at: '2026-12-15T02:00:00Z' }];
   const workdays = Array.from({ length: 31 }, (_, k) => iso(k + 1)).filter((d) => weekday(d) && !holidays.some((h) => h.day === d)); // newest first, before today
-  const lv = (i, code, form, a, b, amt, unit, kind) => ({ id: 'sl' + i, code, form, d1: a, d2: b, amt, unit, kind, proof: i === 0, filed: a, appr: b });
+  const lv = (i, code, form, a, b, amt, unit, kind) => ({ id: 'sl' + i, code, form, d1: a, d2: b, amt, unit, kind, proof: i === 0, filed: a, filed_on: a, appr: b });
   const scxLeaves = [lv(0, '69001', 'เต็มวัน', workdays[3], workdays[2], 2, 'day', 'ลาป่วย'), lv(1, '69001', 'ครึ่งวันเช้า', workdays[14], workdays[14], 0.5, 'day', 'ลากิจส่วนตัว'),
     lv(2, '69002', 'รายชั่วโมง', workdays[1], workdays[1], 2, 'hour', 'ลากิจส่วนตัว'), lv(3, '69003', 'เต็มวัน', workdays[12], workdays[8], 5, 'day', 'ลาคลอดบุตร'),
     lv(4, '69004', 'เต็มวัน', workdays[4], workdays[4], 1, 'day', 'ลากิจส่วนตัว <ทดสอบ>')];

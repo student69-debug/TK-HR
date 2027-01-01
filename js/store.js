@@ -582,7 +582,7 @@
     async scxLeavesInRange(d1, d2) {
       const out = [];
       for (let from = 0; ; from += 1000) {
-        const rows = await this.scxRead(sb.from('hr_scx_leaves').select('id,code,d1,d2').lte('d1', d2).gte('d2', d1).order('id').range(from, from + 999), []);
+        const rows = await this.scxRead(sb.from('hr_scx_leaves').select('id,code,d1,d2,form,kind,amt,filed_on').lte('d1', d2).gte('d2', d1).order('id').range(from, from + 999), []);
         out.push(...rows);
         if (rows.length < 1000) return out;
       }

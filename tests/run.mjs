@@ -1717,6 +1717,93 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     await assert.rejects(S.scxSummary(d1, d2), /gone/, 'any other error is not swallowed');
   });
 }
+// ---- attendance import page (js/attend.js, 1 Jan 2027): the guard before data is replaced, escaping, day chunks; made-up data only
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const imports = [];
+  const actx = { console, UI: { esc, icon: () => '', fmtDate: (d) => String(d).slice(0, 10), toast() {}, empty: (t) => t },
+    Store: { job: (j) => j === 'leave', scxImports: async () => imports } };
+  actx.window = actx; vm.createContext(actx);
+  try { vm.runInContext(fs.readFileSync(new URL('../js/attend.js', import.meta.url), 'utf8'), actx); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const A = actx.Attend;
+  const codes = (n) => Array.from({ length: n }, (_, i) => ({ c: String(10000 + i), n: 'คนทดสอบ ' + i, dp: 'กลุ่มสาระทดสอบ', f: '2026-12-01', l: '2026-12-31' }));
+  const time = (n, d2 = '2026-12-31') => ({ d1: '2026-12-01', d2, codes: codes(n), rows: [{ c: '10000', d: '2026-12-01', i: '07:30', lm: null, o: '16:30' }], skipped: [] });
+  const existing = { codesInRange: codes(289).map((x) => x.c), lastDay: '2026-12-31', leavesInRange: [] };
+  const leaveRow = (k) => ({ c: '10000', form: 'เต็มวัน', d1: '2026-12-0' + k, d2: '2026-12-0' + k, amt: 1, unit: 'day', kind: 'ลาป่วย', proof: false, filed: '2026-12-01', appr: null, by: '' });
+  const stored = (r) => ({ id: 'x', code: r.c, form: r.form, d1: r.d1, d2: r.d2, amt: r.amt.toFixed(2), kind: r.kind, filed_on: r.filed });
+  const leave = (rows) => ({ d1: '2026-12-01', d2: '2026-12-31', rows, skipped: [] });
+
+  test('attendance import guard', () => {
+    const few = A._test.guard({ time: time(30) }, existing);
+    assert.equal(few.warn.length, 1); assert.equal(few.needTyped, true);
+    const full = A._test.guard({ time: time(289) }, existing);
+    assert.equal(full.warn.length, 0); assert.equal(full.needTyped, false);
+    const old = A._test.guard({ time: time(289, '2026-12-15') }, existing);
+    assert.equal(old.warn.length, 1); assert.equal(old.needTyped, true);
+    assert.equal(A._test.guard({ time: { ...time(289), skipped: [{ row: 5, why: 'เวลาไม่ถูกต้อง' }] } }, existing).needTyped, true, 'skipped rows need the typed word');
+    // leave removal: same key rule as hr_scx_import_leaves (identical rows are counted), start or end inside the file range
+    const rows = [1, 2, 3, 4, 5, 6].map(leaveRow);
+    const ex = { ...existing, leavesInRange: rows.map(stored) };
+    assert.equal(A._test.removals(leave(rows), ex.leavesInRange), 0);
+    assert.equal(A._test.removals(leave([]), ex.leavesInRange), 6);
+    assert.equal(A._test.guard({ leave: leave([]) }, ex).needTyped, true);
+    assert.equal(A._test.guard({ leave: leave([rows[0]]) }, ex).needTyped, false, '5 removed is not a warning');
+    assert.equal(A._test.removals(leave([rows[0]]), [stored(rows[0]), stored(rows[0])]), 1, 'one of two identical leaves gone');
+    assert.equal(A._test.removals(leave([]), [{ ...stored(rows[0]), d1: '2026-11-01', d2: '2027-01-31' }]), 0, 'only overlapping: never removed');
+    assert.equal(A._test.removals(leave([]), [{ ...stored(rows[0]), d1: '2026-11-01' }]), 1, 'end inside');
+  });
+
+  test('attendance import page escapes file text', () => {
+    const t = time(2);
+    t.codes[0].n = '<img src=x onerror=1>'; t.codes[0].dp = '<b>dp</b>';
+    t.skipped = [{ row: 9, why: '<i>why</i>' }];
+    const html = A._test.checkHtml({ time: t, leave: leave([{ ...leaveRow(1), kind: '<u>kind</u>' }]) }, existing);
+    for (const bad of ['<img', '<b>dp', '<i>why', '<u>kind']) assert.ok(!html.includes(bad), bad + ' is not escaped');
+    assert.ok(html.includes('&lt;img src=x onerror=1&gt;') && html.includes('tab=scx-link'));
+    assert.ok(html.includes('data-action="scx-confirm"') && html.includes('name="scx-typed"'));
+  });
+
+  test('attendance import: scans go in day ranges of at most 3000 rows and 63 days that cover the file', () => {
+    const add = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    const rows = [], cs = codes(700);
+    for (let k = 0; k < 10; k++) cs.forEach((c) => rows.push({ c: c.c, d: add('2026-06-01', k), i: '07:30', lm: null, o: null }));
+    cs[1].f = '2026-08-20'; cs[1].l = '2026-08-25'; cs[2].f = cs[2].l = '';
+    const parts = A._test.chunks({ d1: '2026-06-01', d2: '2026-08-31', codes: cs, rows });
+    assert.equal(parts[0].d1, '2026-06-01'); assert.equal(parts.at(-1).d2, '2026-08-31');
+    parts.forEach((p, i) => {
+      if (i) assert.equal(p.d1, add(parts[i - 1].d2, 1), 'no day left out');
+      assert.ok(p.rows.length <= 3000 && (Date.parse(p.d2) - Date.parse(p.d1)) / 864e5 <= 62);
+      assert.ok(p.rows.every((r) => r.d >= p.d1 && r.d <= p.d2));
+      assert.ok(p.codes.every((c) => !c.f || (c.f >= p.d1 && c.l <= p.d2)), 'first / last day stay inside the part');
+      assert.ok(p.codes.some((c) => c.c === cs[2].c), 'a person without days goes with every part');
+    });
+    assert.equal(parts.reduce((n, p) => n + p.rows.length, 0), rows.length);
+    assert.equal(parts.filter((p) => p.codes.some((c) => c.c === cs[1].c && c.f)).length, 1);
+    assert.throws(() => A._test.chunks({ d1: '2026-06-01', d2: '2026-06-01', codes: [], rows: Array.from({ length: 3001 }, () => ({ c: '10000', d: '2026-06-01' })) }), /3,000/);
+  });
+
+  test('attendance import: scans part by part, then the leaves in one call', async () => {
+    const calls = [];
+    actx.Store.scxImportScans = async (d1, d2, rows) => { calls.push(['scan', d1, d2]); return { rows: rows.length }; };
+    actx.Store.scxImportLeaves = async (d1, d2, rows) => { calls.push(['leave', d1, d2]); return { added: rows.length, kept: 0, removed: 0 }; };
+    const out = await A._test.send({ time: { ...time(1), d2: '2027-03-15' }, leave: leave([leaveRow(1)]) }, () => {});
+    assert.deepEqual(calls, [['scan', '2026-12-01', '2027-02-01'], ['scan', '2027-02-02', '2027-03-15'], ['leave', '2026-12-01', '2026-12-31']]);
+    assert.equal(out.rows, 1); assert.equal(out.leaves.added, 1);
+    assert.throws(() => A._test.validate({ leave: { ...leave([]), d2: '2028-01-31' } }), /400/);
+    assert.throws(() => A._test.validate({ leave: { ...leave([]), d1: '' } }), /ช่วงวันที่/);
+  });
+
+  test('attendance import tab renders with no data yet; tabs are wired', async () => {
+    const out = await A.tab({ tab: 'scx-import' });
+    assert.ok(out.html.includes('type="file"') && out.html.includes('นำเข้าซ้ำได้') && typeof out.after === 'function');
+    for (const tab of ['att', 'att-all', 'scx-link']) assert.ok((await A.tab({ tab })).html.includes('กำลังจัดทำ'));
+    const lv = fs.readFileSync(new URL('../js/leave.js', import.meta.url), 'utf8');
+    for (const k of ["'att'", "'att-all'", "'scx-import'", "'scx-link'", 'Attend.tab(q)']) assert.ok(lv.includes(k), k);
+    assert.ok(main.includes('Attend.ACTIONS'));
+    const at = (f) => html.indexOf('js/' + f + '.js');
+    assert.ok(at('leave') < at('scx') && at('scx') < at('attend') && at('attend') < at('main'));
+  });
+}
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
