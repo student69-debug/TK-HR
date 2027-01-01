@@ -20,7 +20,7 @@
 - Every value put in HTML goes through `esc()`; no `confirm/alert/prompt` (use `UI.confirm`).
 - Public repo: no real names, codes of real people or file contents in git (tests use made-up rows).
 - Bangkok dates everywhere (`private.hr_bkk_today()` in SQL, `bkk()` in JS). Fiscal year = `year + (month >= 10)`.
-- Long leaves: tables count **working days**; SCX's own amount is shown beside each leave ("ตามใบลา n วัน") — owner's answer pending.
+- Long leaves: tables count **working days**; SCX's own amount is shown beside each leave ("ตามใบลา n วัน") — confirmed by the owner (1 Jan 2027).
 - Commit as ket20kantapong-ux, message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, `git pull --rebase` before push; bump every `?v=` (index.html, manifest.webmanifest, sw.js) to one new stamp.
 - Never `git add` dist/, docs/tk-life-handoff/, docs/tk-life-kit/, tk-life-integration-kit/.
 

@@ -1767,7 +1767,7 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(people.every((p) => typeof p.scan_exempt === 'boolean' && 'prefix' in p));
     const sum = plain(await S.scxSummary(d1, d2));
     assert.equal(sum.people.length, 12);
-    assert.deepEqual(Object.keys(sum.people[0]).sort(), ['came', 'code', 'counted', 'dept', 'exempt', 'half', 'late', 'late_min', 'leave', 'leave_hours', 'linked', 'name', 'no_in', 'no_out', 'none', 'on_time', 'online', 'person_id', 'tkhr']);
+    assert.deepEqual(Object.keys(sum.people[0]).sort(), ['came', 'code', 'counted', 'dept', 'exempt', 'exempt_days', 'half', 'late', 'late_min', 'leave', 'leave_hours', 'linked', 'name', 'no_in', 'no_out', 'none', 'on_time', 'online', 'open', 'person_id', 'tkhr', 'wait']);
     assert.ok(sum.people.every((p) => p.on_time === p.came - p.late) && sum.last_day);
     const days = plain(await S.scxDays(d1, d2, '69001'));
     assert.ok(days.length > 10 && days.every((x) => x.code === '69001' && Array.isArray(x.flags)));
@@ -1782,6 +1782,18 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok((await S.scxLeavesInRange(d1, d2)).length >= lv.length);
     assert.deepEqual(plain(await S.scxLeavesInRange('2000-01-01', '2000-01-31')), []);
     assert.ok(!S.scxMissing);
+  });
+  test('attendance store: linking my own code reads Store.me again (มา-ลา-สาย ของฉัน)', async () => {
+    const S = fake('admin');
+    await S.loadProfile();
+    S.me = { id: 'me-row', scx_code: null };
+    let reads = 0;
+    S.loadMe = async () => { reads++; S.me = { id: 'me-row', scx_code: '69001' }; return S.me; };
+    await S.scxLink([{ person: 'someone-else', code: '69002' }]);
+    assert.equal(reads, 0, 'another person: no read');
+    await S.scxLink([{ person: 'me-row', code: '69001' }]);
+    assert.equal(reads, 1);
+    assert.equal(S.me.scx_code, '69001');
   });
   test('attendance store: a teacher reads only their own code', async () => {
     const S = fake('teacher');
@@ -1974,11 +1986,66 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
   });
   // ---- มา-ลา-สาย ของฉัน / ทั้งหมด (Task 7): statuses, fiscal year, overview, wording; made-up data only
   test('attendance status labels cover every database status', () => {
-    const mig = fs.readFileSync(new URL('../db/migrations/20270101130000_hr_scx_read.sql', import.meta.url), 'utf8');
-    const line = (k) => mig.match(new RegExp('^-- ' + k + ': (.+)$', 'm'))[1].trim().split(/\s+/);
+    // the newest hr_scx migration that carries the "-- statuses:" / "-- flags:" lines (a later re-creation of hr_scx_grid repeats them)
+    const dir = new URL('../db/migrations/', import.meta.url);
+    const mig = fs.readdirSync(dir).filter((n) => /_hr_scx_.*\.sql$/.test(n)).sort().reverse().map((n) => fs.readFileSync(new URL(n, dir), 'utf8'))
+      .find((t) => /^\s*-- statuses:/m.test(t) && /^\s*-- flags:/m.test(t));
+    const line = (k) => mig.match(new RegExp('^\\s*-- ' + k + ': (.+)$', 'm'))[1].trim().split(/\s+/);
+    assert.ok(line('flags').includes('partial'), 'the newest grid has the partial flag');
     const want = [...line('statuses'), ...line('flags')].sort();
     assert.deepEqual(Object.keys(A._test.STATUS).sort(), want);
     for (const [k, v] of Object.entries(A._test.STATUS)) assert.ok(Array.isArray(v) && v.length === 2 && v[0] && v[1], k);
+  });
+  test('attendance open day (hr_scx_open_day): advice to start from the last imported day, partial = never ลืม / ไม่พบ, hourly leave without a scan', () => {
+    const T = A._test, today = '2027-01-02';
+    const codes = Array.from({ length: 3 }, (_, i) => ({ c: String(69001 + i), n: 'คน ' + i, dp: '', f: '2026-12-28', l: '2027-01-02' }));
+    const t = (d1, d2) => ({ d1, d2, codes, rows: [], skipped: [] });
+    const ex = { codesInRange: codes.map((c) => c.c), lastDay: '2026-12-30', leavesInRange: [] };
+    const end = T.guard({ time: { ...t('2026-12-30', today), rows: [{ c: '69001', d: today, i: '07:30', lm: null, o: null }] } }, ex, today);
+    assert.equal(end.needTyped, false, 'advice never needs the typed word');
+    assert.ok(end.info.some((x) => x.includes('ยังไม่ครบ') && x.includes('เริ่มจากวันนี้')), 'a file ending on the import day is flagged');
+    const gap = T.guard({ time: { ...t('2026-12-31', '2027-01-01'), rows: [{ c: '69001', d: '2027-01-01', i: '07:30', lm: null, o: null }] } }, ex, today);
+    assert.ok(gap.info.some((x) => x.includes('ทับ 1 วัน')), 'a file starting after the last imported day is told to overlap it');
+    const ok = T.guard({ time: { ...t('2026-12-30', '2027-01-01'), rows: [{ c: '69001', d: '2027-01-01', i: '07:30', lm: null, o: null }] } }, ex, today);
+    assert.deepEqual(ok.info.length, 0, 'overlapping the last day and ending before today: no advice');
+    const html = T.checkHtml({ time: { ...t('2026-12-30', today), rows: [{ c: '69001', d: today, i: '07:30', lm: null, o: null }] } }, ex);
+    assert.ok(html.includes('ยังไม่ครบ'), 'the check card shows the advice');
+    const base = { code: '69001', day: '2026-12-30', counted: true, late_min: null, in_time: null, out_time: null, in_dev: null, out_dev: null, lv_kind: null, lv_form: null, lv_amt: null, lv_unit: null };
+    const open = [{ ...base, st: 'wait', flags: ['partial'] }, { ...base, st: 'came', in_time: '07:30', flags: ['out_wait', 'partial'] }];
+    for (const r of open) {
+      const txt = T.dayLabel(r, today) + T.dayHtml(r, [], today) + T.cellSub(r, today);
+      assert.ok(!txt.includes('ลืม') && !txt.includes('ไม่พบ'), r.st + ': ' + txt);
+      assert.ok(txt.includes('ข้อมูลวันนี้ยังไม่ครบ · นำเข้าใหม่'), r.st);
+    }
+    assert.equal(T.cellSub(open[0], today), 'ยังไม่ครบ');
+    assert.equal(T.cellCls(open[1]), 'wait');
+    const hrs = T.dayLabel({ ...base, st: 'none', lv_form: 'รายชั่วโมง', lv_amt: 2, lv_unit: 'hour', flags: ['hours'] }, today);
+    assert.ok(hrs.includes('มีใบลาเป็นชั่วโมง') && hrs.includes('2 ชม.') && !hrs.includes('ไม่มีใบลา'), hrs);
+  });
+  test('attendance overview and A4 print carry ไม่พบสแกนเข้า and ลาครึ่งวัน ไม่พบสแกน, and the other days, so the columns add up', () => {
+    const T = A._test;
+    const p = { code: '69001', name: 'ครูหนึ่ง', dept: '', linked: true, exempt: false, counted: 20, came: 12, on_time: 11, late: 1, late_min: 5, no_out: 1,
+      no_in: 3, none: 1, half: 1, online: 1, exempt_days: 0, wait: 1, open: 1, leave: { 'ลาป่วย': 1.5 }, leave_hours: 0, tkhr: 0 };
+    // 12 came + 1 full leave + 3 no_in + 1 half + 1 none + 1 online + 1 wait = 20; the half leave (0.5) sits on the half day
+    assert.equal(p.came + 1 + p.no_in + p.half + p.none + p.online + p.wait, p.counted);
+    assert.ok(T.HEADS.includes('ไม่พบสแกนเข้า') && T.HEADS.includes('ลาครึ่งวัน ไม่พบสแกน') && T.HEADS.includes('อื่น ๆ'));
+    const cells = [...T.personRow({}, p, null).matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+    assert.equal(cells.length, T.HEADS.length, 'one cell per heading');
+    assert.equal(cells[T.HEADS.indexOf('ไม่พบสแกนเข้า')], '3');
+    assert.equal(cells[T.HEADS.indexOf('ลาครึ่งวัน ไม่พบสแกน')], '1');
+    assert.ok(cells[T.HEADS.indexOf('อื่น ๆ')].includes('สอนออนไลน์ 1') && cells[T.HEADS.indexOf('อื่น ๆ')].includes('ข้อมูลยังไม่ครบ 1'));
+    const pr = T.printHtml([p], { d1: '2026-12-01', d2: '2026-12-31', key: 'month' }, '2026-12-31');
+    const heads = [...pr.matchAll(/<th>([^<]*)<\/th>/g)].map((m) => m[1]);
+    assert.ok(heads.includes('ไม่พบสแกนเข้า') && heads.includes('ลาครึ่งวัน ไม่พบสแกน'));
+    const row = [...pr.matchAll(/<tr><td>1<\/td>([\s\S]*?)<\/tr>/g)][0][1];
+    const vals = [...('<td>1</td>' + row).matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+    assert.equal(vals.length, heads.length, 'one print cell per heading');
+    assert.equal(vals[heads.indexOf('ไม่พบสแกนเข้า')], '3');
+    assert.equal(vals[heads.indexOf('ลาครึ่งวัน ไม่พบสแกน')], '1');
+    assert.ok(vals[heads.length - 1].includes('ข้อมูลยังไม่ครบ 1'));
+    assert.ok(T.printHtml([], { d1: '2026-12-01', d2: '2026-12-31', key: 'month' }, '2026-12-31').includes(`colspan="${heads.length}"`), 'the empty row spans every column');
+    const aoa = T.summaryAoa([p]);
+    assert.ok(aoa[0].includes('ข้อมูลยังไม่ครบ (วัน)') && aoa[1][aoa[0].indexOf('ข้อมูลยังไม่ครบ (วัน)')] === 1);
   });
   test('fiscal year range', () => {
     const plain = (x) => JSON.parse(JSON.stringify(x));

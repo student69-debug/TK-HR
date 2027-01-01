@@ -1,7 +1,8 @@
 -- check hr_scx (1 Jan 2027): one do-block, everything rolled back by the final raise (runs in the SQL Editor too).
 -- Actors picked by role only; errors reported as sqlstate only; made-up codes 99001–99003 and made-up registry rows; dates in 2019
 -- (before any real import) so the leave removal counts only see the rows made here. Checks 11–22 = hr_scx_read (per-day results, totals),
--- 23–30 = hr_scx_read_fix (blank window, inactive people, TK HR total, two half days, hourly, unlinked window, p_code null, on_time).
+-- 23–30 = hr_scx_read_fix (blank window, inactive people, TK HR total, two half days, hourly, unlinked window, p_code null, on_time),
+-- 31–36 = hr_scx_open_day (a day imported the same day stays open, hourly leave with no scan = none, summary counts, catalog).
 do $$
 declare r text := ''; ok int := 0; bad int := 0; e text; n int; j jsonb; t text;
   v_adm uuid; v_tch uuid; pa uuid; pb uuid; v_off uuid;
@@ -412,6 +413,86 @@ begin
   if m = 0 and (su ->> 'came')::int = 6 and (su ->> 'late')::int = 1 and (su ->> 'on_time')::int = 5 and (su ->> 'tkhr')::numeric = 0 then
     ok := ok + 1; r := r || E'\nPASS 30 reader + p_code null = no rows; on_time = came − late (5)';
   else bad := bad + 1; r := r || E'\nFAIL 30 rows ' || m; end if;
+
+  -- 31..36 fix wave (hr_scx_open_day). A day whose newest covering scan import was made on that same Bangkok date is still open
+  -- (flag partial: wait / out_wait, never none / no_out) until a later import covers it; an hourly leave on a day with no scan = none
+  -- + hours (not half). Made-up codes 99031–99033, Mon 16 and Tue 17 Dec 2019; the imports' time is set by hand (as the owner).
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform public.hr_scx_import_scans('2019-12-16', '2019-12-16', jsonb_build_array(
+      jsonb_build_object('c', '99031', 'd', '2019-12-16', 'i', '07:40', 'lm', null, 'o', null)),
+      jsonb_build_array(jsonb_build_object('c', '99031', 'f', '2019-12-16', 'l', '2019-12-16'),
+        jsonb_build_object('c', '99032', 'f', '2019-12-16', 'l', '2019-12-16'), jsonb_build_object('c', '99033', 'f', '2019-12-16', 'l', '2019-12-16')));
+    perform public.hr_scx_import_scans('2019-12-17', '2019-12-17', jsonb_build_array(
+      jsonb_build_object('c', '99031', 'd', '2019-12-17', 'i', '07:40', 'lm', null, 'o', '15:30')),
+      jsonb_build_array(jsonb_build_object('c', '99031', 'f', '2019-12-17', 'l', '2019-12-17'),
+        jsonb_build_object('c', '99032', 'f', '2019-12-17', 'l', '2019-12-17'), jsonb_build_object('c', '99033', 'f', '2019-12-17', 'l', '2019-12-17')));
+    perform public.hr_scx_import_leaves('2019-12-17', '2019-12-17', jsonb_build_array(
+      jsonb_build_object('c', '99033', 'form', 'ชั่วโมง', 'd1', '2019-12-17', 'd2', '2019-12-17', 'amt', 2, 'unit', 'hour', 'kind', 'ลากิจ', 'filed', '2019-12-16')));
+    e := 'none';
+  exception when others then e := sqlstate; end;
+  reset role;
+  update public.hr_scx_imports set at = '2019-12-16 10:00+07' where kind = 'scan' and d1 = '2019-12-16' and d2 = '2019-12-16';
+  update public.hr_scx_imports set at = '2019-12-18 09:00+07' where kind = 'scan' and d1 = '2019-12-17' and d2 = '2019-12-17';
+  set local role authenticated;
+  begin
+    select jsonb_object_agg(x ->> 'code' || ' ' || (x ->> 'day'), x::jsonb) into dk from (
+      select * from public.hr_scx_days('2019-12-16', '2019-12-17', '99031') union all select * from public.hr_scx_days('2019-12-16', '2019-12-17', '99032')
+      union all select * from public.hr_scx_days('2019-12-16', '2019-12-17', '99033')) s(x);
+    select coalesce(jsonb_object_agg(p ->> 'code', p - 'name' - 'dept' - 'person_id'), '{}'::jsonb) into sk
+      from jsonb_array_elements(public.hr_scx_summary('2019-12-16', '2019-12-17') -> 'people') p where p ->> 'code' between '99031' and '99033';
+  exception when others then e := sqlstate; end;
+  reset role;
+
+  -- 31 scan-in only on a day imported the same day → came + out_wait + partial, not no_out
+  if e = 'none' and dk -> '99031 2019-12-16' ->> 'st' = 'came' and dk -> '99031 2019-12-16' -> 'flags' ? 'out_wait'
+     and dk -> '99031 2019-12-16' -> 'flags' ? 'partial' and not (dk -> '99031 2019-12-16' -> 'flags' ? 'no_out') then
+    ok := ok + 1; r := r || E'\nPASS 31 day imported the same day: scan-in only = came + out_wait + partial, not no_out';
+  else bad := bad + 1; r := r || E'\nFAIL 31 err ' || e || ' ' || coalesce((dk -> '99031 2019-12-16')::text, 'null'); end if;
+
+  -- 32 no scan on that day → wait + partial, not none; the next day (imported a day later) → none, no partial
+  if dk -> '99032 2019-12-16' ->> 'st' = 'wait' and dk -> '99032 2019-12-16' -> 'flags' ? 'partial'
+     and dk -> '99032 2019-12-17' ->> 'st' = 'none' and not (dk -> '99032 2019-12-17' -> 'flags' ? 'partial') then
+    ok := ok + 1; r := r || E'\nPASS 32 no scan on the open day = wait + partial; a day imported later = none';
+  else bad := bad + 1; r := r || E'\nFAIL 32 ' || coalesce(dk -> '99032 2019-12-16' ->> 'st', 'null') || ' / ' || coalesce(dk -> '99032 2019-12-17' ->> 'st', 'null'); end if;
+
+  -- 33 an hourly leave on a day with no scan → none + hours (not half)
+  if dk -> '99033 2019-12-17' ->> 'st' = 'none' and dk -> '99033 2019-12-17' -> 'flags' ? 'hours' then
+    ok := ok + 1; r := r || E'\nPASS 33 hourly leave + no scan = none + hours (not half)';
+  else bad := bad + 1; r := r || E'\nFAIL 33 ' || coalesce((dk -> '99033 2019-12-17')::text, 'null'); end if;
+
+  -- 34 summary: the open day counts in wait / open, never in none / no_out; the hourly no-scan day counts in none
+  if (sk -> '99031' ->> 'counted')::int = 2 and (sk -> '99031' ->> 'came')::int = 2 and (sk -> '99031' ->> 'no_out')::int = 0
+     and (sk -> '99031' ->> 'open')::int = 1 and (sk -> '99032' ->> 'wait')::int = 1 and (sk -> '99032' ->> 'none')::int = 1
+     and (sk -> '99032' ->> 'open')::int = 1 and (sk -> '99033' ->> 'none')::int = 1 and (sk -> '99033' ->> 'half')::int = 0
+     and (sk -> '99033' ->> 'wait')::int = 1 and (sk -> '99031' ->> 'exempt_days')::int = 0 then
+    ok := ok + 1; r := r || E'\nPASS 34 summary: open day in wait / open, not in none / no_out; hourly no-scan day in none';
+  else bad := bad + 1; r := r || E'\nFAIL 34 ' || coalesce(sk::text, 'null'); end if;
+
+  -- 35 importing the open day again later closes it: came + no_out, none (no partial)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform public.hr_scx_import_scans('2019-12-16', '2019-12-16', jsonb_build_array(
+      jsonb_build_object('c', '99031', 'd', '2019-12-16', 'i', '07:40', 'lm', null, 'o', null)),
+      jsonb_build_array(jsonb_build_object('c', '99031', 'f', '2019-12-16', 'l', '2019-12-16'), jsonb_build_object('c', '99032', 'f', '2019-12-16', 'l', '2019-12-16')));
+    select jsonb_object_agg(x ->> 'code', x::jsonb) into dk from (
+      select * from public.hr_scx_days('2019-12-16', '2019-12-16', '99031') union all select * from public.hr_scx_days('2019-12-16', '2019-12-16', '99032')) s(x);
+    e := 'none';
+  exception when others then e := sqlstate; end;
+  reset role;
+  if e = 'none' and dk -> '99031' ->> 'st' = 'came' and dk -> '99031' -> 'flags' ? 'no_out' and not (dk -> '99031' -> 'flags' ? 'partial')
+     and dk -> '99032' ->> 'st' = 'none' and not (dk -> '99032' -> 'flags' ? 'partial') then
+    ok := ok + 1; r := r || E'\nPASS 35 a later import closes the day: came + no_out, none';
+  else bad := bad + 1; r := r || E'\nFAIL 35 err ' || e || ' ' || coalesce(dk::text, 'null'); end if;
+
+  -- 36 catalog: the grid is not callable by users; the summary is definer, search_path '', no anon
+  if not has_function_privilege('authenticated', 'private.hr_scx_grid(date,date,text[],date)', 'execute')
+     and not has_function_privilege('anon', 'public.hr_scx_summary(date,date)', 'execute')
+     and (select prosecdef and 'search_path=""' = any (proconfig) from pg_proc where oid = 'public.hr_scx_summary(date,date)'::regprocedure) then
+    ok := ok + 1; r := r || E'\nPASS 36 catalog: grid private, summary definer + search_path, no anon';
+  else bad := bad + 1; r := r || E'\nFAIL 36 catalog'; end if;
 
   -- timing (information, not a check): 300 made-up codes × 23 weekdays of Oct 2019 + 60 leaves, summary of 31 days and of a fiscal year
   insert into public.hr_scx_codes (code, name, dept, first_day, last_day)

@@ -196,7 +196,8 @@
       });
       return { code: c.code, person_id: p.id, name: full(p), dept: p.dept, linked: true, exempt: p.scan_exempt,
         counted: rows.filter((r) => r.counted).length, came: st('came', 'late'), on_time: st('came'), late: st('late'), late_min: rows.reduce((s, r) => s + (r.st === 'late' ? r.late_min : 0), 0),
-        no_out: rows.filter((r) => r.flags.includes('no_out')).length, no_in: st('no_in'), none: st('none'), half: st('half'), online: st('online'), leave,
+        no_out: rows.filter((r) => r.flags.includes('no_out')).length, no_in: st('no_in'), none: st('none'), half: st('half'), online: st('online'), exempt_days: st('exempt'), wait: st('wait'),
+        open: rows.filter((r) => r.counted && r.flags.includes('partial')).length, leave,
         leave_hours: scxLeaves.filter((l) => l.code === c.code && l.unit === 'hour' && l.d1 >= a.p_d1 && l.d1 <= a.p_d2).reduce((s, l) => s + l.amt, 0), tkhr: st('tkhr') };
     }) };
   };

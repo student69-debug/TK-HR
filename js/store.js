@@ -639,7 +639,13 @@
     // one call replaces the days d1..d2 (≤ 63 days, ≤ 3,000 rows): a longer file is split into day ranges by the caller, never by rows
     async scxImportScans(d1, d2, rows, codes) { const r = check(await sb.rpc('hr_scx_import_scans', { p_d1: d1, p_d2: d2, p_rows: rows, p_codes: codes })); this.scxCodeRows = null; return r; },
     async scxImportLeaves(d1, d2, rows) { return check(await sb.rpc('hr_scx_import_leaves', { p_d1: d1, p_d2: d2, p_rows: rows })); },
-    async scxLink(pairs) { const n = check(await sb.rpc('hr_scx_link', { p: pairs })); this.people = null; return n; },
+    async scxLink(pairs) {
+      const n = check(await sb.rpc('hr_scx_link', { p: pairs }));
+      this.people = null;
+      // my own code changed: มา-ลา-สาย ของฉัน reads Store.me.scx_code
+      if (this.me && pairs.some((x) => x.person === this.me.id)) { try { await this.loadMe(); } catch (e) { /* the next sign-in reads it */ } }
+      return n;
+    },
     async scxExempt(person, on) { check(await sb.rpc('hr_scx_exempt', { p_person: person, p_on: !!on })); this.people = null; },
     async scxOffdaySave(p) { const id = check(await sb.rpc('hr_scx_offday_save', { p })); this.scxOffdayRows = null; return id; },
     async scxOffdayDelete(id) { check(await sb.rpc('hr_scx_offday_delete', { p_id: id })); this.scxOffdayRows = null; },

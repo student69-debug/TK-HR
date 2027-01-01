@@ -34,10 +34,13 @@
   const skippedOf = (parsed) => [['เวลา', parsed.time], ['ใบลา', parsed.leave]].flatMap(([file, p]) => (p ? p.skipped.map((s) => ({ file, ...s })) : []));
 
   // parsed {time, leave} (either may be missing); existing {codesInRange [codes], lastDay, leavesInRange [stored leaves]}
-  function guard(parsed, existing) {
-    const warn = [];
+  // warn = needs the typed word; info = advice only (hr_scx_open_day: a day imported on that same day stays "ยังไม่ครบ" until a later import covers it)
+  function guard(parsed, existing, today = bkk()) {
+    const warn = [], info = [];
     const t = parsed.time;
     if (t) {
+      if (t.d2 >= today) info.push(`ไฟล์เวลาสิ้นสุดวันนี้ (${dateTh(t.d2)}) · วันนี้จะขึ้น "ข้อมูลวันนี้ยังไม่ครบ" ไม่นับเป็นลืมสแกนออกหรือไม่พบการสแกน จนกว่าจะนำเข้าไฟล์ที่ครอบคลุมวันนี้อีกครั้ง · ครั้งหน้าให้ส่งออกเริ่มจากวันนี้`);
+      if (existing.lastDay && t.d1 > existing.lastDay) info.push(`ไฟล์เวลาเริ่ม ${dateTh(t.d1)} หลังวันที่นำเข้าล่าสุด (${dateTh(existing.lastDay)}) · ให้ส่งออกเริ่มจากวันที่นำเข้าล่าสุด (ทับ 1 วัน) เพื่อให้วันนั้นครบ และไม่มีวันที่ขาดหาย`);
       const known = existing.codesInRange.length;
       if (t.codes.length < known * 0.9) warn.push(`ไฟล์เวลามี ${fmt(t.codes.length)} คน แต่ข้อมูลเดิมช่วงนี้มี ${fmt(known)} คน · ส่งออกแบบทุกแผนกหรือยัง (เวลาเดิมในช่วงวันที่นี้จะถูกแทนที่ทั้งหมด)`);
       if (existing.lastDay && t.d2 < existing.lastDay) warn.push(`ไฟล์เวลาสิ้นสุด ${dateTh(t.d2)} เก่ากว่าข้อมูลล่าสุดในระบบ (${dateTh(existing.lastDay)})`);
@@ -49,7 +52,7 @@
     }
     const sk = skippedOf(parsed).length;
     if (sk) warn.push(`มี ${fmt(sk)} แถวที่อ่านไม่ได้และจะไม่ถูกนำเข้า (ดูตารางด้านล่าง)`);
-    return { warn, needTyped: warn.length > 0 };
+    return { warn, info, needTyped: warn.length > 0 };
   }
 
   /* ---- scans in day ranges: each call replaces its d1..d2, so a part is whole days and the parts cover the file ---- */
@@ -117,6 +120,7 @@
     out += un.length ? `<div class="notice warn">${icon('link', 'i16')}<span>ยังไม่จับคู่กับทะเบียนบุคลากร <b>${fmt(un.length)}</b> รหัส (นำเข้าได้ก่อน) · <a href="#/leave?tab=scx-link">ไปหน้าจับคู่รหัส</a></span></div>
       ${table(['รหัส', 'ชื่อในไฟล์', 'แผนก / กลุ่มสาระ'], un)}` : `<p class="muted small">ทุกรหัสในไฟล์จับคู่กับทะเบียนแล้ว</p>`;
     if (sk.length) out += `<h4>แถวที่ข้าม</h4>${table(['ไฟล์', 'แถวที่', 'เหตุผล'], sk.map((s) => [s.file, s.row, s.why]))}`;
+    out += g.info.map((w) => `<div class="notice">${icon('info', 'i16')}<span>${esc(w)}</span></div>`).join('');
     out += g.warn.map((w) => `<div class="notice warn">${icon('triangle-alert', 'i16')}<span>${esc(w)}</span></div>`).join('');
     if (g.needTyped) out += `<div class="field"><label for="scx-typed">ตรวจคำเตือนแล้วยังต้องการนำเข้า ให้พิมพ์คำว่า "${WORD}"</label><input class="input" id="scx-typed" name="scx-typed" autocomplete="off"></div>`;
     return `<div class="card"><div class="card-head"><h3>${icon('list-checks', 'i16')} ตรวจก่อนนำเข้า</h3></div><div class="card-body">${out}
@@ -232,10 +236,11 @@
     ready = null;
     picked++;
     const list = await Store.scxImports();
+    const last = list.filter((x) => x.kind === 'scan').map((x) => x.d2).sort().pop();
     const html = `<div class="card"><div class="card-head"><h3>${icon('upload', 'i16')} นำเข้าจาก School Connex</h3></div><div class="card-body">
         ${Store.scxMissing ? notice('warn', 'database', 'ฐานข้อมูลยังไม่ได้ติดตั้งระบบมา-ลา-สาย') : ''}
         <div class="field"><label for="scx-file">ไฟล์เวลาเข้า-ออก และ / หรือไฟล์ใบลา (.xlsx เลือกพร้อมกันได้ 2 ไฟล์)</label><input class="input" type="file" id="scx-file" accept=".xlsx" multiple></div>
-        <p class="muted small">ส่งออกจาก School Connex แบบทุกแผนก ช่วงต้นเดือนถึงวันนี้ นำเข้าซ้ำได้</p></div></div>
+        <p class="muted small">ส่งออกจาก School Connex แบบทุกแผนก ${last ? `เริ่มจากวันที่นำเข้าล่าสุด (<b>${esc(dateTh(last))}</b> · ทับ 1 วัน)` : 'ช่วงต้นเดือน'} ถึงวันนี้ นำเข้าซ้ำได้ · วันที่ส่งออกระหว่างวันจะขึ้น "ข้อมูลวันนี้ยังไม่ครบ" จนกว่าจะนำเข้าครั้งถัดไป</p></div></div>
       <div id="scx-check"></div><div id="scx-result" role="status" aria-live="polite"></div>
       <div class="card"><div class="card-head"><h3>${icon('history', 'i16')} การนำเข้าล่าสุด</h3></div><div id="scx-history">${historyTable(list)}</div></div>`;
     const after = () => {
@@ -462,16 +467,18 @@
   const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
   const num = (n) => String(Number(Number(n || 0).toFixed(2)));
 
-  // every st and flag of hr_scx_days (the "-- statuses:" / "-- flags:" lines of db/migrations/20270101130000_hr_scx_read.sql)
-  // → [label, calendar colour (.ic-day classes)]. Today the database gives wait / out_wait, never none / no_out.
+  // every st and flag of hr_scx_days (the "-- statuses:" / "-- flags:" lines of the newest hr_scx migration that has them,
+  // db/migrations/20270102100000_hr_scx_open_day.sql) → [label, calendar colour (.ic-day classes)].
+  // Today, and a past day whose newest covering import was made that same day (flag partial), give wait / out_wait, never none / no_out.
   const STATUS = {
     leave: ['ลา', 'leave'], online: ['สอนออนไลน์', 'evt'], exempt: ['ไม่ต้องสแกน', 'none'], half: ['ลาครึ่งวัน · อีกครึ่งวันไม่พบการสแกน', 'absent'],
     late: ['มาสาย', 'late'], came: ['มา', 'ok'], no_in: ['ไม่พบสแกนเข้า', 'absent'], tkhr: ['ลา (ยื่นใน TK HR)', 'leave'], wait: ['ยังไม่สแกน', 'wait'],
     none: ['ไม่พบการสแกน (ไม่มีใบลา)', 'absent'], off: ['นอกวันทำการ', 'none'],
     no_out: ['ลืมสแกนออก', 'wait'], out_wait: ['ยังไม่สแกนออก', 'wait'], scan_on_leave: ['มีสแกนในวันลา', 'none'],
     half_am: ['ลาครึ่งวันเช้า', 'leave'], half_pm: ['ลาครึ่งวันบ่าย', 'leave'], hours: ['ลาเป็นชั่วโมง', 'leave'],
+    partial: ['ข้อมูลวันนี้ยังไม่ครบ · นำเข้าใหม่', 'wait'],
   };
-  const LEGEND = [['ok', 'มา'], ['late', 'มาสาย'], ['leave', 'ลา'], ['wait', 'ยังไม่สแกน / ลืมสแกนออก'], ['absent', 'ไม่พบการสแกน'], ['evt', 'สอนออนไลน์'], ['none', 'ไม่ต้องสแกน / นอกวันทำการ']]
+  const LEGEND = [['ok', 'มา'], ['late', 'มาสาย'], ['leave', 'ลา'], ['wait', 'ยังไม่สแกน / ลืมสแกนออก / ข้อมูลยังไม่ครบ'], ['absent', 'ไม่พบการสแกน'], ['evt', 'สอนออนไลน์'], ['none', 'ไม่ต้องสแกน / นอกวันทำการ']]
     .map(([c, l]) => `<span><i class="ic-dot ${c}"></i>${esc(l)}</span>`).join('');
 
   // hourly = unit hour or a form with "ชั่วโมง" (as in the database); never called วัน
@@ -484,12 +491,13 @@
 
   // one line for a day; a day with a morning AND an afternoon half leave is a full day (its lv_* describe only one half)
   function dayLabel(r, today = bkk()) {
-    const f = r.flags || [], now = r.day === today, out = [];
+    const f = r.flags || [], open = f.includes('partial'), now = r.day === today || open, out = [];
     const half = f.includes('half_am') ? 'ลาครึ่งวันเช้า' : f.includes('half_pm') ? 'ลาครึ่งวันบ่าย' : '';
     if (r.st === 'leave') out.push(twoHalves(r) ? 'ลาเต็มวัน (ลาครึ่งวันเช้า + ลาครึ่งวันบ่าย)' : lvName(r.lv_kind));
     else if (r.st === 'tkhr') out.push(`${lvName(r.lv_kind)} (ยื่นใน TK HR)${half ? ' ' + half.slice(2) : ''}`);
     else if (r.st === 'late') out.push(`มาสาย ${r.late_min || 0} นาที`);
-    else if (r.st === 'none') out.push(now ? 'ยังไม่สแกน' : STATUS.none[0]);
+    else if (r.st === 'wait' && open) out.push(STATUS.partial[0]);
+    else if (r.st === 'none') out.push(now ? 'ยังไม่สแกน' : f.includes('hours') ? 'ไม่พบการสแกน (มีใบลาเป็นชั่วโมง)' : STATUS.none[0]);
     else if (r.st === 'no_in') out.push(now ? 'ยังไม่สแกนเข้า' : STATUS.no_in[0]);
     else if (r.st === 'half') out.push(`${half || 'ลาครึ่งวัน'} · ${now ? 'ยังไม่สแกน' : 'อีกครึ่งวันไม่พบการสแกน'}`);
     else out.push(STATUS[r.st] ? STATUS[r.st][0] : String(r.st || ''));
@@ -498,11 +506,13 @@
     if (f.includes('no_out')) out.push(now ? 'ยังไม่สแกนออก' : 'ลืมสแกนออก');
     if (f.includes('out_wait')) out.push('ยังไม่สแกนออก');
     if (f.includes('scan_on_leave')) out.push('มีสแกนในวันลา');
+    if (open && r.st !== 'wait') out.push(STATUS.partial[0]);
     return out.join(' · ');
   }
   // the short text under the day number (shown above 640 px)
   function cellSub(r, today) {
-    const f = r.flags || [], now = r.day === today;
+    const f = r.flags || [], now = r.day === today || f.includes('partial');
+    if (r.st === 'wait' && f.includes('partial')) return 'ยังไม่ครบ';
     if (r.st === 'leave') return twoHalves(r) ? 'ลาเต็มวัน' : lvName(r.lv_kind);
     if (r.st === 'tkhr') return 'ลา (TK HR)';
     if (r.st === 'late') return `สาย ${r.late_min || 0} น.`;
@@ -514,7 +524,7 @@
 
   // the day dialog; leaves = that day's SCX leaves (null = not read yet: the row's own leave is shown)
   function dayHtml(r, leaves, today = bkk()) {
-    const now = r.day === today;
+    const open = (r.flags || []).includes('partial'), now = r.day === today || open;
     const t = (time, dev, miss) => (time ? `${esc(time)} น.${dev ? ` <span class="muted small">${esc(dev)}</span>` : ''}` : esc(miss));
     let lv = '';
     if (leaves && leaves.length) lv = `<ul class="at-lvlist">${leaves.map((l) => `<li>${leaveLine(l)}</li>`).join('')}</ul>`;
@@ -523,6 +533,7 @@
     return `<div class="kv-grid hr-kv-dialog">${kvh('ผล', esc(dayLabel(r, today)))}${r.counted === false ? kvh('วันทำการ', 'ไม่ใช่ (ไม่นับรวม)') : ''}
         ${kvh('เวลาเข้า', t(r.in_time, r.in_dev, now ? 'ยังไม่สแกน' : '—'))}${kvh('เวลาออก', t(r.out_time, r.out_dev, now ? 'ยังไม่สแกนออก' : '—'))}
         ${r.late_min ? kvh('สาย (ตาม School Connex)', esc(r.late_min + ' นาที')) : ''}</div>
+      ${open ? notice('warn', 'database', 'ข้อมูลวันนี้ยังไม่ครบ · นำเข้าใหม่ — ไฟล์ล่าสุดที่ครอบคลุมวันนี้ส่งออกระหว่างวัน ผลของวันนี้จะสรุปเมื่อนำเข้าไฟล์ที่ครอบคลุมวันนี้อีกครั้ง') : ''}
       ${twoHalves(r) ? notice('', 'info', 'มีใบลาครึ่งวันเช้าและครึ่งวันบ่ายในวันเดียวกัน · นับเป็นลาเต็มวัน 1 วัน') : ''}
       ${lv ? `<h4>ใบลาของวันนี้</h4>${lv}` : ''}`;
   }
@@ -557,7 +568,7 @@
     if (!p) return UI.empty('ยังไม่มีข้อมูลในปีงบประมาณนี้', 'calendar-x');
     const kinds = [...Object.entries(p.leave || {}).map(([k, v]) => [lvName(k), `${num(v)} วัน`]),
       ...(Number(p.leave_hours) ? [['ลาเป็นชั่วโมง', `${num(p.leave_hours)} ชม.`]] : []), ...(Number(p.tkhr) ? [['ลา (ยื่นใน TK HR)', `${num(p.tkhr)} วัน`]] : [])];
-    const other = [p.no_in ? `ไม่พบสแกนเข้า ${p.no_in} วัน` : '', p.half ? `ลาครึ่งวันแต่ไม่พบสแกน ${p.half} วัน` : '', p.online ? `สอนออนไลน์ ${p.online} วัน` : '', p.exempt ? 'ได้รับยกเว้นการสแกน' : ''].filter(Boolean);
+    const other = [p.no_in ? `ไม่พบสแกนเข้า ${p.no_in} วัน` : '', p.half ? `ลาครึ่งวันแต่ไม่พบสแกน ${p.half} วัน` : '', p.online ? `สอนออนไลน์ ${p.online} วัน` : '', p.wait ? `ข้อมูลยังไม่ครบ ${p.wait} วัน` : '', p.exempt ? 'ได้รับยกเว้นการสแกน' : ''].filter(Boolean);
     return `<div class="grid g3">${stat('calendar-days', 'วันทำการ', p.counted, 'วัน', '', '')}${stat('user-check', 'มา', p.came, 'วัน', 'green', `ตรงเวลา ${onTime(p)} วัน`)}
         ${stat('clock', 'มาสาย', p.late, 'ครั้ง', 'amber', `รวม ${p.late_min || 0} นาที`)}${stat('calendar-x', 'ลา', num(leaveDays(p)), 'วัน', 'blue', Number(p.leave_hours) ? `และลาเป็นชั่วโมง ${num(p.leave_hours)} ชม.` : 'นับเฉพาะวันทำการ')}
         ${stat('scan-line', 'ไม่พบการสแกน', p.none, 'วัน', 'red', 'ไม่มีใบลา')}${stat('log-out', 'ลืมสแกนออก', p.no_out, 'วัน', 'red', '')}</div>
@@ -632,13 +643,17 @@
     none: ['ไม่พบการสแกน', 'scan-line', 'red', (p) => p.none > 0],
     no_out: ['ลืมสแกนออก', 'log-out', 'red', (p) => p.no_out > 0],
   };
-  const HEADS = ['ชื่อ-สกุล', 'แผนก / กลุ่มสาระ', 'วันทำการ', 'มา', 'ตรงเวลา', 'สาย (ครั้ง / นาที)', 'ลา (วันทำการ)', 'ลา TK HR', 'ไม่พบการสแกน', 'ลืมสแกนออก'];
+  // every counted day is in exactly one of: มา, a full leave day, ไม่พบสแกนเข้า, ลาครึ่งวัน ไม่พบสแกน, ไม่พบการสแกน, อื่น ๆ;
+  // a half-day leave also adds 0.5 to ลา while its day sits in มา or ลาครึ่งวัน ไม่พบสแกน (the print says so under the table)
+  const HEADS = ['ชื่อ-สกุล', 'แผนก / กลุ่มสาระ', 'วันทำการ', 'มา', 'ตรงเวลา', 'สาย (ครั้ง / นาที)', 'ลา (วันทำการ)', 'ลา TK HR', 'ไม่พบสแกนเข้า', 'ลาครึ่งวัน ไม่พบสแกน', 'ไม่พบการสแกน', 'ลืมสแกนออก', 'อื่น ๆ'];
+  // days that are in วันทำการ but in none of the columns: online teaching, no scan needed, data not complete yet
+  const otherNote = (p) => [p.online ? `สอนออนไลน์ ${p.online}` : '', p.exempt_days ? `ไม่ต้องสแกน ${p.exempt_days}` : '', p.wait ? `ข้อมูลยังไม่ครบ ${p.wait}` : ''].filter(Boolean).join(' · ');
   function personRow(q, p, R) {
     const n = (v) => `<td class="num">${esc(String(v || 0))}</td>`;
     const at = R ? { m: R.d2.slice(0, 7), fy: String(fyOf(R.d2)) } : {};  // the person view opens on the range's end, not on today
     return `<tr><td><a href="${esc(allHref(q, { who: p.code, ...at }))}"><b>${esc(p.name || '—')}</b></a><div class="muted small">${esc(p.code)}${p.exempt ? ' · ไม่ต้องสแกน' : ''}${p.linked === false ? ' · ยังไม่จับคู่' : ''}</div></td>
       <td><div class="hr-cellw">${esc(p.dept || '—')}</div></td>${n(p.counted)}${n(p.came)}${n(onTime(p))}<td class="num">${esc(`${p.late || 0} / ${p.late_min || 0}`)}</td>
-      <td><div class="hr-cellw">${esc(leaveText(p) || '—')}</div></td>${n(p.tkhr)}${n(p.none)}${n(p.no_out)}</tr>`;
+      <td><div class="hr-cellw">${esc(leaveText(p) || '—')}</div></td>${n(p.tkhr)}${n(p.no_in)}${n(p.half)}${n(p.none)}${n(p.no_out)}<td>${esc(otherNote(p) || '—')}</td></tr>`;
   }
   const peopleTable = (q, list, R) => `<div class="tbl-wrap"><table class="tbl at-ptbl"><thead><tr>${HEADS.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${list.map((p) => personRow(q, p, R)).join('')}</tbody></table></div>`;
 
@@ -682,10 +697,10 @@
   function summaryAoa(list) {
     const kinds = [...new Set(list.flatMap((p) => Object.keys(p.leave || {})))].sort((a, b) => a.localeCompare(b, 'th'));
     const head = ['รหัส', 'ชื่อ-สกุล', 'แผนก / กลุ่มสาระ', 'หมายเหตุ', 'วันทำการ', 'มา', 'มาตรงเวลา', 'มาสาย (ครั้ง)', 'สาย (นาที)', ...kinds.map((k) => lvName(k) + ' (วัน)'),
-      'ลาเป็นชั่วโมง (ชม.)', 'ลา ยื่นใน TK HR (วัน)', 'ไม่พบการสแกน', 'ไม่พบสแกนเข้า', 'ลาครึ่งวัน ไม่พบสแกน', 'ลืมสแกนออก', 'สอนออนไลน์'];
+      'ลาเป็นชั่วโมง (ชม.)', 'ลา ยื่นใน TK HR (วัน)', 'ไม่พบการสแกน', 'ไม่พบสแกนเข้า', 'ลาครึ่งวัน ไม่พบสแกน', 'ลืมสแกนออก', 'สอนออนไลน์', 'ไม่ต้องสแกน (วัน)', 'ข้อมูลยังไม่ครบ (วัน)'];
     return [head, ...list.map((p) => [p.code, p.name || '', p.dept || '', [p.linked === false ? 'ยังไม่จับคู่' : '', p.exempt ? 'ไม่ต้องสแกน' : ''].filter(Boolean).join(' · '),
       p.counted || 0, p.came || 0, onTime(p), p.late || 0, p.late_min || 0, ...kinds.map((k) => Number((p.leave || {})[k] || 0)),
-      Number(p.leave_hours || 0), Number(p.tkhr || 0), p.none || 0, p.no_in || 0, p.half || 0, p.no_out || 0, p.online || 0])];
+      Number(p.leave_hours || 0), Number(p.tkhr || 0), p.none || 0, p.no_in || 0, p.half || 0, p.no_out || 0, p.online || 0, p.exempt_days || 0, p.wait || 0])];
   }
   const DAY_HEAD = ['รหัส', 'ชื่อ-สกุล', 'วันที่', 'ผล', 'เวลาเข้า', 'เครื่องเข้า', 'เวลาออก', 'เครื่องออก', 'สาย (นาที)', 'ใบลา', 'ตามใบลา'];
   const dayRow = (p, r) => [p.code, p.name || '', r.day, dayLabel(r), r.in_time || '', r.in_dev || '', r.out_time || '', r.out_dev || '', r.late_min || '',
@@ -724,12 +739,12 @@
     const sign = (role) => `<div>ลงชื่อ ${dots}<br>(${dots})<br>${esc(role)}</div>`;
     return `<div class="rp-official at-print"><div class="ro-head"><img src="img/school-logo.png" alt="" class="ro-logo" width="56" height="56"><h1>${esc(title)}</h1>
         <div>กลุ่มบริหารงานบุคคล ${esc(SCHOOL)}</div>${cover}</div>
-      <table class="ro-tbl" data-no-page><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>วันทำการ</th><th>มา</th><th>สาย (ครั้ง)</th><th>ลา (วัน)</th><th>ไม่พบการสแกน</th><th>ลืมสแกนออก</th><th>หมายเหตุ</th></tr></thead><tbody>
+      <table class="ro-tbl" data-no-page><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th><th>วันทำการ</th><th>มา</th><th>สาย (ครั้ง)</th><th>ลา (วัน)</th><th>ไม่พบสแกนเข้า</th><th>ลาครึ่งวัน ไม่พบสแกน</th><th>ไม่พบการสแกน</th><th>ลืมสแกนออก</th><th>หมายเหตุ</th></tr></thead><tbody>
       ${list.length ? list.map((p, i) => `<tr><td>${i + 1}</td><td class="ro-l">${esc(p.name || '—')}</td><td>${esc(String(p.counted || 0))}</td><td>${esc(String(p.came || 0))}</td><td>${esc(String(p.late || 0))}</td>
-        <td>${esc(num(leaveDays(p)))}</td><td>${esc(String(p.none || 0))}</td><td>${esc(String(p.no_out || 0))}</td>
-        <td class="ro-l">${esc([p.linked === false ? 'ยังไม่จับคู่ (รหัส ' + p.code + ')' : '', p.exempt ? 'ไม่ต้องสแกน' : '', Number(p.leave_hours) ? `ลา ${num(p.leave_hours)} ชม.` : ''].filter(Boolean).join(' · '))}</td></tr>`).join('')
-        : '<tr><td colspan="9">ไม่มีข้อมูล</td></tr>'}</tbody></table>
-      <p>ที่มา: ข้อมูลการสแกนและใบลาจาก School Connex · วันทำการ = วันจันทร์–ศุกร์ที่ไม่ใช่วันหยุด · ลานับเฉพาะวันทำการ</p>
+        <td>${esc(num(leaveDays(p)))}</td><td>${esc(String(p.no_in || 0))}</td><td>${esc(String(p.half || 0))}</td><td>${esc(String(p.none || 0))}</td><td>${esc(String(p.no_out || 0))}</td>
+        <td class="ro-l">${esc([p.linked === false ? 'ยังไม่จับคู่ (รหัส ' + p.code + ')' : '', p.exempt ? 'ไม่ต้องสแกน' : '', Number(p.leave_hours) ? `ลา ${num(p.leave_hours)} ชม.` : '', otherNote(p) ? otherNote(p) + ' วัน' : ''].filter(Boolean).join(' · '))}</td></tr>`).join('')
+        : '<tr><td colspan="11">ไม่มีข้อมูล</td></tr>'}</tbody></table>
+      <p>ที่มา: ข้อมูลการสแกนและใบลาจาก School Connex · วันทำการ = วันจันทร์–ศุกร์ที่ไม่ใช่วันหยุด · ลานับเฉพาะวันทำการ · วันทำการ = มา + วันลา + ไม่พบสแกนเข้า + ลาครึ่งวัน ไม่พบสแกน + ไม่พบการสแกน + วันในหมายเหตุ · ลาครึ่งวันนับ 0.5 วันในช่องลา โดยวันนั้นนับอยู่ในช่องมา หรือช่องลาครึ่งวัน ไม่พบสแกน แล้ว</p>
       <p class="ro-date">ข้อมูล ณ วันที่ ${esc(dateTh(bkk()))}</p>
       <div class="ro-signs">${sign('ผู้รายงาน')}${sign('หัวหน้ากลุ่มบริหารงานบุคคล')}${sign('ผู้อำนวยการ' + SCHOOL)}</div></div>`;
   }
@@ -769,5 +784,5 @@
     'att-day': openDay, 'att-xlsx': exportXlsx, 'att-print': printDialog };
 
   window.Attend = { tab, ACTIONS, _test: { guard, removals, chunks, validate, checkHtml, send, choose, pairsOf, linkError, dupHtml, linkConfirmHtml, view: () => view,
-    STATUS, fyRange, fyOf, rangeOf, dayLabel, cellSub, cellCls, dayHtml, lvAmount, calHtml, totalsHtml, printHtml, dateReady, summaryAoa, dayRow, FILT } };
+    STATUS, HEADS, personRow, fyRange, fyOf, rangeOf, dayLabel, cellSub, cellCls, dayHtml, lvAmount, calHtml, totalsHtml, printHtml, dateReady, summaryAoa, dayRow, FILT } };
 })();
