@@ -1690,7 +1690,8 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.deepEqual(plain(await S.scxDays(d1, d2)), [], 'a reader without a code gets nothing');
     const lv = plain(await S.scxLeavesOf('69001', d1, d2));
     assert.ok(lv.length && lv.every((x) => x.id && x.form && x.d1 <= x.d2 && ['day', 'hour'].includes(x.unit)));
-    assert.equal((await S.scxCodes()).length, 12);
+    assert.equal((await S.scxCodes()).length, 13);
+    assert.ok(people.some((p) => p.first_name === 'ทดลอง' && !p.scx_code) && !people.some((p) => p.scx_code === '69013'), 'one code waits for the link page');
     assert.equal((await S.scxImports()).length, 2);
     assert.equal((await S.scxOffdays()).length, 1);
     assert.ok((await S.scxLeavesInRange(d1, d2)).length >= lv.length);
@@ -1720,8 +1721,8 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
 // ---- attendance import page (js/attend.js, 1 Jan 2027): the guard before data is replaced, escaping, day chunks; made-up data only
 {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const imports = [];
-  const actx = { console, UI: { esc, icon: () => '', fmtDate: (d) => String(d).slice(0, 10), toast() {}, empty: (t) => t },
+  const imports = [], toasts = [];
+  const actx = { console, UI: { esc, icon: () => '', fmtDate: (d) => String(d).slice(0, 10), toast: (t) => toasts.push(t), empty: (t) => t },
     Store: { job: (j) => j === 'leave', scxImports: async () => imports } };
   actx.window = actx; vm.createContext(actx);
   try { vm.runInContext(fs.readFileSync(new URL('../js/attend.js', import.meta.url), 'utf8'), actx); } catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -1796,12 +1797,83 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
   test('attendance import tab renders with no data yet; tabs are wired', async () => {
     const out = await A.tab({ tab: 'scx-import' });
     assert.ok(out.html.includes('type="file"') && out.html.includes('นำเข้าซ้ำได้') && typeof out.after === 'function');
-    for (const tab of ['att', 'att-all', 'scx-link']) assert.ok((await A.tab({ tab })).html.includes('กำลังจัดทำ'));
+    for (const tab of ['att', 'att-all']) assert.ok((await A.tab({ tab })).html.includes('กำลังจัดทำ'));
     const lv = fs.readFileSync(new URL('../js/leave.js', import.meta.url), 'utf8');
     for (const k of ["'att'", "'att-all'", "'scx-import'", "'scx-link'", 'Attend.tab(q)']) assert.ok(lv.includes(k), k);
     assert.ok(main.includes('Attend.ACTIONS'));
     const at = (f) => html.indexOf('js/' + f + '.js');
     assert.ok(at('leave') < at('scx') && at('scx') < at('attend') && at('attend') < at('main'));
+  });
+  // ---- จับคู่รหัส (#/leave?tab=scx-link) and the Task 5 review items
+  vm.runInContext(fs.readFileSync(new URL('../js/scx.js', import.meta.url), 'utf8'), actx);
+  const person = (id, first_name, extra = {}) => ({ id, prefix: 'นาย', first_name, last_name: 'ทดสอบ', user_id: null, scx_code: null, scan_exempt: false, active: true, ...extra });
+  const linkPeople = [person('a', 'หนึ่ง'), person('b', 'สอง', { user_id: 'u1' }), person('c', 'สอง'), person('d', 'สาม', { scx_code: '69009', scan_exempt: true }), person('e', '<i>สี่</i>')];
+  const linkCodes = [{ code: '69001', name: 'นายหนึ่ง ทดสอบ', dept: 'กลุ่ม <u>x</u>' }, { code: '69002', name: 'นายสอง ทดสอบ', dept: '' },
+    { code: '69003', name: 'นายห้า <img src=x>', dept: '' }, { code: '69004', name: 'นาย<i>สี่</i> อื่น', dept: '' }, { code: '69009', name: 'นายสาม ทดสอบ', dept: '' }];
+  const linkStore = () => Object.assign(actx.Store, { peopleReader: () => true, scxCodes: async () => linkCodes, loadPeople: async () => linkPeople,
+    scxOffdays: async () => [{ id: 'o1', d1: '2026-10-01', d2: '2026-10-31', kind: 'break', note: '<s>n</s>', by_name: 'ผู้ <b>บันทึก</b>' }] });
+
+  test('attendance link page: exact suggestions ticked, dup listed, exempt tick', async () => {
+    linkStore();
+    const { html, after } = await A.tab({ tab: 'scx-link' });
+    assert.equal(typeof after, 'function');
+    const rows = [...html.matchAll(/<tr data-code="(\d{5})">([\s\S]*?)<\/tr>/g)];
+    assert.deepEqual(rows.map((m) => m[1]).sort(), ['69001', '69002', '69003', '69004'], 'linked codes are not suggested again');
+    assert.deepEqual(rows.filter((m) => /data-scx-tick checked/.test(m[2])).map((m) => m[1]), ['69001'], 'only the exact match is ticked');
+    const row = (c) => rows.find((m) => m[1] === c)[2];
+    assert.ok(/<option value="a" selected>/.test(row('69001')));
+    assert.ok(/<option value="e" selected>/.test(row('69004')), 'a close match is chosen but left unticked');
+    assert.ok(!row('69002').includes('selected'), 'a duplicate is never chosen for the person');
+    for (const bad of ['<i>สี่', '<img src', '<u>x', '<s>n', '<b>บันทึก']) assert.ok(!html.includes(bad), bad + ' is not escaped');
+    const dup = html.slice(html.indexOf('ชื่อซ้ำในทะเบียน'));
+    assert.equal((dup.slice(0, dup.indexOf('วันไม่ต้องสแกน')).match(/href="#\/people\?q=/g) || []).length, 2);
+    assert.ok(dup.includes('มีบัญชี Student Life') && !dup.includes('ให้ผู้ดูแลเลือก'), 'one of the two has an account: keep that one');
+    assert.ok(/data-scx-exempt data-id="d" checked/.test(html) && html.includes('data-action="scx-unlink" data-id="d"'));
+    assert.ok(html.includes('data-action="scx-link-confirm"') && html.includes('data-action="scx-off-add"') && html.includes('data-action="scx-off-del" data-id="o1"') && html.includes('ปิดภาคเรียน'));
+    assert.ok(A._test.dupHtml([{ c: '69002', ids: ['a', 'c'] }], linkCodes, linkPeople).includes('ให้ผู้ดูแลเลือก'), 'neither has an account');
+    for (const k of ['scx-link-confirm', 'scx-unlink', 'scx-off-add', 'scx-off-del']) assert.equal(typeof A.ACTIONS[k], 'function', k);
+  });
+
+  test('attendance link page: one person one code, unlinks first, clear message on a taken code', () => {
+    const plain = (x) => JSON.parse(JSON.stringify(x));
+    assert.deepEqual(plain(A._test.pairsOf([{ code: '69001', person: 'a' }, { code: '69002', person: '' }, { code: null, person: 'd' }])), [{ person: 'd', code: null }, { person: 'a', code: '69001' }]);
+    assert.throws(() => A._test.pairsOf([{ code: '69001', person: 'a' }, { code: '69002', person: 'a' }]), /69001.*69002/);
+    assert.ok(A._test.linkError({ code: '23505', message: 'x' }).includes('จับคู่กับคนอื่นอยู่'));
+    assert.equal(A._test.linkError(new Error('อื่น')), 'อื่น');
+  });
+
+  test('attendance link page: without registry read rights nobody is suggested', async () => {
+    linkStore();
+    actx.Store.peopleReader = () => false;
+    const { html } = await A.tab({ tab: 'scx-link' });
+    assert.ok(html.includes('สิทธิ์อ่านทะเบียน') && !html.includes('data-code=') && html.includes('data-action="scx-off-add"'));
+    actx.Store.peopleReader = () => true;
+  });
+
+  test('attendance import: a failed Excel library load, a failed import and the read-back label', async () => {
+    const boxes = {};
+    toasts.length = 0;
+    actx.document = { getElementById: (id) => (boxes[id] = boxes[id] || { innerHTML: '', querySelector: () => null }) };
+    actx.UI.readSheet = async () => [];
+    actx.SCX = { ...actx.SCX, detect: () => 'time', parseTime: () => time(1) };
+    actx.UI.loadXlsx = async () => { throw new Error('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ'); };
+    await A._test.choose([{ name: 'a.xlsx' }]);
+    assert.ok(boxes['scx-check'].innerHTML.includes('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ'));
+    assert.ok(!toasts.includes('ไฟล์นี้ไม่ใช่รายงานของ School Connex'));
+
+    actx.UI.loadXlsx = async () => {};
+    actx.Store.scxSummary = async () => ({ last_day: null, people: [{ code: '10000', counted: 1, linked: true }] });
+    actx.Store.scxImportScans = async () => { throw new Error('เน็ตหลุด'); };
+    delete boxes['scx-typed'];
+    await A._test.choose([{ name: 'a.xlsx' }]);
+    await A.ACTIONS['scx-confirm']();
+    assert.ok(boxes['scx-result'].innerHTML.includes('เน็ตหลุด'));
+    assert.ok(toasts.some((t) => t.includes('นำเข้าไม่สำเร็จ') && t.includes('เน็ตหลุด')), 'also a toast: the person may have left the tab');
+
+    actx.Store.scxImportScans = async () => ({ rows: 1 });
+    await A._test.choose([{ name: 'a.xlsx' }]);
+    await A.ACTIONS['scx-confirm']();
+    assert.ok(boxes['scx-result'].innerHTML.includes('ในระบบช่วงนี้มี <b>1</b> คน'));
   });
 }
 await chain;

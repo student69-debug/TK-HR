@@ -14,6 +14,8 @@
       phone: '0812345678', email: 'teacher' + i + '@example.invalid', address: '99/9 ถนนตัวอย่าง ตำบลคลองหนึ่ง อำเภอคลองหลวง ปทุมธานี 12120', emergency_name: 'ผู้ติดต่อ (คู่สมรส)', emergency_phone: '0898765432',
       note: null, active: i !== 47, updated_at: '2026-12-14T03:00:00Z', updated_by_name: 'เจ้าหน้าที่ทดสอบ' });
   }
+  // one person without a School Connex code, so the code-matching page has a suggestion (made-up)
+  people.push({ ...people[0], id: 'p48', user_id: null, prefix: 'นาย', first_name: 'ทดลอง', last_name: 'จับคู่', nick: null, email: 'teacher48@example.invalid', active: true });
   // School Connex codes 69001–69012 = p0–p11 (p0 = the signed-in teacher); p11 does not have to scan
   people.forEach((p, i) => { p.scx_code = i < 12 ? String(69001 + i) : null; p.scan_exempt = i === 11; });
   const roles = as === 'admin' ? ['hr_admin', 'hr_approver'] : [];
@@ -130,6 +132,8 @@
   const weekday = (d) => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w > 0 && w < 6; };
   const scxFrom = iso(31);
   const scxCodes = people.slice(0, 12).map((p, i) => ({ code: p.scx_code, name: i === 2 ? full(p) + ' <b>x</b>' : full(p), dept: p.dept, first_day: scxFrom, last_day: today }));
+  // 69013 is linked to nobody: only in the code list (no days, so the totals stay those of the 12)
+  const scxCodeList = [...scxCodes, { code: '69013', name: 'นายทดลอง จับคู่', dept: people[0].dept, first_day: scxFrom, last_day: today }];
   const scxOffdays = [{ id: 'of0', d1: iso(10), d2: iso(8), kind: 'online', note: 'สอนออนไลน์ <ทดสอบ>', by_name: 'เจ้าหน้าที่ทดสอบ', updated_at: '2026-12-15T02:00:00Z' }];
   const workdays = Array.from({ length: 31 }, (_, k) => iso(k + 1)).filter((d) => weekday(d) && !holidays.some((h) => h.day === d)); // newest first, before today
   const lv = (i, code, form, a, b, amt, unit, kind) => ({ id: 'sl' + i, code, form, d1: a, d2: b, amt, unit, kind, proof: i === 0, filed: a, filed_on: a, appr: b });
@@ -198,7 +202,7 @@
   function query(table) {
     let rows = { hr_people: as === 'admin' || as === 'officer' ? people : people.filter((p) => p.user_id === ME), hr_roles: roles.map((r) => ({ role: r })), profiles: [profile], hr_history: history, hr_interns: as === 'parent' || as === 'out' ? [] : mine(interns), hr_intern_days: as === 'parent' ? [] : mine(internDays), hr_intern_leaves: as === 'parent' ? [] : mine(internLeaves), hr_intern_fixes: as === 'parent' ? [] : mine(internFixes), hr_intern_docs: as === 'parent' ? [] : mine(internDocs), hr_intern_shared_docs: as === 'parent' || as === 'out' ? [] : as === 'intern' ? internShared.slice().reverse().filter((d) => d.audience !== 'pick' || d.ids.includes('i0')).map(({ id, kind, title, file, at }) => ({ id, kind, title, file, at })) : internShared.slice().reverse(), hr_intern_codes: as === 'admin' || as === 'officer' ? internCodes : [], hr_intern_deductions: as === 'parent' ? [] : mine(internDeds), hr_intern_evals: as === 'parent' ? [] : mine(internEvals),
       hr_leaves: as === 'admin' || as === 'officer' ? leaves : leaves.filter((x) => x.user_id === ME), hr_holidays: holidays, hr_team_photos: as === 'parent' || as === 'out' || as === 'intern' ? [] : teamPhotos, hr_records: as === 'parent' || as === 'out' || as === 'intern' ? [] : records.filter(recRead),
-      hr_scx_codes: scxReader ? scxCodes : [], hr_scx_imports: scxReader ? scxImports : [], hr_scx_offdays: staff ? scxOffdays : [], hr_scx_leaves: scxReader ? scxLeaves : scxLeaves.filter((l) => l.code === scxMine()),
+      hr_scx_codes: scxReader ? scxCodeList : [], hr_scx_imports: scxReader ? scxImports : [], hr_scx_offdays: staff ? scxOffdays : [], hr_scx_leaves: scxReader ? scxLeaves : scxLeaves.filter((l) => l.code === scxMine()),
       hr_trainings: staff ? trainings : [], hr_news: staff ? news : [], hr_documents: staff ? documents : [], hr_settings: [], hr_notices: staff ? notices : [], tt_teachers: staff ? [{ name: 'ครูสมชาย', user_id: ME, confirmed: true }, { name: 'ครูมาลี', user_id: 'u2', confirmed: true }, { name: 'ครูไม่ยืนยัน', user_id: null, confirmed: false }] : [], tt_slots: staff ? ttTeach : [], hr_intern_site: staff ? [{ lat: 14.0716, lng: 100.6107, radius: 250, by_name: 'นายทดสอบ ระบบงานบุคคล', updated_at: '2026-12-15T02:00:00Z' }] : [], hr_feedback: as === 'admin' ? feedback : [], hr_intern_news: as === 'parent' || as === 'out' ? [] : internNews, hr_intern_help: as === 'parent' || as === 'out' ? [] : mine(internHelp),
       hr_intern_helps: as === 'parent' || as === 'out' ? [] : mine(internAssists), hr_intern_duties: as === 'parent' || as === 'out' ? [] : mine(internDuties), hr_intern_dept_weeks: as === 'parent' || as === 'out' ? [] : mine(internDeptWeeks),
       hr_intern_feedback: as === 'admin' || as === 'intern' ? mine(internFeedback) : [], hr_intern_conf: staff || as === 'intern' ? [{ director_name: 'นายผู้อำนวยการ ทดสอบ', director_position: 'ผู้อำนวยการโรงเรียนธรรมศาสตร์คลองหลวงวิทยาคม', head_name: null, head_position: null }] : [] }[table] || [];
