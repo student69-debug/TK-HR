@@ -640,7 +640,7 @@
       <td><div class="hr-cellw">${esc(p.dept || '—')}</div></td>${n(p.counted)}${n(p.came)}${n(onTime(p))}<td class="num">${esc(`${p.late || 0} / ${p.late_min || 0}`)}</td>
       <td><div class="hr-cellw">${esc(leaveText(p) || '—')}</div></td>${n(p.tkhr)}${n(p.none)}${n(p.no_out)}</tr>`;
   }
-  const peopleTable = (q, list, R) => `<div class="tbl-wrap"><table class="tbl"><thead><tr>${HEADS.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${list.map((p) => personRow(q, p, R)).join('')}</tbody></table></div>`;
+  const peopleTable = (q, list, R) => `<div class="tbl-wrap"><table class="tbl at-ptbl"><thead><tr>${HEADS.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${list.map((p) => personRow(q, p, R)).join('')}</tbody></table></div>`;
 
   // a date box fires change while the year is typed digit by digit (0002, 0020 …): wait for a real year
   const dateReady = (v) => isDay(v) && v >= '2000';
