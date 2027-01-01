@@ -139,8 +139,15 @@
   const lv = (i, code, form, a, b, amt, unit, kind) => ({ id: 'sl' + i, code, form, d1: a, d2: b, amt, unit, kind, proof: i === 0, filed: a, filed_on: a, appr: b });
   const scxLeaves = [lv(0, '69001', 'เต็มวัน', workdays[3], workdays[2], 2, 'day', 'ลาป่วย'), lv(1, '69001', 'ครึ่งวันเช้า', workdays[14], workdays[14], 0.5, 'day', 'ลากิจส่วนตัว'),
     lv(2, '69002', 'รายชั่วโมง', workdays[1], workdays[1], 2, 'hour', 'ลากิจส่วนตัว'), lv(3, '69003', 'เต็มวัน', workdays[12], workdays[8], 5, 'day', 'ลาคลอดบุตร'),
-    lv(4, '69004', 'เต็มวัน', workdays[4], workdays[4], 1, 'day', 'ลากิจส่วนตัว <ทดสอบ>')];
+    lv(4, '69004', 'เต็มวัน', workdays[4], workdays[4], 1, 'day', 'ลากิจส่วนตัว <ทดสอบ>'),
+    // 69005: an afternoon half with no scan at all (st half); 69006: a morning AND an afternoon half on one day (= a full day, st leave)
+    lv(5, '69005', 'ครึ่งวันบ่าย', workdays[16], workdays[16], 0.5, 'day', 'ลาป่วย'),
+    lv(6, '69006', 'ครึ่งวันเช้า', workdays[17], workdays[17], 0.5, 'day', 'ลากิจส่วนตัว'), lv(7, '69006', 'ครึ่งวันบ่าย', workdays[17], workdays[17], 0.5, 'day', 'ลาป่วย')];
   const isHalf = (l) => l.form.includes('ครึ่งวัน');
+  const halvesOf = (code, d) => scxLeaves.filter((x) => x.code === code && x.d1 <= d && d <= x.d2 && isHalf(x));
+  const halfFlag = (l) => (l.form.includes('บ่าย') ? 'half_pm' : 'half_am');
+  // 69001 scanned on the last Saturday (weekend duty): a day that is not counted (st off)
+  const lastSat = Array.from({ length: 7 }, (_, k) => iso(k + 1)).find((d) => new Date(d + 'T00:00:00Z').getUTCDay() === 6);
   const scxDayRows = scxCodes.flatMap((c, i) => [today, ...workdays].filter((d) => weekday(d)).reverse().map((d) => {
     const n = workdays.indexOf(d), t = d === today, online = d >= iso(10) && d <= iso(8);
     const l = scxLeaves.find((x) => x.code === c.code && x.d1 <= d && d <= x.d2);
@@ -150,7 +157,10 @@
     if (l && !isHalf(l) && l.unit === 'day') { row.st = 'leave'; if (n === 2) row.flags = ['scan_on_leave']; else blank(); return row; }
     if (online) { row.st = 'online'; blank(); return row; }
     if (i === 11) { row.st = 'exempt'; blank(); return row; }
-    if (l) row.flags = [isHalf(l) ? 'half_am' : 'hours'];
+    const hv = halvesOf(c.code, d);
+    if (new Set(hv.map(halfFlag)).size === 2) { row.st = 'leave'; row.flags = ['half_am', 'half_pm']; blank(); return row; }
+    if (l && isHalf(l) && c.code === '69005' && !t) { row.st = 'half'; row.flags = [halfFlag(l)]; blank(); return row; }
+    if (l) row.flags = [isHalf(l) ? halfFlag(l) : 'hours'];
     if (t) { // today: p0 scanned in only, everyone even has not scanned yet
       row.out_time = row.out_dev = null;
       if (i % 2) { row.st = 'wait'; blank(); } else row.flags.push('out_wait');
@@ -161,9 +171,10 @@
     else if (k === 7) { row.flags.push('no_out'); row.out_time = row.out_dev = null; }
     else if (k === 9) { row.st = 'none'; blank(); }
     else if (k === 10 && i % 2) { row.st = 'no_in'; row.in_time = row.in_dev = row.late_min = null; }
-    else if (k === 10) { row.st = 'tkhr'; blank(); Object.assign(row, { lv_kind: 'sick', lv_amt: 1, lv_unit: 'day' }); }
+    else if (k === 10 && !l) { row.st = 'tkhr'; blank(); Object.assign(row, { lv_kind: 'sick', lv_form: null, lv_amt: 1, lv_unit: 'day' }); }
     return row;
-  }));
+  })).concat([{ code: '69001', day: lastSat, counted: false, st: 'off', late_min: null, in_time: '09:02', out_time: '12:10', in_dev: 'เครื่องสแกนประตู 1', out_dev: 'เครื่องสแกนประตู 1',
+    lv_kind: null, lv_form: null, lv_amt: null, lv_unit: null, flags: [] }]).sort((a, b) => a.code.localeCompare(b.code) || a.day.localeCompare(b.day));
   const scxImports = [{ id: 'im1', at: today + 'T01:05:00Z', by_name: 'เจ้าหน้าที่ทดสอบ', kind: 'leave', d1: scxFrom, d2: today, rows: scxLeaves.length, people: 4, removed: 0, note: null },
     { id: 'im0', at: today + 'T01:00:00Z', by_name: 'เจ้าหน้าที่ทดสอบ', kind: 'scan', d1: scxFrom, d2: today, rows: scxDayRows.filter((r) => r.in_time || r.out_time).length, people: 12, removed: 0, note: null }];
   const scxMine = (code) => (scxReader ? code : staff ? people[0].scx_code : null); // others: their own code whatever they pass
@@ -173,9 +184,13 @@
     return { last_day: today, people: codes.map((c) => {
       const p = people.find((x) => x.scx_code === c.code), rows = scxDayRows.filter((r) => r.code === c.code && inRange(a)(r));
       const st = (...s) => rows.filter((r) => s.includes(r.st)).length, leave = {};
-      rows.filter((r) => r.lv_form && r.lv_unit === 'day').forEach((r) => { leave[r.lv_kind] = (leave[r.lv_kind] || 0) + (r.lv_form.includes('ครึ่งวัน') ? 0.5 : 1); });
+      rows.filter((r) => r.counted && r.lv_form && r.lv_unit === 'day').forEach((r) => {
+        const hv = halvesOf(r.code, r.day);
+        if (r.flags.includes('half_am') && r.flags.includes('half_pm')) hv.forEach((x) => { leave[x.kind] = (leave[x.kind] || 0) + 0.5; });
+        else leave[r.lv_kind] = (leave[r.lv_kind] || 0) + (r.lv_form.includes('ครึ่งวัน') ? 0.5 : 1);
+      });
       return { code: c.code, person_id: p.id, name: full(p), dept: p.dept, linked: true, exempt: p.scan_exempt,
-        counted: rows.length, came: st('came', 'late'), on_time: st('came'), late: st('late'), late_min: rows.reduce((s, r) => s + (r.st === 'late' ? r.late_min : 0), 0),
+        counted: rows.filter((r) => r.counted).length, came: st('came', 'late'), on_time: st('came'), late: st('late'), late_min: rows.reduce((s, r) => s + (r.st === 'late' ? r.late_min : 0), 0),
         no_out: rows.filter((r) => r.flags.includes('no_out')).length, no_in: st('no_in'), none: st('none'), half: st('half'), online: st('online'), leave,
         leave_hours: scxLeaves.filter((l) => l.code === c.code && l.unit === 'hour' && l.d1 >= a.p_d1 && l.d1 <= a.p_d2).reduce((s, l) => s + l.amt, 0), tkhr: st('tkhr') };
     }) };
