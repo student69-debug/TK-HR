@@ -74,7 +74,9 @@
         const tone = t.days < 0 ? 'red' : t.days <= 180 ? 'amber' : 'green';
         tiles.push(tile('badge-check', tone, 'ใบอนุญาตประกอบวิชาชีพ', t.days < 0 ? 'หมดอายุแล้ว' : esc('อีก ' + t.days.toLocaleString('th-TH') + ' วัน'),
           [esc('หมดอายุ ' + thDate(lic.d2) + (t.days >= 0 && t.y ? ' (ประมาณ ' + ymd(t) + ')' : '')), esc('เลขที่ ' + (lic.title || '—')),
-            t.days < 0 ? '<span class="hm-warn">ควรต่ออายุโดยเร็ว</span>' : t.days <= 180 ? '<span class="hm-warn">ใกล้หมดอายุ · เตรียมต่ออายุ</span>' : ''], add));
+            t.days < 0 ? '<span class="hm-warn">ควรต่ออายุโดยเร็ว</span>' : t.days <= 180 ? '<span class="hm-warn">ใกล้หมดอายุ · เตรียมต่ออายุ</span>' : '',
+            lic.status === 'pending' ? esc('รอเจ้าหน้าที่ตรวจทาน') : lic.status === 'approved' ? esc('ตรวจทานแล้ว · ถูกต้อง')
+              : lic.status === 'rejected' ? '<span class="hm-warn">' + esc('ส่งกลับแก้ไข' + (lic.decide_note ? ': ' + lic.decide_note : '') + ' · แก้ที่เมนูใบอนุญาต') + '</span>' : ''], add));
       }
     }
     if (!tiles.length) return '';

@@ -16,7 +16,10 @@
   // user, 23 Dec 2026: meeting / guest / docs / ethics / transfer / requisition only for the job (migration hr_records_teacher_view)
   const READ = { news: 'all', honor: 'all', team: 'all', employee: 'readers', recruit: 'readers', project: 'readers', supplies: 'readers', frame: 'readers', meeting: 'readers', guest: 'readers', docs: 'readers', ethics: 'readers', transfer: 'readers', requisition: 'readers', discipline: 'secret' };
   const SELF = ['develop', 'trip', 'welfare', 'rank', 'license'];
-  const APPROVAL = { trip: 'approver', welfare: 'approver', transfer: 'approver', requisition: 'officer' };
+  const APPROVAL = { trip: 'approver', welfare: 'approver', transfer: 'approver', requisition: 'officer', license: 'officer' };
+  // wording of the decision per kind (licence = ตรวจทาน, owner 1 Jan 2027: ถูกต้อง / ส่งกลับแก้ไข)
+  const DECIDE = { license: { approve: 'ถูกต้อง', reject: 'ส่งกลับแก้ไข', note: 'สิ่งที่ต้องแก้' } };
+  const decWord = (kind, act) => (DECIDE[kind] || {})[act] || { approve: 'อนุมัติ', reject: 'ไม่อนุมัติ', note: 'เหตุผล' }[act];
   // the job a kind belongs to = private.hr_kind_job (people assigned to that job on แนะนำบุคลากรกลุ่มงาน write it; 'admin' = TK HR admin only)
   const KIND_JOB = { employee: 'employees', license: 'people', frame: 'manpower', transfer: 'manpower', recruit: 'recruit', coaching: 'recruit',
     develop: 'develop', trip: 'develop', evaluate: 'evaluate', rank: 'rank', decoration: 'decoration', honor: 'honor', ethics: 'discipline',
@@ -32,7 +35,7 @@
     const w = writeRule(x.kind);
     if (w === 'secret') return Store.has('hr_approver');
     if (w === 'officer') return onJob(x.kind);
-    return onJob(x.kind) || (x.user_id === Store.profile.id && ['open', 'pending'].includes(x.status));
+    return onJob(x.kind) || (x.user_id === Store.profile.id && (['open', 'pending'].includes(x.status) || (x.kind === 'license' && x.status === 'rejected')));
   };
   const canDecide = (x) => x.status === 'pending' && APPROVAL[x.kind] && x.user_id !== Store.profile.id && (APPROVAL[x.kind] === 'approver' ? isApprover() : onJob(x.kind));
 
@@ -54,10 +57,11 @@
       f('passport_exp', 'Passport หมดอายุ', 'date', { only: (v) => v.group === 'foreign' }), f('visa_exp', 'Visa หมดอายุ', 'date', { only: (v) => v.group === 'foreign' }), f('wp_exp', 'Work Permit หมดอายุ', 'date', { only: (v) => v.group === 'foreign' }),
       f('note', 'หมายเหตุ', 'textarea')],
       cols: [['ชื่อ', (x) => esc(x.title)], ['กลุ่ม', (x) => esc(opt('employee', 'group', x.data.group))], ['ตำแหน่ง', (x) => esc(x.data.position || '—')], ['ใกล้หมดอายุ', (x) => expiryCell(x)]] },
-    license: { name: 'ใบอนุญาตประกอบวิชาชีพ', icon: 'badge-check', person: 1, fields: [
+    license: { name: 'ใบอนุญาตประกอบวิชาชีพ', icon: 'badge-check', person: 1, st: { pending: 'รอตรวจทาน', approved: 'ถูกต้อง', rejected: 'ส่งกลับแก้ไข', cancelled: 'ยกเลิก' },
+      files: 'ไฟล์ใบอนุญาต (ภาพถ่ายหรือ PDF)', fileReq: 1, fields: [
       f('person', 'ชื่อครู', 'person', { req: 1 }), f('type', 'ประเภท', 'select', { req: 1, o: { teacher: 'ใบอนุญาตประกอบวิชาชีพครู', admin: 'ใบอนุญาตผู้บริหารสถานศึกษา', other: 'อื่น ๆ' } }),
       f('title', 'เลขที่ใบอนุญาต', 'text', { req: 1 }), f('d1', 'วันออกใบอนุญาต', 'date'), f('d2', 'วันหมดอายุ', 'date', { req: 1 })],
-      cols: [['ชื่อ', (x) => esc(who(x))], ['เลขที่', (x) => esc(x.title)], ['หมดอายุ', (x) => expiryCell(x)]] },
+      cols: [['ชื่อ', (x) => esc(who(x)), 'nowrap'], ['เลขที่', (x) => esc(x.title), 'nowrap'], ['หมดอายุ', (x) => expiryCell(x)]] },
     frame: { name: 'กรอบอัตรากำลัง', icon: 'chart-column', fields: [
       f('title', 'กลุ่มสาระ / ฝ่าย', 'text', { req: 1, list: 'depts' }), f('num', 'กรอบอัตรากำลัง (คน)', 'num', { req: 1, min: 0, step: 1 }), f('note', 'หมายเหตุ', 'textarea')],
       cols: [['กลุ่มสาระ / ฝ่าย', (x) => esc(x.title)], ['กรอบ (คน)', (x) => esc(String(Number(x.num || 0)))]] },
@@ -165,12 +169,13 @@
     employees: [['employee', 'ทะเบียนลูกจ้าง']],
     license: [['license', 'ใบอนุญาตประกอบวิชาชีพ']],
     manpower: [['@manpower', 'ภาพรวมอัตรากำลัง'], ['frame', 'กรอบอัตรากำลัง'], ['transfer', 'คำร้องขอย้าย']],
+    recruit: [['recruit', 'ผู้สมัคร / การคัดเลือก'], ['coaching', 'ครูผู้ช่วย (พัฒนาอย่างเข้ม)']],
+    evaluate: [['evaluate', 'ผลการประเมิน (PA)'], ['@leavestat', 'สถิติการลา']],
     develop: [['develop', 'ชั่วโมงอบรม / เกียรติบัตร'], ['trip', 'ขออนุมัติไปราชการ']],
     rank: [['rank', 'การขอมี / เลื่อนวิทยฐานะ']],
     decoration: [['decoration', 'ประวัติการได้รับ'], ['@screen', 'คัดกรองผู้มีสิทธิ์']],
     honor: [['honor', 'ทำเนียบคนเก่ง']],
     discipline: [['ethics', 'คลังระเบียบ / กิจกรรมคุณธรรม'], ['discipline', 'บันทึกทางวินัย (ลับ)']],
-    office: [['@office', 'งานค้าง / ภาพรวม']],
     docs: [['docs', 'ทะเบียนหนังสือ / คำสั่ง']],
     project: [['project', 'โครงการ / งบประมาณ']],
     supplies: [['requisition', 'เบิกวัสดุ'], ['supplies', 'ทะเบียนครุภัณฑ์ / วัสดุ']],
@@ -197,6 +202,21 @@
   /* ---------------------------------------------------------------- small cells */
   const expiries = (x) => (x.kind === 'employee' ? [['สัญญา', x.d2], ['Passport', x.data.passport_exp], ['Visa', x.data.visa_exp], ['Work Permit', x.data.wp_exp]] : [['ใบอนุญาต', x.d2]]).filter(([, d]) => d);
   const nearest = (x) => expiries(x).sort((a, b) => a[1].localeCompare(b[1]))[0] || null;
+  // licence cards (1 Jan 2027): count the newest licence of each person (a renewed one makes the old one irrelevant)
+  const LICENSE_TYPES = ['teacher_gov', 'contract_teacher'];
+  const licKey = (x) => x.person_id || x.user_id || x.id;
+  function latestLic(rows) {
+    const m = new Map();
+    rows.filter((x) => x.status !== 'cancelled' && x.d2).forEach((x) => { const k = licKey(x), o = m.get(k); if (!o || x.d2 > o.d2) m.set(k, x); });
+    return [...m.values()];
+  }
+  const licState = (x) => { const d = daysTo(x.d2); return d < 0 ? 'gone' : d <= 180 ? 'soon' : 'ok'; };
+  function missingLic(rows) {
+    const live = rows.filter((x) => x.status !== 'cancelled');
+    const has = new Set(live.flatMap((x) => [x.person_id, x.user_id].filter(Boolean)));
+    return [...dirById.values()].filter((p) => LICENSE_TYPES.includes(p.staff_type) && !has.has(p.id) && !(p.user_id && has.has(p.user_id)))
+      .sort((a, b) => (a.first_name || '').localeCompare(b.first_name || '', 'th'));
+  }
   function expiryCell(x) {
     const n = nearest(x);
     if (!n) return '<span class="muted">—</span>';
@@ -244,8 +264,9 @@
     let list = rows.filter((x) => (!status || x.status === status) && (!term || sText(x).includes(term)) && (!q.y || (x.d1 || '').startsWith(q.y)));
     if (q.mine === '1') list = list.filter((x) => x.user_id === Store.profile.id);
     if (q.exp === '1') list = list.filter((x) => { const n = nearest(x); return n && daysTo(n[1]) <= (kind === 'license' ? 180 : 60); });
+    if (kind === 'license' && (q.exp === 'soon' || q.exp === 'gone')) { const L = latestLic(list); list = list.filter((x) => L.includes(x) && licState(x) === q.exp); }
 
-    const actions = (canAdd(kind) ? `<button class="btn primary" data-action="rec-new" data-kind="${esc(kind)}">${icon('plus', 'i16')} ${esc(APPROVAL[kind] ? 'ยื่นคำร้อง' : 'เพิ่ม' + K.name.replace(/ \(ลับ\)$/, ''))}</button>` : '')
+    const actions = (canAdd(kind) ? `<button class="btn primary" data-action="rec-new" data-kind="${esc(kind)}">${icon('plus', 'i16')} ${esc(kind === 'license' ? 'บันทึกใบอนุญาต' : APPROVAL[kind] ? 'ยื่นคำร้อง' : 'เพิ่ม' + K.name.replace(/ \(ลับ\)$/, ''))}</button>` : '')
       + (Store.readsAll() || onJob(kind) || readRule(kind) === 'all' ? `<button class="btn green" data-action="rec-export" data-kind="${esc(kind)}">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '');
     const cards = cardsFor(kind, rows, base);
     const stOpts = { ...Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, (K.st && K.st[k]) || v[0]])) };
@@ -258,6 +279,13 @@
       <span class="muted small">พบ ${list.length} รายการ</span></form>`;
     const note = kind === 'discipline' ? `<div class="notice warn">${icon('lock', 'i16')}<span>รายการลับ · ฐานข้อมูลให้อ่านได้เฉพาะผู้บริหารที่มีสิทธิ์ผู้อนุมัติ TK HR เจ้าหน้าที่บุคคลและครูไม่เห็น</span></div>`
       : readRule(kind) === 'own' && !Store.readsAll() && !onJob(kind) ? `<p class="muted small">${icon('info', 'i16')} เห็นเฉพาะรายการของคุณเอง</p>` : '';
+    if (kind === 'license' && q.miss === '1' && onJob(kind)) {
+      const gone = missingLic(rows);
+      return { title, actions, html: tabBar + cardsFor(kind, rows, base) + `<div class="card"><div class="card-head"><h3>${icon('user-x', 'i16')} ครูที่ยังไม่บันทึกใบอนุญาต (${gone.length} คน)</h3><a class="btn ghost" href="${esc(base)}">กลับไปรายการ</a></div>
+        <p class="muted small">ข้าราชการครูและครูอัตราจ้างที่ยังไม่มีใบอนุญาตในระบบ (ไม่นับรายการที่ยกเลิก)</p>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>ตำแหน่ง</th><th>กลุ่มสาระ / ฝ่าย</th></tr></thead><tbody>
+        ${gone.length ? gone.map((p) => `<tr><td>${esc(pname(p))}</td><td>${esc(p.position || '—')}</td><td>${esc(p.dept || p.dept_acad || '—')}</td></tr>`).join('') : `<tr><td colspan="3">${UI.empty('ครูทุกคนบันทึกใบอนุญาตแล้ว', 'badge-check')}</td></tr>`}</tbody></table></div></div>` };
+    }
     const body = K.view === 'board' ? board(list) : K.view === 'cards' ? hallCards(list) : table(kind, list);
     return { title, actions, html: tabBar + cards + note + `<div class="card">${filter}${body}</div>${extraBelow(kind, rows)}`, after: () => App.bindFilter('#/r') };
   }
@@ -266,13 +294,13 @@
     const K = KINDS[kind];
     const showSt = !!(K.st || APPROVAL[kind]);
     return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${K.cols.map(([l]) => `<th>${esc(l)}</th>`).join('')}${showSt ? '<th>สถานะ</th>' : ''}<th><span class="sr-only">จัดการ</span></th></tr></thead><tbody>
-      ${list.length ? list.map((x) => `<tr>${K.cols.map(([, fn]) => `<td>${fn(x)}</td>`).join('')}${showSt ? `<td>${badge(x)}${x.decide_note && x.status === 'rejected' ? `<div class="muted small">${esc(x.decide_note)}</div>` : ''}</td>` : ''}<td>${acts(x)}</td></tr>`).join('')
+      ${list.length ? list.map((x) => `<tr>${K.cols.map(([, fn, c]) => `<td${c ? ` class="${c}"` : ''}>${fn(x)}</td>`).join('')}${showSt ? `<td>${badge(x)}${x.decide_note && x.status === 'rejected' ? `<div class="muted small">${esc(x.decide_note)}</div>` : ''}</td>` : ''}<td>${acts(x)}</td></tr>`).join('')
         : `<tr><td colspan="${K.cols.length + (showSt ? 2 : 1)}">${UI.empty('ยังไม่มีรายการ', K.icon)}</td></tr>`}</tbody></table></div>`;
   }
   function acts(x) {
     return `<div class="row-acts">${(x.files || []).length ? `<span class="muted small" title="ไฟล์แนบ">${icon('paperclip', 'i16')}${x.files.length}</span>` : ''}
       <button class="icon-btn" data-action="rec-view" data-id="${esc(x.id)}" title="รายละเอียด" aria-label="รายละเอียด ${esc(x.title)}">${icon('eye')}</button>
-      ${canDecide(x) ? `<button class="btn sm green" data-action="rec-act" data-act="approve" data-id="${esc(x.id)}">อนุมัติ</button><button class="btn sm accent" data-action="rec-act" data-act="reject" data-id="${esc(x.id)}">ไม่อนุมัติ</button>` : ''}
+      ${canDecide(x) ? `<button class="btn sm green" data-action="rec-act" data-act="approve" data-id="${esc(x.id)}">${esc(decWord(x.kind, 'approve'))}</button><button class="btn sm accent" data-action="rec-act" data-act="reject" data-id="${esc(x.id)}">${esc(decWord(x.kind, 'reject'))}</button>` : ''}
       ${canEdit(x) ? `<button class="icon-btn" data-action="rec-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(x.title)}">${icon('pencil')}</button>
         <button class="icon-btn" data-action="rec-delete" data-id="${esc(x.id)}" title="ลบ" aria-label="ลบ ${esc(x.title)}">${icon('trash-2')}</button>` : ''}</div>`;
   }
@@ -311,6 +339,15 @@
   function cardsFor(kind, rows, base) {
     const me = Store.profile.id;
     const c = [];
+    if (kind === 'license') {
+      const L = latestLic(rows);
+      const wait = rows.filter((x) => x.status === 'pending');
+      c.push(stat('hourglass', 'รอตรวจทาน', wait.length, 'ใบ', 'amber', onJob(kind) ? 'รอคุณตรวจกับไฟล์' : 'รอเจ้าหน้าที่บุคคล', base + '&status=pending'));
+      c.push(stat('alarm-clock', 'หมดอายุใน 6 เดือน', L.filter((x) => licState(x) === 'soon').length, 'คน', 'red', 'ภายใน 180 วัน · ใบล่าสุดของแต่ละคน', base + '&exp=soon'));
+      c.push(stat('circle-x', 'หมดอายุแล้ว', L.filter((x) => licState(x) === 'gone').length, 'คน', 'red', 'ใบล่าสุดของแต่ละคน', base + '&exp=gone'));
+      if (onJob(kind)) c.push(stat('user-x', 'ครูที่ยังไม่บันทึกใบอนุญาต', missingLic(rows).length, 'คน', 'blue', 'ข้าราชการครู / ครูอัตราจ้าง', base + '&miss=1'));
+      return `<div class="grid g4">${c.join('')}</div>`;
+    }
     if (APPROVAL[kind]) {
       const waitMe = rows.filter(canDecide).length;
       if (waitMe || (APPROVAL[kind] === 'approver' ? isApprover() : onJob(kind))) c.push(stat('hourglass', 'รอคุณอนุมัติ', waitMe, 'รายการ', 'amber', '', base + '&status=pending', false));
@@ -424,7 +461,7 @@
       const [leaves, recs, ppl] = await Promise.all([Store.loadLeaves(), Store.loadRecords(kinds), Store.loadPeople()]);
       const pl = leaves.filter((x) => x.status === 'pending' || x.status === 'checked').length;
       const pend = Object.keys(APPROVAL).map((k) => [k, recs.filter((x) => x.kind === k && x.status === 'pending').length]).filter(([, n]) => n);
-      const exp = recs.filter((x) => (x.kind === 'license' || x.kind === 'employee') && x.status === 'open' && nearest(x) && daysTo(nearest(x)[1]) <= 60);
+      const exp = recs.filter((x) => ((x.kind === 'license' && !['cancelled', 'rejected'].includes(x.status)) || (x.kind === 'employee' && x.status === 'open')) && nearest(x) && daysTo(nearest(x)[1]) <= 60);
       const fy = fyOf(bkk()), retiring = ppl.filter((x) => x.active && HR.retireFY(x.birth_date) === fy).length;
       const t = bkk(), soon = recs.filter((x) => (x.kind === 'meeting' || x.kind === 'guest') && x.d1 >= t && daysTo(x.d1) <= 14).sort((a, b) => a.d1.localeCompare(b.d1));
       const projects = recs.filter((x) => x.kind === 'project' && x.status === 'open');
@@ -467,17 +504,19 @@
     const K = KINDS[kind];
     x = x || { kind, data: {}, files: [] };
     const depts = [...new Set([...dirById.values()].map((p) => p.dept).filter(Boolean))];
-    const st = K.st && (onJob(kind) || writeRule(kind) === 'secret') ? `<div class="field"><label>สถานะ</label><select class="select" name="status">${opts(K.st, x.status || 'open')}</select></div>` : '';
+    const st = K.st && !APPROVAL[kind] && (onJob(kind) || writeRule(kind) === 'secret') ? `<div class="field"><label>สถานะ</label><select class="select" name="status">${opts(K.st, x.status || 'open')}</select></div>` : '';
     const d = UI.dialog({
-      title: (x.id ? 'แก้ไข' : APPROVAL[kind] ? 'ยื่นคำร้อง · ' : 'เพิ่ม') + (x.id ? ' · ' : '') + K.name, size: 'lg', submitLabel: x.id ? 'บันทึก' : APPROVAL[kind] ? 'ยื่นคำร้อง' : 'บันทึก',
-      body: `${APPROVAL[kind] && !x.id ? `<div class="notice">${icon('info', 'i16')}<span>คำร้องจะส่งให้${APPROVAL[kind] === 'approver' ? 'ผู้บริหาร' : 'เจ้าหน้าที่บุคคล'}อนุมัติ และแจ้งผลกลับทางการแจ้งเตือน</span></div>` : ''}
+      title: kind === 'license' ? (x.id ? 'แก้ไข · ' : 'บันทึก') + K.name : (x.id ? 'แก้ไข' : APPROVAL[kind] ? 'ยื่นคำร้อง · ' : 'เพิ่ม') + (x.id ? ' · ' : '') + K.name, size: 'lg',
+      submitLabel: kind === 'license' ? 'บันทึกและส่งตรวจทาน' : x.id ? 'บันทึก' : APPROVAL[kind] ? 'ยื่นคำร้อง' : 'บันทึก',
+      body: `${kind === 'license' ? `<div class="notice">${icon('info', 'i16')}<span>${x.status === 'rejected' ? 'เจ้าหน้าที่ส่งกลับให้แก้: ' + esc(x.decide_note || '') + ' · แก้แล้วกดบันทึก รายการจะกลับไปรอตรวจทาน' : 'แนบไฟล์ใบอนุญาต เจ้าหน้าที่บุคคลจะตรวจทานกับไฟล์ แล้วแจ้งผลทางการแจ้งเตือน'}</span></div>` : ''}${APPROVAL[kind] && !x.id && kind !== 'license' ? `<div class="notice">${icon('info', 'i16')}<span>คำร้องจะส่งให้${APPROVAL[kind] === 'approver' ? 'ผู้บริหาร' : 'เจ้าหน้าที่บุคคล'}อนุมัติ และแจ้งผลกลับทางการแจ้งเตือน</span></div>` : ''}
         <div class="form-grid">${K.fields.map((F) => fieldHtml(F, x, kind)).join('')}${st}
-        ${K.files ? `<div class="field full"><label>${esc(K.files)} (JPG / PNG / PDF ไม่เกิน 10 MB ต่อไฟล์ · ไม่บังคับ)</label><input class="input" type="file" name="files" multiple accept="image/jpeg,image/png,application/pdf"></div>` : ''}</div>
+        ${K.files ? `<div class="field full"><label>${esc(K.files)} (JPG / PNG / PDF ไม่เกิน 10 MB ต่อไฟล์${K.fileReq ? (x.files || []).length ? ' · มีไฟล์แล้ว ' + x.files.length + ' ไฟล์' : '' : ' · ไม่บังคับ'})${K.fileReq && !(x.files || []).length ? ' <span class="req">*</span>' : ''}</label><input class="input" type="file" name="files" multiple accept="image/jpeg,image/png,application/pdf"></div>` : ''}</div>
         <datalist id="rec-depts">${depts.map((v) => `<option value="${esc(v)}">`).join('')}</datalist><datalist id="rec-decs">${DEC.map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`,
       onSubmit: async (v, form) => {
         const files = form.files ? [...form.files.files] : [];
         if (files.some((fl) => fl.size > 10 * 1024 * 1024)) throw new Error('มีไฟล์ใหญ่เกิน 10 MB');
         if ((x.files || []).length + files.length > 10) throw new Error('แนบได้ไม่เกิน 10 ไฟล์ต่อรายการ');
+        if (K.fileReq && !(x.files || []).length && !files.length) throw new Error('แนบไฟล์' + K.name + 'ก่อนบันทึก');
         const p = { id: x.id || null, kind, seen: x.updated_at || null, data: {} };
         K.fields.forEach((F) => {
           if (F.only && !F.only(v)) return;
@@ -490,7 +529,7 @@
         if (v.status) p.status = v.status;
         if (p.d1 && p.d2 && p.d2 < p.d1 && kind !== 'license' && kind !== 'employee') throw new Error('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
         await Store.recordSave(p, files);
-        toast(APPROVAL[kind] && !x.id ? 'ยื่นคำร้องแล้ว · รออนุมัติ' : 'บันทึกแล้ว');
+        toast(kind === 'license' && !onJob(kind) ? 'บันทึกแล้ว · รอเจ้าหน้าที่ตรวจทาน' : APPROVAL[kind] && !x.id ? 'ยื่นคำร้องแล้ว · รออนุมัติ' : 'บันทึกแล้ว');
         App.render();
       },
     });
@@ -519,15 +558,16 @@
           <div class="kv"><span class="muted">บันทึกโดย</span><b>${esc(x.by_name || '—')} · ${esc(fmtDate(x.created_at, true))}</b></div></div>
         ${(x.files || []).length ? `<h4>ไฟล์แนบ</h4><div class="chips">${x.files.map((p, i) => `<button type="button" class="btn sm ghost" data-action="rec-file" data-path="${esc(p)}">${icon('paperclip', 'i16')} ไฟล์ ${i + 1}</button>
           ${canEdit(x) ? `<button type="button" class="icon-btn" data-action="rec-file-del" data-id="${esc(x.id)}" data-path="${esc(p)}" title="นำไฟล์ออก" aria-label="นำไฟล์ ${i + 1} ออก">${icon('x')}</button>` : ''}`).join('')}</div>` : ''}
-        ${x.user_id === Store.profile.id && x.status === 'pending' ? `<p><button type="button" class="btn sm ghost" data-action="rec-act" data-act="cancel" data-id="${esc(x.id)}">ยกเลิกคำร้อง</button></p>` : ''}`,
+        ${x.user_id === Store.profile.id && x.status === 'pending' ? `<p><button type="button" class="btn sm ghost" data-action="rec-act" data-act="cancel" data-id="${esc(x.id)}">${x.kind === 'license' ? 'ยกเลิกรายการ' : 'ยกเลิกคำร้อง'}</button></p>` : ''}`,
     });
   }
   function actDialog(x, act) {
-    const T = { approve: ['อนุมัติ', 'green', false], reject: ['ไม่อนุมัติ', 'accent', true], cancel: ['ยกเลิกคำร้อง', 'accent', false] }[act];
+    const T = { approve: [decWord(x.kind, 'approve'), 'green', false], reject: [decWord(x.kind, 'reject'), 'accent', true], cancel: [x.kind === 'license' ? 'ยกเลิกรายการ' : 'ยกเลิกคำร้อง', 'accent', false] }[act];
     UI.dialog({
       title: T[0] + ' · ' + KINDS[x.kind].name, size: 'sm', submitLabel: T[0], submitClass: T[1],
       body: `<p><b>${esc(who(x))}</b><br>${esc(x.title)}${x.d1 ? ' · ' + esc(span(x)) : ''}${x.num != null ? ' · ' + esc(money(x.num)) : ''}</p>
-        <div class="field"><label>${T[2] ? 'เหตุผล <span class="req">*</span>' : 'หมายเหตุ (ไม่บังคับ)'}</label><textarea class="textarea" name="note" maxlength="500" rows="3"${T[2] ? ' required' : ''}></textarea></div>`,
+        ${x.kind === 'license' && act === 'approve' ? `<div class="notice">${icon('info', 'i16')}<span>ตรวจเลขที่และวันหมดอายุกับไฟล์ที่แนบแล้ว · เมื่อกด "ถูกต้อง" เจ้าของจะแก้ไขรายการนี้ไม่ได้</span></div>` : ''}
+        <div class="field"><label>${T[2] ? esc(decWord(x.kind, 'note')) + ' <span class="req">*</span>' : 'หมายเหตุ (ไม่บังคับ)'}</label><textarea class="textarea" name="note" maxlength="500" rows="3"${T[2] ? ' required' : ''}></textarea></div>`,
       onSubmit: async (v) => { await Store.recordAction(x.id, act, v.note); toast('บันทึกแล้ว'); App.render(); },
     });
   }
@@ -562,5 +602,5 @@
     },
   };
 
-  window.Records = { page, ACTIONS, visible, KINDS, JOBS, coverOf, newsSort, canRead, _test: { KIND_JOB, readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
+  window.Records = { page, ACTIONS, visible, KINDS, JOBS, coverOf, newsSort, canRead, _test: { KIND_JOB, APPROVAL, latestLic, licState, missingLic, decWord, cardsFor: (k, r, b) => cardsFor(k, r, b), setDir: (d) => { dirById = new Map(d.map((p) => [p.id, p])); dirByUser = new Map(d.filter((p) => p.user_id).map((p) => [p.user_id, p])); }, readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
 })();

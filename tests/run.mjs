@@ -1057,6 +1057,46 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     const h = T.table('employee', [{ ...x, id: 'a"b', data: { ...x.data, group: '<i>', position: '<script>' } }]);
     assert.ok(!h.includes('<script>') && !h.includes('<b>x</b>') && !h.includes('a"b'));
   });
+  test('licence review (1 Jan 2027): people job decides ถูกต้อง / ส่งกลับแก้ไข, file required, 4 cards per newest licence', () => {
+    const mig = fs.readFileSync(new URL('../db/migrations/20270101170000_hr_license_review.sql', import.meta.url), 'utf8');
+    assert.equal(T.APPROVAL.license, 'officer'); assert.ok(/'requisition', 'license'\) then 'officer'/.test(mig), 'page and private.hr_rec_approval agree');
+    assert.equal(T.decWord('license', 'approve'), 'ถูกต้อง'); assert.equal(T.decWord('license', 'reject'), 'ส่งกลับแก้ไข'); assert.equal(T.decWord('trip', 'approve'), 'อนุมัติ');
+    const K = R.KINDS.license; assert.ok(K.fileReq && K.files); assert.equal(K.st.pending, 'รอตรวจทาน'); assert.equal(K.st.rejected, 'ส่งกลับแก้ไข');
+    const day = (n) => new Date(Date.now() + n * 864e5 + 7 * 36e5).toISOString().slice(0, 10);
+    const rows = [
+      { id: 'a1', kind: 'license', person_id: 'pA', status: 'approved', d2: day(-30), data: {}, files: [] },   // old licence of A …
+      { id: 'a2', kind: 'license', person_id: 'pA', status: 'pending', d2: day(3000), data: {}, files: [] },   // … renewed: A is fine
+      { id: 'b1', kind: 'license', person_id: 'pB', status: 'approved', d2: day(90), data: {}, files: [] },    // soon
+      { id: 'c1', kind: 'license', person_id: 'pC', status: 'rejected', d2: day(-5), data: {}, files: [] },    // gone
+      { id: 'd1', kind: 'license', person_id: 'pD', status: 'cancelled', d2: day(-5), data: {}, files: [] },   // cancelled: ignored
+    ];
+    const L = T.latestLic(rows);
+    assert.equal(JSON.stringify(L.map((x) => x.id).sort()), '["a2","b1","c1"]');
+    assert.equal(L.map((x) => T.licState(x)).sort().join(), 'gone,ok,soon');
+    T.setDir([{ id: 'pA', staff_type: 'teacher_gov', first_name: 'ก' }, { id: 'pD', staff_type: 'contract_teacher', first_name: '<b>ข' }, { id: 'pE', staff_type: 'temp_employee', first_name: 'ค' }]);
+    assert.equal(T.missingLic(rows).map((p) => p.id).join(), 'pD', 'teacher with only a cancelled row = missing; non-teachers never');
+    let h = T.cardsFor('license', rows, '#/r?k=license&tab=license');
+    assert.ok(h.includes('รอตรวจทาน') && h.includes('หมดอายุใน 6 เดือน') && h.includes('หมดอายุแล้ว') && !h.includes('ครูที่ยังไม่บันทึก'), 'a teacher gets 3 cards');
+    rctx.Store.job = () => true;
+    h = T.cardsFor('license', rows, '#/r?k=license&tab=license');
+    rctx.Store.job = () => false;
+    assert.ok(h.includes('ครูที่ยังไม่บันทึกใบอนุญาต') && h.includes('&amp;miss=1'), 'the people job gets the 4th card');
+    const rec = fs.readFileSync(new URL('../js/records.js', import.meta.url), 'utf8');
+    assert.ok(/x\.kind === 'license' && x\.status === 'rejected'/.test(rec), 'the owner edits a sent-back licence');
+    assert.ok(rec.includes("throw new Error('แนบไฟล์' + K.name + 'ก่อนบันทึก')"), 'no file, no save');
+  });
+  test('ข้อมูลของฉัน (1 Jan 2027): the owner edits every work field, the people job confirms', () => {
+    const main = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+    const st = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    const mig = fs.readFileSync(new URL('../db/migrations/20270101180000_hr_person_self_edit.sql', import.meta.url), 'utf8');
+    const dlg = main.slice(main.indexOf('function personDialog'), main.indexOf('const contact = `'));
+    for (const n of ['prefix', 'first_name', 'last_name', 'staff_type', 'position', 'academic_rank', 'dept', 'duty', 'start_date', 'birth_date']) assert.ok(dlg.includes(`name="${n}"`), n);
+    assert.ok(!/const own = full \?/.test(dlg) && /\$\{full \? `<div class="field full"><label>บัญชีผู้ใช้ที่ผูก/.test(dlg), 'only the account link stays with the people job');
+    assert.ok(main.includes("'person-confirm'") && main.includes('hr_person_confirm') === false && st.includes("sb.rpc('hr_person_confirm'"));
+    assert.ok(/PEOPLE_COLS = '[^']*checked_at,checked_by'/.test(st));
+    assert.ok(main.includes('ตรวจสอบและอัปเดตแล้วเมื่อ') && /function chkState/.test(main));
+    assert.ok(/'prefix', 'first_name', 'last_name', 'position', 'academic_rank', 'dept', 'duty'/.test(mig) && mig.includes("if not private.hr_job('people') then"));
+  });
   test('records: wired into the menu, the router and index.html', () => {
     const mods = fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8');
     Object.keys(R.JOBS).filter((j) => j !== 'develop').forEach((j) => assert.ok(mods.includes("route: 'r?k=" + j + "'"), j));  // develop = js/develop.js (#/dev); its old registers stay a hidden route
@@ -1083,18 +1123,48 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   tctx.HRMods = tctx.window.HRMods; tctx.Records = { visible: () => true };
   vm.runInContext(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8'), tctx);
   const Tm = tctx.window.Team;
-  test('team: every job of the original brief (18 — recruit and evaluate removed 23 Dec 2026) has a card, the leaders come first', async () => {
+  test('team photos: crop before upload (2 Jan 2027) — square cut from pan / zoom, clamped inside the picture', () => {
+    const c = Tm._test.cropRect;
+    let r = c(1600, 800, 400, 1, -200, 0);           // landscape, zoom 1: height fills, centred
+    assert.equal(r.s, 0.5); assert.equal(r.sx, 400); assert.equal(r.sy, 0); assert.equal(r.size, 800);
+    r = c(1600, 800, 400, 1, 50, 30);                  // dragged too far right / down → clamped to the edge
+    assert.equal(r.x, 0); assert.equal(r.y, 0);
+    r = c(1600, 800, 400, 1, -5000, 0); assert.equal(r.sx + r.size, 1600, 'never past the right edge');
+    r = c(800, 800, 400, 2, -200, -200); assert.equal(r.size, 400); assert.equal(r.sx, 200);
+    const src = fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8');
+    const take = src.slice(src.indexOf('async function take'), src.indexOf('function bindDrop'));
+    assert.ok(take.includes('cropDialog(pid, file)') && !take.includes('upload('), 'a drop opens the crop window; the upload waits for อัปโหลด');
+  });
+  test('team photos by drag (1 Jan 2027): admin-only Apps Script settings, JPEG to Drive, only the own folder is trashed', async () => {
+    const T = Tm._test;
+    assert.equal(T.driveId('https://lh3.googleusercontent.com/d/1AbCdEfGhIjKlMn=w800'), '1AbCdEfGhIjKlMn');
+    assert.equal(T.driveId('https://example.com/x.jpg'), '');
+    assert.ok(T.GAS_OK.test('https://script.google.com/macros/s/AKfycbx1234567890abcdefghij/exec') && !T.GAS_OK.test('https://evil.example/macros/s/AKfycbx1234567890abcdefghij/exec'));
+    const gs = fs.readFileSync(new URL('../docs/gas/team-photos.gs', import.meta.url), 'utf8');
+    assert.ok(gs.includes("if (d.secret !== SECRET)") && gs.includes("indexOf('/9j/') !== 0") && gs.includes('getParents().next().getId() === folder.getId()'), 'secret, JPEG only, old picture trashed only inside its own folder');
+    const mig = fs.readFileSync(new URL('../db/migrations/20270101190000_hr_team_drive.sql', import.meta.url), 'utf8');
+    assert.ok((mig.match(/private\.hr_has\('hr_admin'\)/g) || []).length === 2 && mig.includes('revoke all on private.hr_team_drive from public, anon, authenticated'), 'get + set: hr_admin only; table closed');
+    const h = (await Tm.page({})).html;
+    assert.ok(!h.includes('data-person=') && !h.includes('team-drive'), 'a teacher gets no drop target and no settings button');
+    admin = true; const pg = await Tm.page({}); admin = false;
+    assert.ok(pg.actions.includes('data-action="team-drive"') && pg.html.includes('data-person="p1"'));
+  });
+  test('team: every job of the original brief (20 — office removed, recruit and evaluate back, pa added 1 Jan 2027) has a card, the leaders come first; who holds evaluate / recruit is hidden from teachers', async () => {
     const keys = Tm._test.jobs().flatMap((m) => m.items.map((i) => i.k));
-    assert.equal(keys.length, 18); assert.ok(!keys.includes('me') && !keys.includes('team') && !keys.includes('license') && !keys.includes('recruit') && !keys.includes('evaluate'));
-    assert.ok(!fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8').includes("k: 'recruit'"), 'recruit not in the menu');
-    assert.ok(!fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8').includes("k: 'evaluate'"), 'evaluate not in the menu');
+    assert.equal(keys.length, 20); assert.ok(keys.includes('pa') && !keys.includes('me') && !keys.includes('team') && !keys.includes('license') && !keys.includes('office') && keys.includes('recruit') && keys.includes('evaluate'));
+    const mods = fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8');
+    assert.ok(mods.includes("k: 'recruit'") && mods.includes("k: 'evaluate'") && !mods.includes("k: 'office'"), 'menu: recruit + evaluate back, office gone');
+    assert.deepEqual([...Tm._test.HIDDEN].sort(), ['evaluate', 'recruit']);
     officer = true;
     const h = (await Tm.page({})).html;
     officer = false;
     assert.ok(h.indexOf('tm-sec lead') > 0 && h.indexOf('tm-sec lead') < h.indexOf('บุคลากรงานการลา'));
-    assert.ok(h.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && h.includes('บุคลากรงานฝึกประสบการณ์วิชาชีพ'));
+    assert.ok(!h.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && h.includes('บุคลากรงานฝึกประสบการณ์วิชาชีพ'), 'people job: no section on the page, even for the admin (1 Jan 2027)');
     const t = (await Tm.page({})).html;  // a teacher sees only jobs that have people
     assert.ok(!t.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && t.includes('บุคลากรงานการลา'));
+    assert.ok(!t.includes('บุคลากรงานประเมินผล') && !t.includes('บุคลากรงานสรรหา'), 'teacher: hidden jobs never shown');
+    officer = true; const a = (await Tm.page({})).html; officer = false;
+    assert.ok(a.includes('บุคลากรงานประเมินผล') && a.includes('บุคลากรงานสรรหา') && a.includes('ไม่แสดงต่อบุคลากรทั่วไป'), 'admin: hidden jobs with a note');
   });
   test('team: names escaped, removed / unknown people hidden, buttons only for the TK HR admin', async () => {
     officer = false;
@@ -1129,7 +1199,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(h.includes('tm-pj is-admin') && h.includes('ทำได้ทุกงานอยู่แล้ว'), 'admin: dimmed + note');
     assert.ok(/name="pj_lead" data-pj="lead" checked/.test(h) && /<option value="head" selected>/.test(h), 'existing lead row ticked with its role');
     assert.ok(/name="pjr_leave" aria-label="[^"]*" disabled/.test(h), 'unticked job: role select off');
-    assert.equal((h.match(/data-pj="/g) || []).length, 19, 'lead + 18 jobs (recruit and evaluate removed 23 Dec 2026)');
+    assert.equal((h.match(/data-pj="/g) || []).length, 21, 'lead + 20 jobs (office removed, recruit and evaluate back, pa added 1 Jan 2027)');
     // save: lead role changed, leave added, nothing else
     const calls = []; const st = tctx.Store;
     st.recordAction = async (id, act) => { calls.push(['cancel', id, act]); }; st.recordSave = async (p) => { calls.push(['save', p.data.job, p.data.role, p.title, p.person_id]); return 'n'; };
@@ -1430,6 +1500,21 @@ test('งานสารบรรณ (27 Dec 2026): shared saraban.js is a byte 
   assert.equal(it.show(), true); assert.ok(/\(2\)/.test(box.window.HRMods.label(it)));
   assert.ok(/SKIP = \[[^\]]*'sb'/.test(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8')), 'team page skips sb');
   assert.ok(/sb: async \(q\) =>/.test(main) && /site: 'hr', dept: 'hr'/.test(main), 'page + init');
+});
+test('งานสารบรรณ (1 Jan 2027): an ordinary teacher gets only ขอเลขหนังสือ + คำขอของฉัน; department sites list only their own department, TK ONE lists all', () => {
+  const box = vm.createContext({ window: {}, UI: { esc: (x) => String(x), icon: () => '' } }); box.window.window = box.window;
+  vm.runInContext(fs.readFileSync(new URL('../js/saraban.js', import.meta.url), 'utf8'), box);
+  const Sb = box.window.Sb;
+  Sb.init({ site: 'hr', dept: 'hr', base: '#/sb' });
+  Sb.me = { on: true, depts: [] };
+  assert.equal(JSON.stringify(Sb.menu().map((m) => m[0])), '["sb/new","sb/mine"]', 'ordinary teacher: two items only');
+  Sb.me = { on: true, depts: [{ dept: 'hr', role: 'dept_clerk' }] };
+  assert.ok(Sb.menu().map((m) => m[0]).includes('sb'), 'department clerk: overview');
+  Sb.me = { on: true, clerk: true, depts: [] };
+  assert.ok(Sb.menu().map((m) => m[0]).includes('sb/queue'), 'central clerk: queue');
+  const src = fs.readFileSync(new URL('../js/saraban.js', import.meta.url), 'utf8');
+  assert.ok(/const allDepts = \(\) => H\(\)\.site === 'onestop'/.test(src) && (src.match(/here\(S\.list\)/g) || []).length >= 2 && /const lock = full && !allDepts\(\)/.test(src), 'lists narrowed to the site department');
+  assert.ok(/!desk\(\) && !q\.get\('id'\)/.test(src), 'ordinary teacher opening the overview lands on คำขอของฉัน');
 });
 // ---- home: แจ้งเตือนของฉัน + ปฏิทินกลาง + ข่าวและประกาศ (js/home.js, 27 Dec 2026)
 test('home: retirement day = 30 Sep of the fiscal year; time left in years / months / days', () => {
@@ -2011,6 +2096,47 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(asked && asked.o.html === true, 'the confirmation is html');
     assert.ok(asked.text.includes('69001') && asked.text.includes('นายหนึ่ง ทดสอบ') && asked.text.includes('69004') && asked.text.includes('&lt;i&gt;สี่'), asked.text);
     assert.ok(!asked.text.includes('<i>สี่'), 'names are escaped');
+  });
+}
+// ---- งานส่งเสริม PA (js/pa.js, 1 Jan 2027)
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let onJob = false;
+  const pctx = { console, Intl, window: {}, App: { bindFilter() {}, render() {} },
+    UI: { esc, icon: () => '', toast() {}, empty: (t) => t },
+    Store: { job: () => onJob, me: null, pa: [], paRounds: [] } };
+  vm.createContext(pctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/pa.js', import.meta.url), 'utf8'), pctx);
+  const P = pctx.window.PA._test;
+  const bad = '<img src=x onerror=alert(1)>';
+  test('PA (1 Jan 2027): who fills, due = rank + 4 years (job override), tenure, rounds in order, escaped; page, store and database agree', () => {
+    assert.ok(P.eligible({ staff_type: 'teacher_gov', academic_rank: 'ครูชำนาญการ' }) && P.eligible({ staff_type: 'teacher_gov', position: 'ครู' }));
+    assert.ok(!P.eligible({ staff_type: 'teacher_gov', position: 'ครูผู้ช่วย' }) && !P.eligible({ staff_type: 'contract_teacher', position: 'ครู' }));
+    assert.equal(P.addYears('2022-05-16', 4), '2026-05-16'); assert.equal(P.addYears('2024-02-29', 4), '2028-02-29'); assert.equal(P.addYears('2023-02-28', 1), '2024-02-28');
+    assert.equal(P.dueOf({ rank_date: '2022-05-16' }), '2026-05-16'); assert.equal(P.dueOf({ rank_date: '2022-05-16', due_override: '2027-01-31' }), '2027-01-31');
+    assert.equal(P.tenure('2025-08-20', '2027-01-01'), '1 ปี 4 เดือน'); assert.equal(P.tenure('2026-12-20', '2027-01-01'), 'ไม่ถึง 1 เดือน'); assert.equal(P.tenure('2027-05-01', '2027-01-01'), '');
+    assert.equal(P.fyOfIso('2026-10-01'), 2027); assert.equal(P.fyOfIso('2026-09-30'), 2026);
+    const s = P.slotsOf([{ id: 'r2', day: '2027-03-01', people: ['a', 'b'] }, { id: 'r1', day: '2027-02-01', people: ['b'] }], 'b');
+    assert.deepEqual(Array.from(s, (x) => x.r.id + ':' + x.n), ['r1:1', 'r2:2']);
+    pctx.Store.me = { id: 'p1', staff_type: 'teacher_gov', position: 'ครู', first_name: bad, dept: bad };
+    pctx.Store.pa = [{ person_id: 'p1', rank_date: '2022-05-16', topic: bad, note: bad, waiting: 'announce' }];
+    const h = P.meTab(pctx.Store.me);
+    assert.ok(!h.includes(bad) && h.includes('id="pa-me"') && h.includes('value="announce" checked'));
+    assert.ok(P.meTab({ staff_type: 'teacher_gov', position: 'ครูผู้ช่วย' }).includes('ตั้งแต่ คศ.1'));
+    onJob = true;
+    const l = P.listTab({}, [{ id: 'p1', staff_type: 'teacher_gov', position: 'ครู', first_name: bad, dept: bad }, { id: 'p2', staff_type: 'teacher_gov', position: 'ครูผู้ช่วย', first_name: 'x' }]);
+    assert.ok(!l.includes(bad) && l.includes('data-action="pa-edit" data-id="p1"') && !l.includes('data-id="p2"'), 'ครูผู้ช่วย not listed');
+    pctx.Store.paRounds = [{ id: 'r1', day: '2027-02-01', title: bad, place: bad, people: ['p1'] }];
+    const r = P.roundsTab([{ id: 'p1', first_name: bad }]);
+    assert.ok(!r.includes(bad) && r.includes('data-action="pa-round-edit" data-id="r1"'));
+    onJob = false;
+    const mig = fs.readFileSync(new URL('../db/migrations/20270101200000_hr_pa.sql', import.meta.url), 'utf8');
+    assert.ok(mig.includes("'%ครูผู้ช่วย%'") && mig.includes("h.staff_type = 'teacher_gov'"), 'database eligibility = page eligibility');
+    assert.ok(/waiting in \('', 'announce', 'order'\)/.test(mig) && /cond in \('', 'english', 'degree'\)/.test(mig));
+    assert.deepEqual(Object.keys(P.WAITING), ['', 'announce', 'order']); assert.deepEqual(Object.keys(P.COND), ['', 'english', 'degree']);
+    const st = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    assert.ok(["sb.rpc('hr_pa_save'", "sb.rpc('hr_pa_round_save'", "sb.rpc('hr_pa_round_delete'"].every((x) => st.includes(x)));
+    assert.ok(main.includes('PA.page(q)') && main.includes('PA.ACTIONS') && html.indexOf('js/pa.js') > 0 && html.indexOf('js/pa.js') < html.indexOf('js/main.js'));
   });
 }
 await chain;

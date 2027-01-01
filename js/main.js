@@ -18,6 +18,7 @@
 
   /* ---------------------------------------------------------------- small helpers */
   const fullName = (p) => (p ? `${p.prefix || ''}${p.first_name || ''} ${p.last_name || ''}`.trim() : '');
+  const deptOf = (p) => (p ? p.dept || p.dept_acad || '' : '');  // registry dept, else THK-Academic's learning area (Store.withAcadDept)
   const today = () => new Date();
   const be = (y) => (y ? y + 543 : '');
   const dateTh = (d) => (d ? fmtDate(d + 'T00:00:00') : '—');
@@ -159,6 +160,17 @@
     return { year: (mo >= 5 ? y : y - 1) + 543, term: mo >= 5 && mo <= 10 ? 1 : 2 };
   }
   // own registry data + education (home and ข้อมูลของฉัน)
+  // เจ้าหน้าที่ยืนยันข้อมูล (owner, 1 Jan 2027): teachers edit everything at once; the people job may press ยืนยัน = "checked on …"
+  function chkState(x) {
+    if (!x || !x.checked_at) return 'none';
+    return new Date(x.updated_at).getTime() > new Date(x.checked_at).getTime() + 5000 ? 'edited' : 'ok';
+  }
+  function chkBadge(x) {
+    const st = chkState(x);
+    if (st === 'ok') return `<span class="badge b-success">${icon('badge-check', 'i12')} ตรวจสอบแล้ว ${esc(dateTh(String(x.checked_at).slice(0, 10)))}</span>`;
+    if (st === 'edited') return `<span class="badge b-warning">${icon('pencil', 'i12')} แก้ไขหลังตรวจสอบ</span>`;
+    return '<span class="badge b-neutral">ยังไม่ตรวจสอบ</span>';
+  }
   function meDetail(me, edit) {
     const tenure = yearsSince(me.start_date), age = yearsSince(me.birth_date), fy = retireFY(me.birth_date);
     const row = (l, v) => `<div class="kv"><span class="muted">${esc(l)}</span><b>${v || '<span class="muted">—</span>'}</b></div>`;
@@ -166,7 +178,7 @@
     return `<div class="card"><div class="card-head"><h3>${icon('id-card', 'i16')} ข้อมูลของฉัน</h3>${edit ? `<button type="button" class="btn sm ghost" data-action="me-edit">${icon('pencil', 'i16')} แก้ไข</button>` : ''}</div>
         <div class="kv-grid">
           ${row('ชื่อ - สกุล', esc(fullName(me)) + (me.nick ? ` <span class="muted">(${esc(me.nick)})</span>` : ''))}${row('ประเภทบุคลากร', esc(STAFF_TYPES[me.staff_type] || ''))}
-          ${row('ตำแหน่ง', esc(me.position))}${row('วิทยฐานะ', esc(me.academic_rank))}${row('กลุ่มสาระ / ฝ่าย', esc(me.dept))}${row('งานที่รับผิดชอบ', esc(me.duty))}
+          ${row('ตำแหน่ง', esc(me.position))}${row('วิทยฐานะ', esc(me.academic_rank))}${row('กลุ่มสาระ / ฝ่าย', esc(deptOf(me)))}${row('งานที่รับผิดชอบ', esc(me.duty))}
           ${row('วันบรรจุ / เริ่มงาน', me.start_date ? esc(dateTh(me.start_date)) + (tenure != null ? ` <span class="muted">(${tenure} ปี)</span>` : '') : '')}
           ${row('วันเกิด', me.birth_date ? esc(dateTh(me.birth_date)) + (age != null ? ` <span class="muted">(อายุ ${age} ปี)</span>` : '') : '')}
           ${row('เกษียณอายุราชการ', fy ? 'ปีงบประมาณ ' + be(fy) : '')}
@@ -174,7 +186,8 @@
           ${row('ผู้ติดต่อฉุกเฉิน', esc([me.emergency_name, phoneFmt(me.emergency_phone)].filter(Boolean).join(' · ')))}
         </div></div>
       <div class="card"><div class="card-head"><h3>${icon('graduation-cap', 'i16')} วุฒิการศึกษา</h3></div>${edu ? `<ul class="hr-edu">${edu}</ul>` : UI.empty('ยังไม่ได้กรอกวุฒิการศึกษา', 'graduation-cap')}</div>
-      <p class="muted small">ตำแหน่ง วิทยฐานะ กลุ่มสาระ วันบรรจุ และวันเกิด แก้ได้โดยเจ้าหน้าที่บุคคล · แก้ล่าสุด ${esc(fmtDate(me.updated_at, true))}${me.updated_by_name ? ' โดย ' + esc(me.updated_by_name) : ''}</p>`;
+      <p class="muted small hr-chk">${chkState(me) === 'ok' ? `${icon('badge-check', 'i16')} เจ้าหน้าที่บุคคลตรวจสอบและอัปเดตแล้วเมื่อ ${esc(fmtDate(me.checked_at, true))}${me.checked_by ? ' โดย ' + esc(me.checked_by) : ''} · `
+        : chkState(me) === 'edited' ? `มีการแก้ไขหลังเจ้าหน้าที่ตรวจสอบ (ตรวจสอบล่าสุด ${esc(fmtDate(me.checked_at, true))}) · ` : ''}แก้ล่าสุด ${esc(fmtDate(me.updated_at, true))}${me.updated_by_name ? ' โดย ' + esc(me.updated_by_name) : ''}</p>`;
   }
   // people page before a search: no names, just what the page is for
   const SEARCH_FIRST = `<div class="hr-gate-note">${icon('shield-check', 'i28')}<div><b>ค้นหาข้อมูลบุคลากร</b>
@@ -186,6 +199,7 @@
   const PAGES = {
     team: (q) => Team.page(q),
     dev: (q) => Develop.page(q),
+    pa: (q) => PA.page(q),
     // งานสารบรรณ (shared js/saraban.js): '#/sb/<path>?…' → Sb.mount draws inside #srb-root; the database decides what each person sees
     sb: async (q) => {
       const rest = parse().path.split('/').slice(2).join('/');
@@ -238,8 +252,8 @@
       if (!Store.peopleReader()) {
         const dir = await Store.loadDirectory();
         const term = (q.q || '').trim();
-        const shown = dir.filter((x) => (!term || fullName(x).includes(term) || (x.nick || '').includes(term)) && (!q.dept || x.dept === q.dept));
-        const depts = [...new Set(dir.map((x) => x.dept).filter(Boolean))].sort();
+        const shown = dir.filter((x) => (!term || fullName(x).includes(term) || (x.nick || '').includes(term)) && (!q.dept || deptOf(x) === q.dept));
+        const depts = [...new Set(dir.map(deptOf).filter(Boolean))].sort();
         return {
           title: 'รายชื่อบุคลากร',
           html: `<div class="card"><form class="toolbar" data-filter>
@@ -247,7 +261,7 @@
               <select class="select" name="dept" aria-label="กลุ่มสาระ / ฝ่าย">${opts(depts.map((d) => [d, d]), q.dept, 'ทุกกลุ่มสาระ / ฝ่าย')}</select></form>
             ${!term && !q.dept ? SEARCH_FIRST : `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ตำแหน่ง / วิทยฐานะ</th><th>กลุ่มสาระ / ฝ่าย</th></tr></thead><tbody>
             ${shown.length ? shown.map((x) => `<tr><td><span class="hr-who">${UI.staffAvatar(x.user_id, fullName(x))}<span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></span></td>
-              <td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(x.dept || '—')}</td></tr>`).join('')
+              <td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(deptOf(x) || '—')}</td></tr>`).join('')
               : `<tr><td colspan="3">${UI.empty('ไม่พบรายชื่อ', 'users')}</td></tr>`}</tbody></table></div>`}</div>
             <p class="muted small">แสดงเฉพาะข้อมูลการทำงาน · ข้อมูลส่วนตัว (วันเกิด ที่อยู่ เบอร์โทร) เห็นเฉพาะเจ้าตัวและเจ้าหน้าที่บุคคล</p>`,
           after: () => bindFilter('#/people'),
@@ -279,10 +293,11 @@
       const term = (q.q || '').trim();
       const shown = all.filter((x) => (q.active === 'no' ? !x.active : x.active)
         && (!term || fullName(x).includes(term) || (x.nick || '').includes(term) || (x.email || '').toLowerCase().includes(term.toLowerCase()))
-        && (!q.type || x.staff_type === q.type) && (!q.dept || x.dept === q.dept)
-        && (!q.retire || String(retireFY(x.birth_date)) === q.retire) && (q.acc !== 'none' || !x.user_id));
+        && (!q.type || x.staff_type === q.type) && (!q.dept || deptOf(x) === q.dept)
+        && (!q.retire || String(retireFY(x.birth_date)) === q.retire) && (q.acc !== 'none' || !x.user_id)
+        && (!q.chk || (q.chk === 'ok' ? chkState(x) === 'ok' : chkState(x) !== 'ok')));
       const active = all.filter((x) => x.active);
-      const depts = [...new Set(all.map((x) => x.dept).filter(Boolean))].sort();
+      const depts = [...new Set(all.map(deptOf).filter(Boolean))].sort();
       const href = (extra) => '#/people?' + new URLSearchParams(extra).toString();
       const cards = `<div class="grid g4">
         ${stat('users', 'บุคลากรทั้งหมด', active.length.toLocaleString(), 'คน', '', 'ที่ยังปฏิบัติงานอยู่', '#/people?all=1', q.all === '1')}
@@ -290,7 +305,7 @@
         ${stat('hourglass', 'เกษียณปีงบประมาณนี้', active.filter((x) => retireFY(x.birth_date) === fy).length.toLocaleString(), 'คน', 'amber', 'ปีงบ ' + be(fy) + ' (คำนวณจากวันเกิด)', href({ retire: fy }), q.retire === String(fy))}
         ${stat('user-x', 'ยังไม่ผูกบัญชีผู้ใช้', active.filter((x) => !x.user_id).length.toLocaleString(), 'คน', 'red', 'ผูกได้ที่ปุ่มแก้ไข', href({ acc: 'none' }), q.acc === 'none')}
       </div>`;
-      const searched = !!(term || q.type || q.dept || q.retire || q.acc || q.active || q.all);
+      const searched = !!(term || q.type || q.dept || q.retire || q.acc || q.active || q.all || q.chk);
       const byType = Object.keys(STAFF_TYPES).map((k) => [k, active.filter((x) => x.staff_type === k).length]).filter(([, n]) => n);
       const typeRow = `<div class="chips hr-types">${byType.map(([k, n]) => `<a class="chip${q.type === k ? ' on' : ''}" href="${esc(href({ type: k }))}">${esc(STAFF_TYPES[k])} ${n}</a>`).join('')}</div>`;
       return {
@@ -301,17 +316,18 @@
             <select class="select" name="type" aria-label="ประเภทบุคลากร">${opts(Object.entries(STAFF_TYPES), q.type, 'ทุกประเภท')}</select>
             <select class="select" name="dept" aria-label="กลุ่มสาระ / ฝ่าย">${opts(depts.map((d) => [d, d]), q.dept, 'ทุกกลุ่มสาระ / ฝ่าย')}</select>
             <select class="select" name="active" aria-label="สถานะ">${opts([['', 'ปฏิบัติงานอยู่'], ['no', 'พ้นสภาพ / ย้ายออก']], q.active || '')}</select>
+            ${off ? `<select class="select" name="chk" aria-label="การตรวจสอบข้อมูล">${opts([['', 'ทุกสถานะการตรวจสอบ'], ['todo', 'ยังไม่ตรวจสอบ / แก้ไขใหม่'], ['ok', 'ตรวจสอบแล้ว']], q.chk || '')}</select>` : ''}
             ${q.retire ? `<input type="hidden" name="retire" value="${esc(q.retire)}">` : ''}${q.acc ? `<input type="hidden" name="acc" value="${esc(q.acc)}">` : ''}${q.all ? '<input type="hidden" name="all" value="1">' : ''}
             ${searched ? `<span class="muted small">พบ ${shown.length.toLocaleString()} คน</span>` : ''}</form>
           ${typeRow}
           ${!searched ? SEARCH_FIRST : `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ - สกุล</th><th>ประเภท</th><th>ตำแหน่ง / วิทยฐานะ</th><th>กลุ่มสาระ / ฝ่าย</th><th>อายุราชการ</th><th>เกษียณ (ปีงบ)</th><th>บัญชีผู้ใช้</th>${off ? '<th><span class="sr-only">จัดการ</span></th>' : ''}</tr></thead><tbody>
           ${shown.length ? shown.map((x) => {
             const t = yearsSince(x.start_date), r = retireFY(x.birth_date);
-            return `<tr><td><span class="hr-who">${UI.staffAvatar(x.user_id, fullName(x))}<span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}</span></span></td>
-              <td>${esc(STAFF_TYPES[x.staff_type] || '')}</td><td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(x.dept || '—')}</td>
+            return `<tr><td><span class="hr-who">${UI.staffAvatar(x.user_id, fullName(x))}<span>${esc(fullName(x))}${x.nick ? ` <span class="muted">(${esc(x.nick)})</span>` : ''}${off ? `<br>${chkBadge(x)}` : ''}</span></span></td>
+              <td>${esc(STAFF_TYPES[x.staff_type] || '')}</td><td>${esc([x.position, x.academic_rank].filter(Boolean).join(' · ') || '—')}</td><td>${esc(deptOf(x) || '—')}</td>
               <td class="num">${t != null ? t + ' ปี' : '—'}</td><td class="num">${r ? (r === fy ? `<span class="badge b-warning">${be(r)}</span>` : be(r)) : '—'}</td>
               <td>${x.user_id ? `<span class="badge b-success">${icon('link', 'i16')} ผูกแล้ว</span>` : '<span class="badge b-neutral">ยังไม่ผูก</span>'}</td>
-              ${off ? `<td><div class="row-acts"><button class="icon-btn" data-action="person-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(fullName(x))}">${icon('pencil')}</button>
+              ${off ? `<td><div class="row-acts"><button class="icon-btn" data-action="person-confirm" data-id="${esc(x.id)}" title="ยืนยันว่าตรวจสอบข้อมูลแล้ว" aria-label="ยืนยันข้อมูล ${esc(fullName(x))}">${icon('badge-check')}</button><button class="icon-btn" data-action="person-edit" data-id="${esc(x.id)}" title="แก้ไข" aria-label="แก้ไข ${esc(fullName(x))}">${icon('pencil')}</button>
                 <button class="icon-btn" data-action="person-delete" data-id="${esc(x.id)}" title="ลบ" aria-label="ลบ ${esc(fullName(x))}">${icon('trash-2')}</button></div></td>` : ''}</tr>`;
           }).join('') : `<tr><td colspan="${off ? 8 : 7}">${UI.empty(all.length ? 'ไม่พบตามเงื่อนไข' : 'ยังไม่มีข้อมูลในทะเบียน · กด "สร้างจากบัญชีผู้ใช้" เพื่อเริ่มจากบัญชีครูที่มีอยู่', 'users')}</td></tr>`}
           </tbody></table></div>`}</div>`,
@@ -426,7 +442,7 @@
     x = x || {};
     const ph = UI.numAttrs ? UI.numAttrs('phone') : '';
     const accounts = full ? (Store._accounts || []) : [];
-    const own = full ? `
+    const own = `
       <div class="field"><label>คำนำหน้า</label><input class="input" name="prefix" list="dl-prefix" value="${esc(x.prefix || '')}" maxlength="40">${datalist('dl-prefix', PREFIXES)}</div>
       <div class="field"><label>ชื่อ <span class="req">*</span></label><input class="input" name="first_name" required maxlength="80" value="${esc(x.first_name || '')}"></div>
       <div class="field"><label>นามสกุล</label><input class="input" name="last_name" maxlength="80" value="${esc(x.last_name || '')}"></div>
@@ -434,19 +450,13 @@
       <div class="field"><label>ประเภทบุคลากร</label><select class="select" name="staff_type">${opts(Object.entries(STAFF_TYPES), x.staff_type || 'teacher_gov')}</select></div>
       <div class="field"><label>ตำแหน่ง</label><input class="input" name="position" maxlength="120" value="${esc(x.position || '')}" placeholder="เช่น ครู, รองผู้อำนวยการ"></div>
       <div class="field"><label>วิทยฐานะ</label><input class="input" name="academic_rank" list="dl-rank" maxlength="80" value="${esc(x.academic_rank || '')}">${datalist('dl-rank', RANKS)}</div>
-      <div class="field"><label>กลุ่มสาระ / ฝ่าย</label><input class="input" name="dept" list="dl-dept" maxlength="120" value="${esc(x.dept || '')}">${datalist('dl-dept', [...new Set(DEPTS.concat((Store.people || []).map((p) => p.dept).filter(Boolean)))])}</div>
+      <div class="field"><label>กลุ่มสาระ / ฝ่าย</label><input class="input" name="dept" list="dl-dept" maxlength="120" value="${esc(x.dept || '')}" placeholder="${esc(x.dept_acad ? 'ตาม THK-Academic: ' + x.dept_acad : '')}">${datalist('dl-dept', [...new Set(DEPTS.concat((Store.people || []).map((p) => p.dept).filter(Boolean)))])}</div>
       <div class="field full"><label>งานที่รับผิดชอบ</label><input class="input" name="duty" maxlength="500" value="${esc(x.duty || '')}"></div>
       <div class="field"><label>วันบรรจุ / เริ่มงาน</label><input class="input" type="date" name="start_date" value="${esc(x.start_date || '')}"></div>
       <div class="field"><label>วันเกิด</label><input class="input" type="date" name="birth_date" value="${esc(x.birth_date || '')}" max="${new Date().toISOString().slice(0, 10)}"></div>
-      <div class="field full"><label>บัญชีผู้ใช้ที่ผูก (ให้เจ้าตัวเห็นข้อมูลของตัวเอง)</label>
+      ${full ? `<div class="field full"><label>บัญชีผู้ใช้ที่ผูก (ให้เจ้าตัวเห็นข้อมูลของตัวเอง)</label>
         <select class="select" name="user_id">${opts(accounts.map((a) => [a.id, `${a.name || '—'} · ${a.email || ''}`]), x.user_id || '', '— ยังไม่ผูก —')}</select>
-        <span class="help">${accounts.length ? '' : 'กำลังโหลดรายชื่อบัญชี…'}</span></div>`
-      : creating ? `
-      <div class="field"><label>คำนำหน้า</label><input class="input" name="prefix" list="dl-prefix" maxlength="40">${datalist('dl-prefix', PREFIXES)}</div>
-      <div class="field"><label>ชื่อ <span class="req">*</span></label><input class="input" name="first_name" required maxlength="80"></div>
-      <div class="field"><label>นามสกุล</label><input class="input" name="last_name" maxlength="80"></div>
-      <div class="field"><label>ชื่อเล่น</label><input class="input" name="nick" maxlength="40"></div>`
-      : `<div class="field"><label>ชื่อเล่น</label><input class="input" name="nick" maxlength="40" value="${esc(x.nick || '')}"></div>`;
+        <span class="help">${accounts.length ? '' : 'กำลังโหลดรายชื่อบัญชี…'}</span></div>` : ''}`;
     const contact = `
       <div class="field"><label>เบอร์โทร</label><input class="input" name="phone" ${ph} value="${esc(x.phone || '')}"></div>
       <div class="field"><label>อีเมล</label><input class="input" type="email" name="email" maxlength="200" value="${esc(x.email || '')}"></div>
@@ -458,7 +468,7 @@
     const d = UI.dialog({
       title: creating ? (full ? 'เพิ่มบุคลากร' : 'เพิ่มข้อมูลของฉัน') : full ? 'แก้ไขข้อมูลบุคลากร' : 'แก้ไขข้อมูลของฉัน',
       size: 'lg',
-      body: `${full ? '' : `<div class="notice">${icon('info', 'i16')}<span>${creating ? 'ตำแหน่ง วิทยฐานะ กลุ่มสาระ วันบรรจุ และวันเกิด เจ้าหน้าที่บุคคลเป็นผู้กรอก' : 'แก้ได้เฉพาะข้อมูลติดต่อและวุฒิการศึกษา · ข้อมูลอื่นแจ้งเจ้าหน้าที่บุคคล'}</span></div>`}
+      body: `${full ? '' : `<div class="notice">${icon('info', 'i16')}<span>แก้ได้ทุกช่อง บันทึกแล้วมีผลทันที · เจ้าหน้าที่บุคคลจะตรวจสอบและกดยืนยันภายหลัง</span></div>`}
         <div class="form-grid">${own}${contact}${eduRows(x.education)}${extra}</div>`,
       onSubmit: async (v, form) => {
         const p = { ...v, education: eduValue(form) };
@@ -544,6 +554,15 @@
     logout: async () => { if (await UI.confirm('ออกจากระบบ TK HR และ Student Life บนเครื่องนี้?', { title: 'ออกจากระบบ', ok: 'ออกจากระบบ' })) Store.signOut(); },
     'me-create': () => personDialog(null, false),
     'me-edit': () => personDialog(Store.me, false),
+    'person-confirm': async (b) => {
+      const x = (Store.people || []).find((y) => y.id === b.dataset.id);
+      if (!x) return;
+      const yes = await UI.confirm(`ยืนยันว่าตรวจสอบข้อมูลของ ${fullName(x)} แล้ว? เจ้าตัวจะเห็นว่า "ตรวจสอบและอัปเดตแล้วเมื่อ" วันนี้`, { title: 'ยืนยันข้อมูลบุคลากร', ok: 'ยืนยัน', tone: 'info' });
+      if (!yes) return;
+      await Store.confirmPerson(x.id);
+      toast('ยืนยันข้อมูลแล้ว');
+      render();
+    },
     'person-new': () => personDialog(null, true),
     'person-edit': (b) => personDialog((Store.people || []).find((x) => x.id === b.dataset.id), true),
     'person-delete': (b) => {
@@ -581,7 +600,7 @@
       Team.bindPersonJobs(d.form);
     },
   };
-  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS, Develop.ACTIONS, Attend.ACTIONS, window.DevReport ? DevReport.ACTIONS : {});
+  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS, Develop.ACTIONS, Attend.ACTIONS, window.PA ? PA.ACTIONS : {}, window.DevReport ? DevReport.ACTIONS : {});
   ACTIONS.theme = () => setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   ACTIONS['hr-bell'] = () => staffBell();
 
