@@ -1123,6 +1123,18 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   tctx.HRMods = tctx.window.HRMods; tctx.Records = { visible: () => true };
   vm.runInContext(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8'), tctx);
   const Tm = tctx.window.Team;
+  test('team photos: crop before upload (2 Jan 2027) — square cut from pan / zoom, clamped inside the picture', () => {
+    const c = Tm._test.cropRect;
+    let r = c(1600, 800, 400, 1, -200, 0);           // landscape, zoom 1: height fills, centred
+    assert.equal(r.s, 0.5); assert.equal(r.sx, 400); assert.equal(r.sy, 0); assert.equal(r.size, 800);
+    r = c(1600, 800, 400, 1, 50, 30);                  // dragged too far right / down → clamped to the edge
+    assert.equal(r.x, 0); assert.equal(r.y, 0);
+    r = c(1600, 800, 400, 1, -5000, 0); assert.equal(r.sx + r.size, 1600, 'never past the right edge');
+    r = c(800, 800, 400, 2, -200, -200); assert.equal(r.size, 400); assert.equal(r.sx, 200);
+    const src = fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8');
+    const take = src.slice(src.indexOf('async function take'), src.indexOf('function bindDrop'));
+    assert.ok(take.includes('cropDialog(pid, file)') && !take.includes('upload('), 'a drop opens the crop window; the upload waits for อัปโหลด');
+  });
   test('team photos by drag (1 Jan 2027): admin-only Apps Script settings, JPEG to Drive, only the own folder is trashed', async () => {
     const T = Tm._test;
     assert.equal(T.driveId('https://lh3.googleusercontent.com/d/1AbCdEfGhIjKlMn=w800'), '1AbCdEfGhIjKlMn');

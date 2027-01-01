@@ -72,10 +72,63 @@
       } catch { toast('คัดลอกไม่ได้ ลองใหม่อีกครั้ง'); }
     });
   }
+  // crop (owner, 2 Jan 2027: "หลังจาก drag ขอ crop ก่อน"): the square the picture is cut to, from the pan / zoom on screen
+  function cropRect(w, h, V, z, x, y) {
+    const s = (V / Math.min(w, h)) * z;            // screen px per picture px (z = 1 covers the square)
+    const cx = Math.min(0, Math.max(V - w * s, x)), cy = Math.min(0, Math.max(V - h * s, y));
+    return { s, x: cx, y: cy, sx: cx ? -cx / s : 0, sy: cy ? -cy / s : 0, size: V / s };
+  }
+  function cropDialog(pid, file) {
+    const name = pname(dir.get(pid));
+    const src = URL.createObjectURL(file);
+    const img = new Image();
+    let V = 0, z = 1, x = 0, y = 0, drag = null;
+    const d = UI.dialog({
+      title: 'ครอบรูป · ' + name, submitLabel: 'อัปโหลด',
+      body: `<div class="tm-crop" id="tm-crop"><img alt="" draggable="false"><span class="tm-crop-ring" aria-hidden="true"></span></div>
+        <div class="tm-crop-zoom"><span aria-hidden="true">${icon('zoom-out', 'i16')}</span><input type="range" id="tm-zoom" min="1" max="4" step="0.01" value="1" aria-label="ซูม"><span aria-hidden="true">${icon('zoom-in', 'i16')}</span></div>
+        <p class="muted small">ลากรูปเพื่อเลื่อน · เลื่อนแถบหรือหมุนล้อเมาส์เพื่อซูม · รูปจะถูกตัดเป็นสี่เหลี่ยมตามกรอบ</p>`,
+      onSubmit: async () => {
+        if (!img.naturalWidth) throw new Error('รูปยังโหลดไม่เสร็จ');
+        const r = cropRect(img.naturalWidth, img.naturalHeight, V, z, x, y);
+        const c = document.createElement('canvas'); c.width = c.height = 800;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 800, 800);
+        g.drawImage(img, r.sx, r.sy, r.size, r.size, 0, 0, 800, 800);
+        const blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('แปลงรูปไม่ได้'))), 'image/jpeg', 0.85));
+        await upload(pid, blob);
+        URL.revokeObjectURL(src);
+        App.render();
+      },
+    });
+    const box = d.form.querySelector('#tm-crop'), pic = box.querySelector('img'), zoom = d.form.querySelector('#tm-zoom');
+    const draw = () => {
+      const r = cropRect(img.naturalWidth, img.naturalHeight, V, z, x, y);
+      x = r.x; y = r.y;
+      pic.style.width = img.naturalWidth * r.s + 'px'; pic.style.height = img.naturalHeight * r.s + 'px';
+      pic.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    const setZoom = (nz, fx = V / 2, fy = V / 2) => {   // keep the point under the finger / centre in place
+      nz = Math.min(4, Math.max(1, nz));
+      const k = nz / z; x = fx - (fx - x) * k; y = fy - (fy - y) * k; z = nz; zoom.value = String(nz); draw();
+    };
+    img.onload = () => {
+      V = box.clientWidth || 300;
+      const s = V / Math.min(img.naturalWidth, img.naturalHeight);
+      x = (V - img.naturalWidth * s) / 2; y = (V - img.naturalHeight * s) / 2;
+      pic.src = src; draw();
+    };
+    img.onerror = () => toast('อ่านไฟล์รูปไม่ได้');
+    img.src = src;
+    box.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x, y }; box.setPointerCapture(e.pointerId); });
+    box.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; draw(); });
+    ['pointerup', 'pointercancel'].forEach((ev) => box.addEventListener(ev, () => { drag = null; }));
+    box.addEventListener('wheel', (e) => { e.preventDefault(); const b = box.getBoundingClientRect(); setZoom(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
+    zoom.addEventListener('input', () => setZoom(Number(zoom.value)));
+  }
   async function upload(pid, file) {
     if (!file || !/^image\//.test(file.type)) throw new Error('ลากไฟล์รูปภาพ (JPG / PNG)');
     if (file.size > 20 * 1024 * 1024) throw new Error('รูปใหญ่เกิน 20 MB');
-    const blob = await UI.squareImage(file, 800, 0.85);
+    const blob = file.type === 'image/jpeg' && file.size < 3 * 1024 * 1024 && !file.name ? file : await UI.squareImage(file, 800, 0.85);
     const body = JSON.stringify({ secret: drive.secret, name: 'staff-' + pid.slice(0, 8), data: await toB64(blob), old: driveId(photos.get(pid)) });
     let j;
     try { j = await (await fetch(drive.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body })).json(); }
@@ -91,10 +144,9 @@
     if (!Store.isAdmin()) return;
     await loadDrive();
     if (!drive) return driveSetup(() => take(pid, file, done));
-    const name = pname(dir.get(pid));
-    toast('กำลังอัปโหลดรูปของ ' + name + ' …');
-    try { await upload(pid, file); toast('บันทึกรูปแล้ว'); if (done) done(); App.render(); }
-    catch (e) { toast(e.message || 'อัปโหลดไม่สำเร็จ'); }
+    if (!file || !/^image\//.test(file.type)) { toast('ลากไฟล์รูปภาพ (JPG / PNG)'); return; }
+    if (file.size > 20 * 1024 * 1024) { toast('รูปใหญ่เกิน 20 MB'); return; }
+    cropDialog(pid, file);   // crop first, the upload runs when the person presses อัปโหลด
   }
   function bindDrop(el, pid, done) {
     ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); el.classList.add('tm-over'); }));
@@ -284,5 +336,5 @@
     },
   };
 
-  window.Team = { page, ACTIONS, load, personJobsHtml, bindPersonJobs, savePersonJobs, jobCount, _test: { driveId, GAS_OK, HIDDEN, NO_PAGE, personOf, jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
+  window.Team = { page, ACTIONS, load, personJobsHtml, bindPersonJobs, savePersonJobs, jobCount, _test: { cropRect, crop: (f) => { dir = dir || new Map(); cropDialog("x", f); }, driveId, GAS_OK, HIDDEN, NO_PAGE, personOf, jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
 })();
