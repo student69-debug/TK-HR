@@ -1645,6 +1645,78 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.deepEqual(more.map((x) => [x.how, x.id]), [['parts', 'f'], ['last', 'g'], ['linked', 'h']]);
   });
 }
+// ---- attendance store (1 Jan 2027): Store.scx* methods and the fake database of the layout tests; made-up data only
+{
+  const dir = new URL('../db/migrations/', import.meta.url);
+  const sql = fs.readdirSync(dir).filter((f) => /hr_scx.*\.sql$/.test(f)).map((f) => fs.readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  test('attendance store: every rpc name exists in the migration files', () => {
+    const calls = [...store.matchAll(/rpc\('(hr_scx_\w+)'(?:,\s*\{([^}]*)\})?/g)];
+    assert.deepEqual([...new Set(calls.map((m) => m[1]))].sort(), ['hr_scx_days', 'hr_scx_exempt', 'hr_scx_import_leaves', 'hr_scx_import_scans', 'hr_scx_leaves_of', 'hr_scx_link', 'hr_scx_offday_delete', 'hr_scx_offday_save', 'hr_scx_summary']);
+    for (const [, name, args] of calls) {
+      const def = sql.match(new RegExp('function public\\.' + name + '\\(([^)]*(?:\\([^)]*\\))?[^)]*)\\)'));
+      assert.ok(def, name + ' is not in any hr_scx migration');
+      for (const a of (args || '').match(/\bp(?:_\w+)?\b(?=\s*[:,]|\s*$)/g) || []) assert.ok(new RegExp('\\b' + a + '\\b').test(def[1]), name + ' has no parameter ' + a);
+    }
+  });
+
+  // the real store.js on the fake database of tests/layout.mjs
+  const fake = (as) => {
+    const box = { get: () => null, set() {} };
+    const c = { console, URLSearchParams, Intl, location: { search: '?as=' + as, hash: '' }, SA_CONFIG: { supabaseUrl: '', supabaseKey: '' },
+      localStorage: { getItem: box.get, setItem: box.set, removeItem: box.set }, sessionStorage: { getItem: box.get, setItem: box.set, removeItem: box.set } };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(new URL('./fake-supabase.js', import.meta.url), 'utf8'), c);
+    vm.runInContext(store, c);
+    return c.Store;
+  };
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const ago = (n) => { const d = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const d1 = ago(45), d2 = ago(-10);
+
+  test('attendance store: reads on the fake database, shapes of the read RPCs', async () => {
+    const S = fake('admin');
+    await S.loadProfile();
+    const people = plain(await S.loadPeople());
+    assert.deepEqual(people.filter((p) => p.scx_code).map((p) => p.scx_code + ' ' + p.id), Array.from({ length: 12 }, (_, i) => (69001 + i) + ' p' + i));
+    assert.ok(people.every((p) => typeof p.scan_exempt === 'boolean' && 'prefix' in p));
+    const sum = plain(await S.scxSummary(d1, d2));
+    assert.equal(sum.people.length, 12);
+    assert.deepEqual(Object.keys(sum.people[0]).sort(), ['came', 'code', 'counted', 'dept', 'exempt', 'half', 'late', 'late_min', 'leave', 'leave_hours', 'linked', 'name', 'no_in', 'no_out', 'none', 'on_time', 'online', 'person_id', 'tkhr']);
+    assert.ok(sum.people.every((p) => p.on_time === p.came - p.late) && sum.last_day);
+    const days = plain(await S.scxDays(d1, d2, '69001'));
+    assert.ok(days.length > 10 && days.every((x) => x.code === '69001' && Array.isArray(x.flags)));
+    assert.deepEqual(Object.keys(days[0]).sort(), ['code', 'counted', 'day', 'flags', 'in_dev', 'in_time', 'late_min', 'lv_amt', 'lv_form', 'lv_kind', 'lv_unit', 'out_dev', 'out_time', 'st']);
+    assert.deepEqual(plain(await S.scxDays(d1, d2)), [], 'a reader without a code gets nothing');
+    const lv = plain(await S.scxLeavesOf('69001', d1, d2));
+    assert.ok(lv.length && lv.every((x) => x.id && x.form && x.d1 <= x.d2 && ['day', 'hour'].includes(x.unit)));
+    assert.equal((await S.scxCodes()).length, 12);
+    assert.equal((await S.scxImports()).length, 2);
+    assert.equal((await S.scxOffdays()).length, 1);
+    assert.ok((await S.scxLeavesInRange(d1, d2)).length >= lv.length);
+    assert.deepEqual(plain(await S.scxLeavesInRange('2000-01-01', '2000-01-31')), []);
+    assert.ok(!S.scxMissing);
+  });
+  test('attendance store: a teacher reads only their own code', async () => {
+    const S = fake('teacher');
+    await S.loadProfile();
+    assert.deepEqual(plain(await S.scxSummary(d1, d2)).people.map((p) => p.code), ['69001']);
+    assert.ok((await S.scxDays(d1, d2, '69005')).every((x) => x.code === '69001'));
+    assert.deepEqual(plain(await S.scxCodes()), []);
+  });
+  test('attendance store: before the SQL reads are empty, writes still throw', async () => {
+    const S = fake('admin');
+    const gone = (code) => () => { const r = Promise.resolve({ data: null, error: { code, message: 'gone' } }); const q = new Proxy(r, { get: (t, k) => (k === 'then' ? t.then.bind(t) : () => q) }); return q; };
+    S.sb.rpc = gone('PGRST202'); S.sb.from = gone('PGRST205');
+    assert.deepEqual(plain(await S.scxSummary(d1, d2)), { last_day: null, people: [] });
+    assert.equal(S.scxMissing, true);
+    for (const m of [() => S.scxDays(d1, d2), () => S.scxLeavesOf('69001', d1, d2), () => S.scxCodes(), () => S.scxImports(), () => S.scxOffdays(), () => S.scxLeavesInRange(d1, d2)]) assert.deepEqual(plain(await m()), []);
+    await assert.rejects(S.scxImportScans(d1, d2, [], []), /gone/);
+    await assert.rejects(S.scxLink([]), /gone/);
+    S.sb.rpc = gone('42501');
+    await assert.rejects(S.scxSummary(d1, d2), /gone/, 'any other error is not swallowed');
+  });
+}
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
