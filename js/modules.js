@@ -16,7 +16,10 @@
         'Dashboard อัตรากำลังจริงเทียบกรอบอัตรากำลัง แยกตามกลุ่มสาระฯ',
         'คาดการณ์เกษียณอายุราชการรายปีงบประมาณ (ใช้วันเกิดจากทะเบียนประวัติ)',
         'ติดตามคำร้องขอย้ายของข้าราชการครู'] },
-      // recruit (สรรหา บรรจุ แต่งตั้ง / พัฒนาอย่างเข้ม) removed from the menu by the user, 23 Dec 2026; its kinds stay in the database (no rows)
+      // recruit: removed 23 Dec 2026, back 1 Jan 2027 with a new name; who holds the job is hidden from other staff (Team HIDDEN + hr_records policy, migration hr_team_hidden_jobs)
+      { k: 'recruit', route: 'r?k=recruit', show: () => Records.visible('recruit'), icon: 'user-plus', label: 'งานสรรหา บรรจุแต่งตั้ง และพัฒนาอย่างเข้ม', plan: [
+        'รายชื่อผู้สมัครและสถานะการคัดเลือก',
+        'ติดตามการประเมินครูผู้ช่วย (พัฒนาอย่างเข้ม) ครบ 4 ไตรมาส'] },
       // a teacher a student teacher picked to sign a department help record also gets it (17 Dec 2026), as "ลงนามรับรองนักศึกษา" when not a mentor
       { k: 'intern', route: 'intern', icon: 'school', label: () => (Store.internReader() ? 'ฝึกประสบการณ์วิชาชีพ' : Store.interns && Store.interns.length ? 'นักศึกษาในความดูแล' : 'ลงนามรับรองนักศึกษา'),
         show: () => Store.internReader() || !!(Store.interns && Store.interns.length) || (Store.internAssists || []).some((h) => Store.profile && h.teacher_id === Store.profile.id) },
@@ -31,7 +34,11 @@
       { k: 'develop', route: 'dev', icon: 'graduation-cap', label: 'งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา' },
     ] },
     { id: 'career', icon: 'trending-up', title: 'การประเมิน ความก้าวหน้า และวินัย', items: [
-      // evaluate (ประเมินผล / เลื่อนขั้นเงินเดือน) removed from the menu by the user, 23 Dec 2026; its kind stays in the database
+      // evaluate: removed 23 Dec 2026, back 1 Jan 2027 with a new name; who holds the job is hidden from other staff (as recruit)
+      { k: 'evaluate', route: 'r?k=evaluate', show: () => Records.visible('evaluate'), icon: 'clipboard-check', label: 'งานประเมินผลปฏิบัติงาน และการเลื่อนขั้นเงินเดือน', plan: [
+        'ดึงสถิติการลาจากงานการลามาแสดงอัตโนมัติ',
+        'อัปโหลดแบบประเมิน (PA) รอบ เม.ย. / ต.ค.',
+        'ตารางคำนวณร้อยละการเลื่อนขั้นเงินเดือน'] },
       { k: 'rank', route: 'r?k=rank', show: () => Records.visible('rank'), icon: 'award', label: 'ส่งเสริมการประเมินวิทยฐานะ', plan: [
         'Checklist เอกสาร และชั่วโมง PLC / อบรม',
         'แถบติดตามสถานะการขอมี / เลื่อนวิทยฐานะ'] },
@@ -46,9 +53,7 @@
         'ส่วนลับ: บันทึกการดำเนินการทางวินัย เห็นเฉพาะผู้บริหาร (ผอ. / รอง ผอ.) — ฐานข้อมูลปิดสิทธิ์คนอื่น ไม่ใช่แค่ซ่อนเมนู'] },
     ] },
     { id: 'office', icon: 'briefcase', title: 'สำนักงาน ธุรการ และงบประมาณ', items: [
-      { k: 'office', route: 'r?k=office', show: () => Records.visible('office'), icon: 'layout-dashboard', label: 'สำนักงานกลุ่ม (งานค้าง / KPI)', plan: [
-        'Dashboard รวมงานค้างอนุมัติจากทุกงาน',
-        'KPI กลุ่มงาน และตารางภารกิจผู้บริหาร'] },
+      // office (สำนักงานกลุ่ม งานค้าง / KPI) removed from the menu by the user, 1 Jan 2027; its page code and rights stay (no one holds the job)
       // งานสารบรรณ = the school's central number register (js/saraban.js, shared with TK ONE / Student Life / THK-Academic; 27 Dec 2026)
       { k: 'sb', route: 'sb', show: () => !!(window.Sb && Sb.on()), icon: 'file-text', label: () => 'งานสารบรรณ (ขอเลขหนังสือ)' + (window.Sb && Sb.me.waiting ? ` (${Sb.me.waiting})` : '') },
       { k: 'docs', route: 'r?k=docs', show: () => Records.visible('docs'), icon: 'folder-open', label: 'ธุรการ / สารบรรณ / คำสั่ง', plan: [

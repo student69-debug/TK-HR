@@ -11,6 +11,10 @@
   const JOB_ROLES = { head: 'หัวหน้างาน', deputy: 'รองหัวหน้างาน', staff: 'เจ้าหน้าที่', assist: 'ผู้ช่วย' };
   const ORDER = ['principal', 'director', 'head', 'deputy', 'secretary', 'staff', 'assist'];
   const SKIP = ['me', 'team', 'license', 'sb'];  // not jobs of the original brief (own page, this page, added later inside ทะเบียนประวัติ, sb = the school-wide งานสารบรรณ page)
+  // user, 1 Jan 2027: who holds these jobs is not shown to other staff (the database hides the rows too: hr_records policy, migration hr_team_hidden_jobs — keep both lists equal)
+  const HIDDEN = ['evaluate', 'recruit'];
+  // user, 1 Jan 2027: no section on this page at all (the job can still be given in ตั้งสิทธิ์ TK HR)
+  const NO_PAGE = ['people'];
   const LABEL = { people: 'ทะเบียนประวัติบุคลากร', intern: 'ฝึกประสบการณ์วิชาชีพ' };  // fixed names (the menu labels change with the reader's rights)
 
   const pname = (p) => (p ? `${p.prefix || ''}${p.first_name || ''} ${p.last_name || ''}`.trim() : '');
@@ -48,9 +52,11 @@
   const addBtn = (job) => (Store.isAdmin() ? `<button type="button" class="btn sm ghost" data-action="team-add" data-job="${esc(job)}">${icon('user-plus', 'i16')} จัดผู้รับผิดชอบ</button>` : '');
   function section(k, it) {
     const list = of(k);
+    if (NO_PAGE.includes(k)) return '';
+    if (HIDDEN.includes(k) && !Store.isAdmin()) return '';
     if (!list.length && !Store.isAdmin()) return '';
     const head = it && HRMods.visible(it) && it.route ? `<a href="#/${esc(it.route)}" class="tm-go">${esc(secTitle(k))}</a>` : esc(secTitle(k));
-    return `<section class="tm-sec${k === 'lead' ? ' lead' : ''}"><div class="tm-sec-head"><h3>${icon(k === 'lead' ? 'crown' : 'users', 'i20')}<span>${head}</span></h3>${addBtn(k)}</div>
+    return `<section class="tm-sec${k === 'lead' ? ' lead' : ''}"><div class="tm-sec-head"><h3>${icon(k === 'lead' ? 'crown' : 'users', 'i20')}<span>${head}</span>${HIDDEN.includes(k) ? ' <span class="badge b-neutral">ไม่แสดงต่อบุคลากรทั่วไป</span>' : ''}</h3>${addBtn(k)}</div>
       ${list.length ? `<ul class="tm-cards">${list.map(card).join('')}</ul>` : '<p class="muted small tm-none">ยังไม่ได้ระบุผู้รับผิดชอบ</p>'}</section>`;
   }
 
@@ -199,5 +205,5 @@
     },
   };
 
-  window.Team = { page, ACTIONS, load, personJobsHtml, bindPersonJobs, savePersonJobs, jobCount, _test: { personOf, jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
+  window.Team = { page, ACTIONS, load, personJobsHtml, bindPersonJobs, savePersonJobs, jobCount, _test: { HIDDEN, NO_PAGE, personOf, jobs, jobLabel, secTitle, photoUrl, okUrl, LEAD_ROLES, JOB_ROLES } };
 })();

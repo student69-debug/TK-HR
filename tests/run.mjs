@@ -1083,18 +1083,22 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
   tctx.HRMods = tctx.window.HRMods; tctx.Records = { visible: () => true };
   vm.runInContext(fs.readFileSync(new URL('../js/team.js', import.meta.url), 'utf8'), tctx);
   const Tm = tctx.window.Team;
-  test('team: every job of the original brief (18 — recruit and evaluate removed 23 Dec 2026) has a card, the leaders come first', async () => {
+  test('team: every job of the original brief (19 — office removed, recruit and evaluate back 1 Jan 2027) has a card, the leaders come first; who holds evaluate / recruit is hidden from teachers', async () => {
     const keys = Tm._test.jobs().flatMap((m) => m.items.map((i) => i.k));
-    assert.equal(keys.length, 18); assert.ok(!keys.includes('me') && !keys.includes('team') && !keys.includes('license') && !keys.includes('recruit') && !keys.includes('evaluate'));
-    assert.ok(!fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8').includes("k: 'recruit'"), 'recruit not in the menu');
-    assert.ok(!fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8').includes("k: 'evaluate'"), 'evaluate not in the menu');
+    assert.equal(keys.length, 19); assert.ok(!keys.includes('me') && !keys.includes('team') && !keys.includes('license') && !keys.includes('office') && keys.includes('recruit') && keys.includes('evaluate'));
+    const mods = fs.readFileSync(new URL('../js/modules.js', import.meta.url), 'utf8');
+    assert.ok(mods.includes("k: 'recruit'") && mods.includes("k: 'evaluate'") && !mods.includes("k: 'office'"), 'menu: recruit + evaluate back, office gone');
+    assert.deepEqual([...Tm._test.HIDDEN].sort(), ['evaluate', 'recruit']);
     officer = true;
     const h = (await Tm.page({})).html;
     officer = false;
     assert.ok(h.indexOf('tm-sec lead') > 0 && h.indexOf('tm-sec lead') < h.indexOf('บุคลากรงานการลา'));
-    assert.ok(h.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && h.includes('บุคลากรงานฝึกประสบการณ์วิชาชีพ'));
+    assert.ok(!h.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && h.includes('บุคลากรงานฝึกประสบการณ์วิชาชีพ'), 'people job: no section on the page, even for the admin (1 Jan 2027)');
     const t = (await Tm.page({})).html;  // a teacher sees only jobs that have people
     assert.ok(!t.includes('บุคลากรงานทะเบียนประวัติบุคลากร') && t.includes('บุคลากรงานการลา'));
+    assert.ok(!t.includes('บุคลากรงานประเมินผล') && !t.includes('บุคลากรงานสรรหา'), 'teacher: hidden jobs never shown');
+    officer = true; const a = (await Tm.page({})).html; officer = false;
+    assert.ok(a.includes('บุคลากรงานประเมินผล') && a.includes('บุคลากรงานสรรหา') && a.includes('ไม่แสดงต่อบุคลากรทั่วไป'), 'admin: hidden jobs with a note');
   });
   test('team: names escaped, removed / unknown people hidden, buttons only for the TK HR admin', async () => {
     officer = false;
@@ -1129,7 +1133,7 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.ok(h.includes('tm-pj is-admin') && h.includes('ทำได้ทุกงานอยู่แล้ว'), 'admin: dimmed + note');
     assert.ok(/name="pj_lead" data-pj="lead" checked/.test(h) && /<option value="head" selected>/.test(h), 'existing lead row ticked with its role');
     assert.ok(/name="pjr_leave" aria-label="[^"]*" disabled/.test(h), 'unticked job: role select off');
-    assert.equal((h.match(/data-pj="/g) || []).length, 19, 'lead + 18 jobs (recruit and evaluate removed 23 Dec 2026)');
+    assert.equal((h.match(/data-pj="/g) || []).length, 20, 'lead + 19 jobs (office removed, recruit and evaluate back 1 Jan 2027)');
     // save: lead role changed, leave added, nothing else
     const calls = []; const st = tctx.Store;
     st.recordAction = async (id, act) => { calls.push(['cancel', id, act]); }; st.recordSave = async (p) => { calls.push(['save', p.data.job, p.data.role, p.title, p.person_id]); return 'n'; };
