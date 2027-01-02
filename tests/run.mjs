@@ -1600,6 +1600,571 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(store.includes(".eq('user_id', this.profile.id)") && store.includes('this.myLeaves = null'), 'own leaves only, reset after a leave write');
   });
 }
+// ---- School Connex parser (js/scx.js, 1 Jan 2027): the two SCX exports → rows; made-up data only
+{
+  const sctx = { console, window: {} };
+  vm.createContext(sctx);
+  try { vm.runInContext(fs.readFileSync(new URL('../js/scx.js', import.meta.url), 'utf8'), sctx); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const S = sctx.window.SCX;
+  const plain = (v) => JSON.parse(JSON.stringify(v));  // objects from the vm have another prototype
+  const row = (cells, n = 13) => Array.from({ length: n }, (_, k) => cells[k] ?? '');
+  const day = (label, i = '-', lm = '-', o = '-') => row({ 0: label, 4: i, 5: lm, 7: i === '-' ? '' : 'ประตู 1', 10: o, 11: '-', 12: o === '-' ? '' : 'ประตู 2' });
+  const timeFile = (days) => [
+    row({ 0: 'รายงานสรุปการบันทึกเวลาเข้า-ออกโรงเรียน รายบุคคล ย้อนหลัง' }),
+    row({ 0: 'รหัสประจำตัว', 1: 'ชื่อ-นามสกุล', 4: 'เวลาเข้า', 7: 'เครื่องสแกน', 10: 'เวลาออก', 12: 'เครื่องสแกน' }),
+    row({ 0: 'แผนก ทดสอบ' }),
+    row({ 0: 'หัวกลุ่ม', 4: 'เวลาเข้า-ออกงาน : 08:00 - 15:20 น.' }),
+    ...days,
+  ];
+  test('SCX parser: time file', () => {
+    const rows = timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('30 พฤศจิกายน 2569', '07:41 น.', '-', '15:32 น.'),
+      day('1 ธันวาคม 2569', '08:12 น.', '12', '-'),
+      day('2 ธันวาคม 2569'),
+      row({ 0: '69002', 1: 'นางสาวตัวอย่าง ระบบ' }),
+      day('1 ธันวาคม 2569 (วันหยุดทดสอบ)', '-', '-', '16:00 น.'),
+    ]);
+    assert.equal(S.detect(rows), 'time');
+    const t = plain(S.parseTime(rows));
+    assert.equal(t.d1, '2026-11-30'); assert.equal(t.d2, '2026-12-02');
+    assert.equal(t.rows.length, 3, 'blank day dropped');
+    assert.deepEqual(t.rows[0], { c: '69001', d: '2026-11-30', i: '07:41', lm: null, o: '15:32', di: 'ประตู 1', do: 'ประตู 2' });
+    assert.deepEqual(t.rows[1], { c: '69001', d: '2026-12-01', i: '08:12', lm: 12, o: null, di: 'ประตู 1', do: null });
+    assert.deepEqual(t.rows[2], { c: '69002', d: '2026-12-01', i: null, lm: null, o: '16:00', di: null, do: 'ประตู 2' });
+    assert.deepEqual(t.codes[0], { c: '69001', n: 'นายสมมติ ทดสอบ', dp: 'แผนก ทดสอบ', f: '2026-11-30', l: '2026-12-02' });
+    assert.deepEqual(t.codes[1], { c: '69002', n: 'นางสาวตัวอย่าง ระบบ', dp: 'แผนก ทดสอบ', f: '2026-12-01', l: '2026-12-01' });
+    assert.deepEqual(t.skipped, []);
+    assert.deepEqual(plain(S.parseTime(rows)), t, 'the same file gives the same rows');
+  });
+  const leaveRow = (no, form, d1, d2, amt, kind, detail, proof) => row({ 0: no, 1: form, 4: d1, 5: d2, 6: amt, 7: kind, 8: detail, 9: proof, 12: '1/11/2026', 14: 'ผู้ยื่น', 15: '2/11/2026', 16: 'ผู้อนุมัติ สมมติ' }, 17);
+  test('SCX parser: leave file', () => {
+    const rows = [
+      row({ 0: 'ประเภทการลา :' }, 17),
+      row({ 11: 'ข้อมูล ณ วันที่ ', 13: '01 พฤศจิกายน 2569 ถึง 30 พฤศจิกายน 2569' }, 17),
+      row({ 0: 'ลำดับ', 1: 'รูปแบบการลา', 4: 'ตั้งแต่วันที่', 5: 'ถึงวันที่', 6: 'จำนวน', 7: 'ประเภทการลา', 8: 'รายละเอียดเพิ่มเติม', 9: 'หลักฐานประกอบ', 12: 'วันที่ยื่นคำร้อง', 16: 'ผุ้อนุมัติ' }, 17),
+      row({ 0: 'แผนก ทดสอบ' }, 17),
+      row({ 0: '69001  สมมติ ทดสอบ' }, 17),
+      leaveRow('1', 'เต็มวัน', '19/10/2026', '27/02/2027', '90.00 วัน', 'ลาคลอด', '', 'มี'),
+      leaveRow('2', 'ครึ่งวันบ่าย', '5/11/2026', '5/11/2026', '2.33 ชั่วโมง', 'ลาป่วย', 'ไปหาหมอ <b>', 'ไม่มี'),
+    ];
+    assert.equal(S.detect(rows), 'leave');
+    const l = plain(S.parseLeave(rows));
+    assert.equal(l.d1, '2026-11-01', 'range from the title, not the rows'); assert.equal(l.d2, '2026-11-30');
+    assert.deepEqual(l.rows[0], { c: '69001', form: 'เต็มวัน', d1: '2026-10-19', d2: '2027-02-27', amt: 90, unit: 'day', kind: 'ลาคลอด', proof: true, filed: '2026-11-01', appr: '2026-11-02', by: 'ผู้อนุมัติ สมมติ' });
+    assert.equal(l.rows[1].amt, 2.33); assert.equal(l.rows[1].unit, 'hour'); assert.equal(l.rows[1].proof, false);
+    assert.equal(l.rows.length, 2); assert.deepEqual(l.skipped, []);
+    assert.ok(!JSON.stringify(l).includes('ไปหาหมอ'), 'detail column never read');
+  });
+  test('SCX parser: bad rows are skipped with a reason', () => {
+    const t = S.parseTime(timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('31 กุมภาพันธ์ 2569', '07:00 น.'),
+      day('1 ธันวาคม 2569', '25:99 น.'),
+      day('2 ธันวาคม 2569', '07:00 น.'),
+    ]));
+    assert.equal(t.skipped.length, 2);
+    assert.ok(t.skipped.every((x) => x.row > 0 && x.why));
+    assert.equal(t.rows.length, 1);
+    assert.equal(S.thaiDate('31 กุมภาพันธ์ 2569'), ''); assert.equal(S.dmy('31/02/2026'), ''); assert.equal(S.dmy('26/10/2026'), '2026-10-26');
+    assert.equal(S.detect([['อย่างอื่น']]), null);
+  });
+  test('SCX parser: a leave file that mentions เวลาเข้า is still a leave file', () => {
+    assert.equal(S.detect([['ประเภทการลา :'], ['ลืมสแกนเวลาเข้า']]), 'leave');
+  });
+  test('SCX parser: a broken person row never passes its rows to the person above', () => {
+    const t = plain(S.parseTime(timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('1 ธันวาคม 2569', '07:00 น.'),
+      row({ 0: '6900', 1: 'นายรหัส ผิด' }),
+      day('2 ธันวาคม 2569', '07:00 น.'),
+    ])));
+    assert.deepEqual(t.rows.map((x) => [x.c, x.d]), [['69001', '2026-12-01']]);
+    assert.equal(t.codes[0].l, '2026-12-01');
+    assert.equal(t.skipped.length, 2, 'the broken row and its day');
+    const l = plain(S.parseLeave([
+      row({ 0: '69001  สมมติ ทดสอบ' }, 17),
+      leaveRow('1', 'เต็มวัน', '2/11/2026', '2/11/2026', '1.00 วัน', 'ลาป่วย', '', 'ไม่มี'),
+      row({ 0: '690022  รหัส ผิด' }, 17),
+      leaveRow('1', 'เต็มวัน', '3/11/2026', '3/11/2026', '1.00 วัน', 'ลาป่วย', '', 'ไม่มี'),
+      row({ 0: '69003  อีก คน' }, 17),
+      row({ 0: '69004' }, 17),
+      leaveRow('1', 'เต็มวัน', '4/11/2026', '4/11/2026', '1.00 วัน', 'ลาป่วย', '', 'ไม่มี'),
+    ]));
+    assert.deepEqual(l.rows.map((x) => [x.c, x.d1]), [['69001', '2026-11-02']]);
+    assert.equal(l.skipped.length, 4);
+  });
+  test('SCX parser: a date-like row in another shape is reported, not dropped', () => {
+    const t = plain(S.parseTime(timeFile([
+      row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
+      day('1 ธันวาคม', '07:00 น.'),
+      day('2 ธันวาคม 2569 วันหยุด', '07:00 น.'),
+      day('3 ธันวาคม 2569', '07:00 น.'),
+    ])));
+    assert.equal(t.skipped.length, 2);
+    assert.deepEqual(t.rows.map((x) => [x.c, x.d]), [['69001', '2026-12-03']], 'the person stays current');
+  });
+  test('SCX name matching: only the registry prefix column is stripped', () => {
+    const got = plain(S.suggest(
+      [{ c: '69001', n: 'นางสาวนางนวล สมใจ' }, { c: '69002', n: 'นายนายิกา ทดสอบ' }, { c: '69003', n: 'Mr. John Smith' }],
+      [{ id: 'a', prefix: 'นางสาว', first_name: 'นางนวล', last_name: 'สมใจ' }, { id: 'b', prefix: '', first_name: 'นายิกา', last_name: 'ทดสอบ' }, { id: 'c', prefix: 'Mr', first_name: 'John', last_name: 'Smith' }]));
+    assert.deepEqual(got.map((x) => [x.how, x.id]), [['exact', 'a'], ['exact', 'b'], ['exact', 'c']]);
+  });
+  test('SCX name matching', () => {
+    assert.equal(S.norm('นางสาวสมหญิง  ใจดี'), S.norm('สมหญิง ใจดี'));
+    assert.equal(S.norm('Mr. John  Smith'), 'john smith');
+    assert.equal(S.norm('ว่าที่ร้อยตรีหญิงก ข'), 'ก ข');
+    assert.equal(S.norm('ว่าที่ ร.ต.หญิง ก ข'), 'ก ข');
+    assert.equal(S.norm('ครู เเก้ว นํ้าใจ'), S.norm('แก้ว น้ำใจ'));
+    assert.equal(S.norm('Mrinal Das'), 'mrinal das');
+    const p = (id, first_name, last_name, scx_code = null) => ({ id, prefix: 'นาย', first_name, last_name, scx_code });
+    const got = plain(S.suggest(
+      [{ c: '69001', n: 'นายเอก ใจดี' }, { c: '69002', n: 'นางซ้ำ ชื่อเดิม' }, { c: '69003', n: 'นางสาวดวง สกุลใหม่' }, { c: '69004', n: 'Mr. Nobody Here' }],
+      [p('a', 'เอก', 'ใจดี'), p('b', 'ซ้ำ', 'ชื่อเดิม'), p('c', 'ซ้ำ', 'ชื่อเดิม'), p('d', 'ดวง', 'สกุลเก่า'), p('e', 'อื่น', 'คน')]));
+    assert.deepEqual(got, [
+      { c: '69001', id: 'a', how: 'exact', ids: [] }, { c: '69002', id: null, how: 'dup', ids: ['b', 'c'] },
+      { c: '69003', id: 'd', how: 'first', ids: [] }, { c: '69004', id: null, how: 'none', ids: [] }]);
+    const more = plain(S.suggest(
+      [{ c: '69005', n: 'หนึ่ง กลาง ท้าย' }, { c: '69006', n: 'ชื่อใหม่ สกุลคง' }, { c: '69007', n: 'เอก ใจดี' }],
+      [p('f', 'หนึ่ง', 'ท้าย'), p('g', 'ชื่อเก่า', 'สกุลคง'), p('h', 'เอก', 'ใจดี', '69007')]));
+    assert.deepEqual(more.map((x) => [x.how, x.id]), [['parts', 'f'], ['last', 'g'], ['linked', 'h']]);
+  });
+}
+// ---- attendance store (1 Jan 2027): Store.scx* methods and the fake database of the layout tests; made-up data only
+{
+  const dir = new URL('../db/migrations/', import.meta.url);
+  const sql = fs.readdirSync(dir).filter((f) => /hr_scx.*\.sql$/.test(f)).map((f) => fs.readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  test('attendance store: every rpc name exists in the migration files', () => {
+    const calls = [...store.matchAll(/rpc\('(hr_scx_\w+)'(?:,\s*\{([^}]*)\})?/g)];
+    assert.deepEqual([...new Set(calls.map((m) => m[1]))].sort(), ['hr_scx_days', 'hr_scx_exempt', 'hr_scx_import_leaves', 'hr_scx_import_scans', 'hr_scx_leaves_of', 'hr_scx_link', 'hr_scx_offday_delete', 'hr_scx_offday_save', 'hr_scx_summary']);
+    for (const [, name, args] of calls) {
+      const def = sql.match(new RegExp('function public\\.' + name + '\\(([^)]*(?:\\([^)]*\\))?[^)]*)\\)'));
+      assert.ok(def, name + ' is not in any hr_scx migration');
+      for (const a of (args || '').match(/\bp(?:_\w+)?\b(?=\s*[:,]|\s*$)/g) || []) assert.ok(new RegExp('\\b' + a + '\\b').test(def[1]), name + ' has no parameter ' + a);
+    }
+  });
+
+  // the real store.js on the fake database of tests/layout.mjs
+  const fake = (as) => {
+    const box = { get: () => null, set() {} };
+    const c = { console, URLSearchParams, Intl, location: { search: '?as=' + as, hash: '' }, SA_CONFIG: { supabaseUrl: '', supabaseKey: '' },
+      localStorage: { getItem: box.get, setItem: box.set, removeItem: box.set }, sessionStorage: { getItem: box.get, setItem: box.set, removeItem: box.set } };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(new URL('./fake-supabase.js', import.meta.url), 'utf8'), c);
+    vm.runInContext(store, c);
+    return c.Store;
+  };
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const ago = (n) => { const d = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const d1 = ago(45), d2 = ago(-10);
+
+  test('attendance store: reads on the fake database, shapes of the read RPCs', async () => {
+    const S = fake('admin');
+    await S.loadProfile();
+    const people = plain(await S.loadPeople());
+    assert.deepEqual(people.filter((p) => p.scx_code).map((p) => p.scx_code + ' ' + p.id), Array.from({ length: 12 }, (_, i) => (69001 + i) + ' p' + i));
+    assert.ok(people.every((p) => typeof p.scan_exempt === 'boolean' && 'prefix' in p));
+    const sum = plain(await S.scxSummary(d1, d2));
+    assert.equal(sum.people.length, 12);
+    assert.deepEqual(Object.keys(sum.people[0]).sort(), ['came', 'code', 'counted', 'dept', 'exempt', 'exempt_days', 'half', 'late', 'late_min', 'leave', 'leave_hours', 'linked', 'name', 'no_in', 'no_out', 'none', 'on_time', 'online', 'open', 'person_id', 'tkhr', 'wait']);
+    assert.ok(sum.people.every((p) => p.on_time === p.came - p.late) && sum.last_day);
+    const days = plain(await S.scxDays(d1, d2, '69001'));
+    assert.ok(days.length > 10 && days.every((x) => x.code === '69001' && Array.isArray(x.flags)));
+    assert.deepEqual(Object.keys(days[0]).sort(), ['code', 'counted', 'day', 'flags', 'in_dev', 'in_time', 'late_min', 'lv_amt', 'lv_form', 'lv_kind', 'lv_unit', 'out_dev', 'out_time', 'st']);
+    assert.deepEqual(plain(await S.scxDays(d1, d2)), [], 'a reader without a code gets nothing');
+    const lv = plain(await S.scxLeavesOf('69001', d1, d2));
+    assert.ok(lv.length && lv.every((x) => x.id && x.form && x.d1 <= x.d2 && ['day', 'hour'].includes(x.unit)));
+    assert.equal((await S.scxCodes()).length, 13);
+    assert.ok(people.some((p) => p.first_name === 'ทดลอง' && !p.scx_code) && !people.some((p) => p.scx_code === '69013'), 'one code waits for the link page');
+    assert.equal((await S.scxImports()).length, 2);
+    assert.equal((await S.scxOffdays()).length, 1);
+    assert.ok((await S.scxLeavesInRange(d1, d2)).length >= lv.length);
+    assert.deepEqual(plain(await S.scxLeavesInRange('2000-01-01', '2000-01-31')), []);
+    assert.ok(!S.scxMissing);
+  });
+  test('attendance store: linking my own code reads Store.me again (มา-ลา-สาย ของฉัน)', async () => {
+    const S = fake('admin');
+    await S.loadProfile();
+    S.me = { id: 'me-row', scx_code: null };
+    let reads = 0;
+    S.loadMe = async () => { reads++; S.me = { id: 'me-row', scx_code: '69001' }; return S.me; };
+    await S.scxLink([{ person: 'someone-else', code: '69002' }]);
+    assert.equal(reads, 0, 'another person: no read');
+    await S.scxLink([{ person: 'me-row', code: '69001' }]);
+    assert.equal(reads, 1);
+    assert.equal(S.me.scx_code, '69001');
+  });
+  test('attendance store: a teacher reads only their own code', async () => {
+    const S = fake('teacher');
+    await S.loadProfile();
+    assert.deepEqual(plain(await S.scxSummary(d1, d2)).people.map((p) => p.code), ['69001']);
+    assert.ok((await S.scxDays(d1, d2, '69005')).every((x) => x.code === '69001'));
+    assert.deepEqual(plain(await S.scxCodes()), []);
+  });
+  test('attendance store: before the SQL reads are empty, writes still throw', async () => {
+    const S = fake('admin');
+    const gone = (code) => () => { const r = Promise.resolve({ data: null, error: { code, message: 'gone' } }); const q = new Proxy(r, { get: (t, k) => (k === 'then' ? t.then.bind(t) : () => q) }); return q; };
+    S.sb.rpc = gone('PGRST202'); S.sb.from = gone('PGRST205');
+    assert.deepEqual(plain(await S.scxSummary(d1, d2)), { last_day: null, people: [] });
+    assert.equal(S.scxMissing, true);
+    for (const m of [() => S.scxDays(d1, d2), () => S.scxLeavesOf('69001', d1, d2), () => S.scxCodes(), () => S.scxImports(), () => S.scxOffdays(), () => S.scxLeavesInRange(d1, d2)]) assert.deepEqual(plain(await m()), []);
+    await assert.rejects(S.scxImportScans(d1, d2, [], []), /gone/);
+    await assert.rejects(S.scxLink([]), /gone/);
+    S.sb.rpc = gone('42501');
+    await assert.rejects(S.scxSummary(d1, d2), /gone/, 'any other error is not swallowed');
+  });
+}
+// ---- attendance import page (js/attend.js, 1 Jan 2027): the guard before data is replaced, escaping, day chunks; made-up data only
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const imports = [], toasts = [];
+  const actx = { console, URLSearchParams, UI: { esc, icon: () => '', fmtDate: (d) => String(d).slice(0, 10), toast: (t) => toasts.push(t), empty: (t) => t },
+    Store: { job: (j) => j === 'leave', scxImports: async () => imports } };
+  actx.window = actx; vm.createContext(actx);
+  try { vm.runInContext(fs.readFileSync(new URL('../js/attend.js', import.meta.url), 'utf8'), actx); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const A = actx.Attend;
+  const codes = (n) => Array.from({ length: n }, (_, i) => ({ c: String(10000 + i), n: 'คนทดสอบ ' + i, dp: 'กลุ่มสาระทดสอบ', f: '2026-12-01', l: '2026-12-31' }));
+  const time = (n, d2 = '2026-12-31') => ({ d1: '2026-12-01', d2, codes: codes(n), rows: [{ c: '10000', d: '2026-12-01', i: '07:30', lm: null, o: '16:30' }], skipped: [] });
+  const existing = { codesInRange: codes(289).map((x) => x.c), lastDay: '2026-12-31', leavesInRange: [] };
+  const leaveRow = (k) => ({ c: '10000', form: 'เต็มวัน', d1: '2026-12-0' + k, d2: '2026-12-0' + k, amt: 1, unit: 'day', kind: 'ลาป่วย', proof: false, filed: '2026-12-01', appr: null, by: '' });
+  const stored = (r) => ({ id: 'x', code: r.c, form: r.form, d1: r.d1, d2: r.d2, amt: r.amt.toFixed(2), kind: r.kind, filed_on: r.filed });
+  const leave = (rows) => ({ d1: '2026-12-01', d2: '2026-12-31', rows, skipped: [] });
+
+  test('attendance import guard', () => {
+    const few = A._test.guard({ time: time(30) }, existing);
+    assert.equal(few.warn.length, 1); assert.equal(few.needTyped, true);
+    const full = A._test.guard({ time: time(289) }, existing);
+    assert.equal(full.warn.length, 0); assert.equal(full.needTyped, false);
+    const old = A._test.guard({ time: time(289, '2026-12-15') }, existing);
+    assert.equal(old.warn.length, 1); assert.equal(old.needTyped, true);
+    assert.equal(A._test.guard({ time: { ...time(289), skipped: [{ row: 5, why: 'เวลาไม่ถูกต้อง' }] } }, existing).needTyped, true, 'skipped rows need the typed word');
+    // leave removal: same key rule as hr_scx_import_leaves (identical rows are counted), start or end inside the file range
+    const rows = [1, 2, 3, 4, 5, 6].map(leaveRow);
+    const ex = { ...existing, leavesInRange: rows.map(stored) };
+    assert.equal(A._test.removals(leave(rows), ex.leavesInRange), 0);
+    assert.equal(A._test.removals(leave([]), ex.leavesInRange), 6);
+    assert.equal(A._test.guard({ leave: leave([]) }, ex).needTyped, true);
+    assert.equal(A._test.guard({ leave: leave([rows[0]]) }, ex).needTyped, false, '5 removed is not a warning');
+    assert.equal(A._test.removals(leave([rows[0]]), [stored(rows[0]), stored(rows[0])]), 1, 'one of two identical leaves gone');
+    assert.equal(A._test.removals(leave([]), [{ ...stored(rows[0]), d1: '2026-11-01', d2: '2027-01-31' }]), 0, 'only overlapping: never removed');
+    assert.equal(A._test.removals(leave([]), [{ ...stored(rows[0]), d1: '2026-11-01' }]), 1, 'end inside');
+  });
+
+  test('attendance import page escapes file text', () => {
+    const t = time(2);
+    t.codes[0].n = '<img src=x onerror=1>'; t.codes[0].dp = '<b>dp</b>';
+    t.skipped = [{ row: 9, why: '<i>why</i>' }];
+    const html = A._test.checkHtml({ time: t, leave: leave([{ ...leaveRow(1), kind: '<u>kind</u>' }]) }, existing);
+    for (const bad of ['<img', '<b>dp', '<i>why', '<u>kind']) assert.ok(!html.includes(bad), bad + ' is not escaped');
+    assert.ok(html.includes('&lt;img src=x onerror=1&gt;') && html.includes('tab=scx-link'));
+    assert.ok(html.includes('data-action="scx-confirm"') && html.includes('name="scx-typed"'));
+  });
+
+  test('attendance import: scans go in day ranges of at most 3000 rows and 63 days that cover the file', () => {
+    const add = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    const rows = [], cs = codes(700);
+    for (let k = 0; k < 10; k++) cs.forEach((c) => rows.push({ c: c.c, d: add('2026-06-01', k), i: '07:30', lm: null, o: null }));
+    cs[1].f = '2026-08-20'; cs[1].l = '2026-08-25'; cs[2].f = cs[2].l = '';
+    const parts = A._test.chunks({ d1: '2026-06-01', d2: '2026-08-31', codes: cs, rows });
+    assert.equal(parts[0].d1, '2026-06-01'); assert.equal(parts.at(-1).d2, '2026-08-31');
+    parts.forEach((p, i) => {
+      if (i) assert.equal(p.d1, add(parts[i - 1].d2, 1), 'no day left out');
+      assert.ok(p.rows.length <= 3000 && (Date.parse(p.d2) - Date.parse(p.d1)) / 864e5 <= 62);
+      assert.ok(p.rows.every((r) => r.d >= p.d1 && r.d <= p.d2));
+      assert.ok(p.codes.every((c) => !c.f || (c.f >= p.d1 && c.l <= p.d2)), 'first / last day stay inside the part');
+      assert.ok(p.codes.some((c) => c.c === cs[2].c), 'a person without days goes with every part');
+    });
+    assert.equal(parts.reduce((n, p) => n + p.rows.length, 0), rows.length);
+    assert.equal(parts.filter((p) => p.codes.some((c) => c.c === cs[1].c && c.f)).length, 1);
+    assert.throws(() => A._test.chunks({ d1: '2026-06-01', d2: '2026-06-01', codes: [], rows: Array.from({ length: 3001 }, () => ({ c: '10000', d: '2026-06-01' })) }), /3,000/);
+  });
+
+  test('attendance import: scans part by part, then the leaves in one call', async () => {
+    const calls = [];
+    actx.Store.scxImportScans = async (d1, d2, rows) => { calls.push(['scan', d1, d2]); return { rows: rows.length }; };
+    actx.Store.scxImportLeaves = async (d1, d2, rows) => { calls.push(['leave', d1, d2]); return { added: rows.length, kept: 0, removed: 0 }; };
+    const out = await A._test.send({ time: { ...time(1), d2: '2027-03-15' }, leave: leave([leaveRow(1)]) }, () => {});
+    assert.deepEqual(calls, [['scan', '2026-12-01', '2027-02-01'], ['scan', '2027-02-02', '2027-03-15'], ['leave', '2026-12-01', '2026-12-31']]);
+    assert.equal(out.rows, 1); assert.equal(out.leaves.added, 1);
+    assert.throws(() => A._test.validate({ leave: { ...leave([]), d2: '2028-01-31' } }), /400/);
+    assert.throws(() => A._test.validate({ leave: { ...leave([]), d1: '' } }), /ช่วงวันที่/);
+  });
+
+  test('attendance import tab renders with no data yet; tabs are wired', async () => {
+    const out = await A.tab({ tab: 'scx-import' });
+    assert.ok(out.html.includes('type="file"') && out.html.includes('นำเข้าซ้ำได้') && typeof out.after === 'function');
+    Object.assign(actx.Store, { me: null, leaveReader: () => false });
+    assert.ok((await A.tab({ tab: 'att' })).html.includes('ยังไม่ได้เชื่อมรหัส School Connex'));
+    assert.ok((await A.tab({ tab: 'att-all' })).html.includes('ไม่มีสิทธิ์'));
+    const lv = fs.readFileSync(new URL('../js/leave.js', import.meta.url), 'utf8');
+    for (const k of ["'att'", "'att-all'", "'scx-import'", "'scx-link'", 'Attend.tab(q)']) assert.ok(lv.includes(k), k);
+    assert.ok(main.includes('Attend.ACTIONS'));
+    const at = (f) => html.indexOf('js/' + f + '.js');
+    assert.ok(at('leave') < at('scx') && at('scx') < at('attend') && at('attend') < at('main'));
+  });
+  // ---- จับคู่รหัส (#/leave?tab=scx-link) and the Task 5 review items
+  vm.runInContext(fs.readFileSync(new URL('../js/scx.js', import.meta.url), 'utf8'), actx);
+  const person = (id, first_name, extra = {}) => ({ id, prefix: 'นาย', first_name, last_name: 'ทดสอบ', user_id: null, scx_code: null, scan_exempt: false, active: true, ...extra });
+  const linkPeople = [person('a', 'หนึ่ง'), person('b', 'สอง', { user_id: 'u1' }), person('c', 'สอง'), person('d', 'สาม', { scx_code: '69009', scan_exempt: true }), person('e', '<i>สี่</i>')];
+  const linkCodes = [{ code: '69001', name: 'นายหนึ่ง ทดสอบ', dept: 'กลุ่ม <u>x</u>' }, { code: '69002', name: 'นายสอง ทดสอบ', dept: '' },
+    { code: '69003', name: 'นายห้า <img src=x>', dept: '' }, { code: '69004', name: 'นาย<i>สี่</i> อื่น', dept: '' }, { code: '69009', name: 'นายสาม ทดสอบ', dept: '' }];
+  const linkStore = () => Object.assign(actx.Store, { peopleReader: () => true, scxCodes: async () => linkCodes, loadPeople: async () => linkPeople,
+    scxOffdays: async () => [{ id: 'o1', d1: '2026-10-01', d2: '2026-10-31', kind: 'break', note: '<s>n</s>', by_name: 'ผู้ <b>บันทึก</b>' }] });
+
+  test('attendance link page: exact suggestions ticked, dup listed, exempt tick', async () => {
+    linkStore();
+    const { html, after } = await A.tab({ tab: 'scx-link' });
+    assert.equal(typeof after, 'function');
+    const rows = [...html.matchAll(/<tr data-code="(\d{5})">([\s\S]*?)<\/tr>/g)];
+    assert.deepEqual(rows.map((m) => m[1]).sort(), ['69001', '69002', '69003', '69004'], 'linked codes are not suggested again');
+    assert.deepEqual(rows.filter((m) => /data-scx-tick checked/.test(m[2])).map((m) => m[1]), ['69001'], 'only the exact match is ticked');
+    const row = (c) => rows.find((m) => m[1] === c)[2];
+    assert.ok(/<option value="a" selected>/.test(row('69001')));
+    assert.ok(/<option value="e" selected>/.test(row('69004')), 'a close match is chosen but left unticked');
+    assert.ok(!row('69002').includes('selected'), 'a duplicate is never chosen for the person');
+    for (const bad of ['<i>สี่', '<img src', '<u>x', '<s>n', '<b>บันทึก']) assert.ok(!html.includes(bad), bad + ' is not escaped');
+    const dup = html.slice(html.indexOf('ชื่อซ้ำในทะเบียน'));
+    assert.equal((dup.slice(0, dup.indexOf('วันไม่ต้องสแกน')).match(/href="#\/people\?q=/g) || []).length, 2);
+    assert.ok(dup.includes('มีบัญชี Student Life') && !dup.includes('ให้ผู้ดูแลเลือก'), 'one of the two has an account: keep that one');
+    assert.ok(/data-scx-exempt data-id="d" checked/.test(html) && html.includes('data-action="scx-unlink" data-id="d"'));
+    assert.ok(html.includes('data-action="scx-link-confirm"') && html.includes('data-action="scx-off-add"') && html.includes('data-action="scx-off-del" data-id="o1"') && html.includes('ปิดภาคเรียน'));
+    assert.ok(A._test.dupHtml([{ c: '69002', ids: ['a', 'c'] }], linkCodes, linkPeople).includes('ให้ผู้ดูแลเลือก'), 'neither has an account');
+    for (const k of ['scx-link-confirm', 'scx-unlink', 'scx-off-add', 'scx-off-del']) assert.equal(typeof A.ACTIONS[k], 'function', k);
+  });
+
+  test('attendance link page: one person one code, unlinks first, clear message on a taken code', () => {
+    const plain = (x) => JSON.parse(JSON.stringify(x));
+    assert.deepEqual(plain(A._test.pairsOf([{ code: '69001', person: 'a' }, { code: '69002', person: '' }, { code: null, person: 'd' }])), [{ person: 'd', code: null }, { person: 'a', code: '69001' }]);
+    assert.throws(() => A._test.pairsOf([{ code: '69001', person: 'a' }, { code: '69002', person: 'a' }]), /69001.*69002/);
+    assert.ok(A._test.linkError({ code: '23505', message: 'x' }).includes('จับคู่กับคนอื่นอยู่'));
+    assert.equal(A._test.linkError(new Error('อื่น')), 'อื่น');
+  });
+
+  test('attendance link page: the leave job without registry rights suggests from the directory, links from the summary', async () => {
+    linkStore();
+    const calls = [];
+    // hr_directory: active people only, no scx_code; d (linked) is inactive here, so only the summary knows them
+    const dir = linkPeople.filter((p) => p.id !== 'd').map(({ scx_code, scan_exempt, active, ...p }) => p);
+    Object.assign(actx.Store, { peopleReader: () => false, loadPeople: async () => { throw new Error('RLS: own row only'); }, loadDirectory: async () => dir,
+      scxSummary: async (d1, d2) => { calls.push([d1, d2]); return { last_day: null, people: [
+        { code: '69009', person_id: 'd', name: 'นายสาม ทดสอบ', linked: true, exempt: true }, { code: '69001', person_id: null, name: 'x', linked: false, exempt: false }] }; } });
+    const { html } = await A.tab({ tab: 'scx-link' });
+    const rows = [...html.matchAll(/<tr data-code="(\d{5})">([\s\S]*?)<\/tr>/g)];
+    assert.deepEqual(rows.map((m) => m[1]).sort(), ['69001', '69002', '69003', '69004'], '69009 is linked already');
+    assert.ok(/data-scx-tick checked/.test(rows.find((m) => m[1] === '69001')[2]) && rows.find((m) => m[1] === '69001')[2].includes('<option value="a" selected>'));
+    assert.ok(/data-scx-exempt data-id="d" checked/.test(html) && html.includes('นายสาม ทดสอบ') && html.includes('data-action="scx-unlink" data-id="d"'));
+    assert.ok(!html.includes('สิทธิ์อ่านทะเบียน') && !html.includes('<i>สี่'));
+    assert.equal(calls.length, 1); assert.equal(calls[0][0], calls[0][1], 'one day: the summary lists every code whatever the range');
+    actx.Store.peopleReader = () => true;
+  });
+
+  test('attendance import: a failed Excel library load, a failed import and the read-back label', async () => {
+    const boxes = {};
+    toasts.length = 0;
+    actx.document = { getElementById: (id) => (boxes[id] = boxes[id] || { innerHTML: '', querySelector: () => null }) };
+    actx.UI.readSheet = async () => [];
+    actx.SCX = { ...actx.SCX, detect: () => 'time', parseTime: () => time(1) };
+    actx.UI.loadXlsx = async () => { throw new Error('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ'); };
+    await A._test.choose([{ name: 'a.xlsx' }]);
+    assert.ok(boxes['scx-check'].innerHTML.includes('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ'));
+    assert.ok(!toasts.includes('ไฟล์นี้ไม่ใช่รายงานของ School Connex'));
+
+    actx.UI.loadXlsx = async () => {};
+    actx.Store.scxSummary = async () => ({ last_day: null, people: [{ code: '10000', counted: 1, linked: true }] });
+    actx.Store.scxImportScans = async () => { throw new Error('เน็ตหลุด'); };
+    delete boxes['scx-typed'];
+    await A._test.choose([{ name: 'a.xlsx' }]);
+    await A.ACTIONS['scx-confirm']();
+    assert.ok(boxes['scx-result'].innerHTML.includes('เน็ตหลุด'));
+    assert.ok(toasts.some((t) => t.includes('นำเข้าไม่สำเร็จ') && t.includes('เน็ตหลุด')), 'also a toast: the person may have left the tab');
+
+    actx.Store.scxImportScans = async () => ({ rows: 1 });
+    await A._test.choose([{ name: 'a.xlsx' }]);
+    await A.ACTIONS['scx-confirm']();
+    assert.ok(boxes['scx-result'].innerHTML.includes('ในระบบช่วงนี้มี <b>1</b> คน'));
+  });
+  // ---- มา-ลา-สาย ของฉัน / ทั้งหมด (Task 7): statuses, fiscal year, overview, wording; made-up data only
+  test('attendance status labels cover every database status', () => {
+    // the newest hr_scx migration that carries the "-- statuses:" / "-- flags:" lines (a later re-creation of hr_scx_grid repeats them)
+    const dir = new URL('../db/migrations/', import.meta.url);
+    const mig = fs.readdirSync(dir).filter((n) => /_hr_scx_.*\.sql$/.test(n)).sort().reverse().map((n) => fs.readFileSync(new URL(n, dir), 'utf8'))
+      .find((t) => /^\s*-- statuses:/m.test(t) && /^\s*-- flags:/m.test(t));
+    const line = (k) => mig.match(new RegExp('^\\s*-- ' + k + ': (.+)$', 'm'))[1].trim().split(/\s+/);
+    assert.ok(line('flags').includes('partial'), 'the newest grid has the partial flag');
+    const want = [...line('statuses'), ...line('flags')].sort();
+    assert.deepEqual(Object.keys(A._test.STATUS).sort(), want);
+    for (const [k, v] of Object.entries(A._test.STATUS)) assert.ok(Array.isArray(v) && v.length === 2 && v[0] && v[1], k);
+  });
+  test('attendance open day (hr_scx_open_day): advice to start from the last imported day, partial = never ลืม / ไม่พบ, hourly leave without a scan', () => {
+    const T = A._test, today = '2027-01-02';
+    const codes = Array.from({ length: 3 }, (_, i) => ({ c: String(69001 + i), n: 'คน ' + i, dp: '', f: '2026-12-28', l: '2027-01-02' }));
+    const t = (d1, d2) => ({ d1, d2, codes, rows: [], skipped: [] });
+    const ex = { codesInRange: codes.map((c) => c.c), lastDay: '2026-12-30', leavesInRange: [] };
+    const end = T.guard({ time: { ...t('2026-12-30', today), rows: [{ c: '69001', d: today, i: '07:30', lm: null, o: null }] } }, ex, today);
+    assert.equal(end.needTyped, false, 'advice never needs the typed word');
+    assert.ok(end.info.some((x) => x.includes('ยังไม่ครบ') && x.includes('เริ่มจากวันนี้')), 'a file ending on the import day is flagged');
+    const gap = T.guard({ time: { ...t('2026-12-31', '2027-01-01'), rows: [{ c: '69001', d: '2027-01-01', i: '07:30', lm: null, o: null }] } }, ex, today);
+    assert.ok(gap.info.some((x) => x.includes('ทับ 1 วัน')), 'a file starting after the last imported day is told to overlap it');
+    const ok = T.guard({ time: { ...t('2026-12-30', '2027-01-01'), rows: [{ c: '69001', d: '2027-01-01', i: '07:30', lm: null, o: null }] } }, ex, today);
+    assert.deepEqual(ok.info.length, 0, 'overlapping the last day and ending before today: no advice');
+    const html = T.checkHtml({ time: { ...t('2026-12-30', today), rows: [{ c: '69001', d: today, i: '07:30', lm: null, o: null }] } }, ex);
+    assert.ok(html.includes('ยังไม่ครบ'), 'the check card shows the advice');
+    const base = { code: '69001', day: '2026-12-30', counted: true, late_min: null, in_time: null, out_time: null, in_dev: null, out_dev: null, lv_kind: null, lv_form: null, lv_amt: null, lv_unit: null };
+    const open = [{ ...base, st: 'wait', flags: ['partial'] }, { ...base, st: 'came', in_time: '07:30', flags: ['out_wait', 'partial'] }];
+    for (const r of open) {
+      const txt = T.dayLabel(r, today) + T.dayHtml(r, [], today) + T.cellSub(r, today);
+      assert.ok(!txt.includes('ลืม') && !txt.includes('ไม่พบ'), r.st + ': ' + txt);
+      assert.ok(txt.includes('ข้อมูลวันนี้ยังไม่ครบ · นำเข้าใหม่'), r.st);
+    }
+    assert.equal(T.cellSub(open[0], today), 'ยังไม่ครบ');
+    assert.equal(T.cellCls(open[1]), 'wait');
+    const hrs = T.dayLabel({ ...base, st: 'none', lv_form: 'รายชั่วโมง', lv_amt: 2, lv_unit: 'hour', flags: ['hours'] }, today);
+    assert.ok(hrs.includes('มีใบลาเป็นชั่วโมง') && hrs.includes('2 ชม.') && !hrs.includes('ไม่มีใบลา'), hrs);
+  });
+  test('attendance overview and A4 print carry ไม่พบสแกนเข้า and ลาครึ่งวัน ไม่พบสแกน, and the other days, so the columns add up', () => {
+    const T = A._test;
+    const p = { code: '69001', name: 'ครูหนึ่ง', dept: '', linked: true, exempt: false, counted: 20, came: 12, on_time: 11, late: 1, late_min: 5, no_out: 1,
+      no_in: 3, none: 1, half: 1, online: 1, exempt_days: 0, wait: 1, open: 1, leave: { 'ลาป่วย': 1.5 }, leave_hours: 0, tkhr: 0 };
+    // 12 came + 1 full leave + 3 no_in + 1 half + 1 none + 1 online + 1 wait = 20; the half leave (0.5) sits on the half day
+    assert.equal(p.came + 1 + p.no_in + p.half + p.none + p.online + p.wait, p.counted);
+    assert.ok(T.HEADS.includes('ไม่พบสแกนเข้า') && T.HEADS.includes('ลาครึ่งวัน ไม่พบสแกน') && T.HEADS.includes('อื่น ๆ'));
+    const cells = [...T.personRow({}, p, null).matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+    assert.equal(cells.length, T.HEADS.length, 'one cell per heading');
+    assert.equal(cells[T.HEADS.indexOf('ไม่พบสแกนเข้า')], '3');
+    assert.equal(cells[T.HEADS.indexOf('ลาครึ่งวัน ไม่พบสแกน')], '1');
+    assert.ok(cells[T.HEADS.indexOf('อื่น ๆ')].includes('สอนออนไลน์ 1') && cells[T.HEADS.indexOf('อื่น ๆ')].includes('ข้อมูลยังไม่ครบ 1'));
+    const pr = T.printHtml([p], { d1: '2026-12-01', d2: '2026-12-31', key: 'month' }, '2026-12-31');
+    const heads = [...pr.matchAll(/<th>([^<]*)<\/th>/g)].map((m) => m[1]);
+    assert.ok(heads.includes('ไม่พบสแกนเข้า') && heads.includes('ลาครึ่งวัน ไม่พบสแกน'));
+    const row = [...pr.matchAll(/<tr><td>1<\/td>([\s\S]*?)<\/tr>/g)][0][1];
+    const vals = [...('<td>1</td>' + row).matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+    assert.equal(vals.length, heads.length, 'one print cell per heading');
+    assert.equal(vals[heads.indexOf('ไม่พบสแกนเข้า')], '3');
+    assert.equal(vals[heads.indexOf('ลาครึ่งวัน ไม่พบสแกน')], '1');
+    assert.ok(vals[heads.length - 1].includes('ข้อมูลยังไม่ครบ 1'));
+    assert.ok(T.printHtml([], { d1: '2026-12-01', d2: '2026-12-31', key: 'month' }, '2026-12-31').includes(`colspan="${heads.length}"`), 'the empty row spans every column');
+    const aoa = T.summaryAoa([p]);
+    assert.ok(aoa[0].includes('ข้อมูลยังไม่ครบ (วัน)') && aoa[1][aoa[0].indexOf('ข้อมูลยังไม่ครบ (วัน)')] === 1);
+  });
+  test('fiscal year range', () => {
+    const plain = (x) => JSON.parse(JSON.stringify(x));
+    assert.deepEqual(plain(A._test.fyRange(2027, '2027-01-01')), ['2026-10-01', '2027-01-01'], 'this year ends today');
+    assert.deepEqual(plain(A._test.fyRange(2026, '2027-01-01')), ['2025-10-01', '2026-09-30']);
+    assert.deepEqual(plain(A._test.fyRange(2027, '2027-09-30')), ['2026-10-01', '2027-09-30']);
+    assert.equal(A._test.fyOf('2026-09-30'), 2026); assert.equal(A._test.fyOf('2026-10-01'), 2027);
+  });
+  test('attendance wording: two half-day leaves = a full day, hours say ชม., today never ลืม / ไม่พบ', () => {
+    const T = A._test, today = '2027-01-01';
+    const two = { code: '69001', day: '2026-12-02', counted: true, st: 'leave', late_min: null, in_time: null, out_time: null, in_dev: null, out_dev: null,
+      lv_kind: 'ลากิจส่วนตัว', lv_form: 'ครึ่งวันเช้า', lv_amt: 0.5, lv_unit: 'day', flags: ['half_am', 'half_pm'] };
+    const l2 = T.dayLabel(two, today);
+    assert.ok(l2.includes('ครึ่งวันเช้า') && l2.includes('ครึ่งวันบ่าย') && l2.includes('เต็มวัน'), l2);
+    const leaves = [{ id: 'a', form: 'ครึ่งวันเช้า', d1: '2026-12-02', d2: '2026-12-02', amt: 0.5, unit: 'day', kind: 'ลากิจส่วนตัว', proof: false },
+      { id: 'b', form: 'ครึ่งวันบ่าย', d1: '2026-12-02', d2: '2026-12-02', amt: 0.5, unit: 'day', kind: 'ลาป่วย <b>x</b>', proof: true }];
+    const dh = T.dayHtml(two, leaves, today);
+    assert.ok(dh.includes('ครึ่งวันเช้า') && dh.includes('ครึ่งวันบ่าย') && dh.includes('ลาป่วย &lt;b&gt;x') && !dh.includes('<b>x'), 'both leaves of the day are listed, escaped');
+    assert.ok(dh.includes('ลาเต็มวัน'), 'the dialog says the whole day is covered');
+    assert.equal(T.lvAmount(2.33, 'hour', 'ชั่วโมง'), '2.33 ชม.');
+    assert.equal(T.lvAmount(2, 'day', 'ลาเป็นชั่วโมง'), '2 ชม.', 'a form with ชั่วโมง is hours whatever the unit');
+    assert.equal(T.lvAmount(1, 'day', 'เต็มวัน'), '1 วัน');
+    assert.equal(T.lvAmount(0.5, 'day', 'ครึ่งวันบ่าย'), '0.5 วัน');
+    const hr = T.dayLabel({ ...two, st: 'came', in_time: '07:30', out_time: '16:30', lv_form: 'รายชั่วโมง', lv_amt: 2, lv_unit: 'hour', flags: ['hours'] }, today);
+    assert.ok(hr.includes('2 ชม.') && !hr.includes('วัน'), hr);
+    assert.ok(T.dayLabel({ ...two, st: 'came', lv_form: 'ครึ่งวันบ่าย', flags: ['half_pm'] }, today).includes('ลาครึ่งวันบ่าย'));
+    const now = { ...two, day: today, st: 'came', in_time: '07:30', lv_kind: null, lv_form: null, lv_amt: null, lv_unit: null, flags: ['out_wait'] };
+    for (const r of [now, { ...now, st: 'wait', in_time: null, flags: [] }, { ...now, flags: ['no_out'] }, { ...now, st: 'none', in_time: null, flags: [] }]) {
+      const t = T.dayLabel(r, today) + T.dayHtml(r, [], today);
+      assert.ok(!t.includes('ลืม') && !t.includes('ไม่พบ'), r.st + ': ' + t);
+      assert.ok(t.includes('ยังไม่สแกน'), r.st);
+    }
+    assert.ok(T.dayLabel({ ...now, day: '2026-12-01', flags: ['no_out'] }, today).includes('ลืมสแกนออก'), 'a past day may say ลืม');
+    assert.ok(T.dayLabel({ ...now, day: '2026-12-01', st: 'late', late_min: 12, flags: [] }, today).includes('สาย 12 นาที'));
+  });
+  test('attendance overview escapes names and lists unlinked codes as ยังไม่จับคู่', async () => {
+    const row = (code, name, extra = {}) => ({ code, person_id: 'p' + code, name, dept: 'กลุ่ม <u>ทดสอบ</u>', linked: true, exempt: false, counted: 20, came: 18, on_time: 15,
+      late: 3, late_min: 40, no_out: 1, no_in: 0, none: 1, half: 0, online: 0, leave: { 'ลาป่วย <i>x</i>': 1 }, leave_hours: 2, tkhr: 0, ...extra });
+    const sum = { last_day: '2026-12-31', people: [row('69001', '<img src=x onerror=1>ครูหนึ่ง'), row('69002', 'ครูสอง', { late: 0, late_min: 0, none: 0, no_out: 0, on_time: 18 }),
+      row('69099', 'นาย<script>ไม่จับคู่</script>', { linked: false, person_id: null })] };
+    const calls = [];
+    Object.assign(actx.Store, { leaveReader: () => true, job: () => true, me: null, scxSummary: async (d1, d2) => { calls.push([d1, d2]); return sum; } });
+    const { html, after } = await A.tab({ tab: 'att-all' });
+    assert.equal(calls.length, 1, 'one summary per range');
+    for (const bad of ['<img', '<script', '<u>ทดสอบ', '<i>x']) assert.ok(!html.includes(bad), bad + ' is not escaped');
+    assert.ok(html.includes('&lt;img src=x onerror=1&gt;ครูหนึ่ง'));
+    const un = html.slice(html.indexOf('ยังไม่จับคู่'));
+    assert.ok(html.includes('ยังไม่จับคู่') && un.includes('69099'), 'the unlinked code is listed under ยังไม่จับคู่');
+    assert.ok(html.includes('who=69001') && html.includes('f=late') && html.includes('f=full'));
+    assert.ok(html.includes('data-action="att-xlsx"') && html.includes('data-action="att-print"'));
+    assert.equal(typeof after, 'function');
+    const late = await A.tab({ tab: 'att-all', f: 'late' });
+    assert.ok(late.html.includes('who=69001') && !late.html.includes('who=69002'), 'สายบ่อย = 3 times or more');
+    const print = A._test.printHtml(sum.people, { d1: '2026-12-01', d2: '2026-12-31', key: 'month' });
+    assert.ok(print.includes('rp-official') && print.includes('รายงานการมาปฏิบัติราชการ ประจำเดือน') && print.includes('หัวหน้ากลุ่มบริหารงานบุคคล') && print.includes('ผู้อำนวยการ'));
+    assert.ok(!print.includes('<img src=x') && !print.includes('<script') && print.includes('ยังไม่จับคู่'));
+    Object.assign(actx.Store, { leaveReader: () => false });
+    assert.ok((await A.tab({ tab: 'att-all' })).html.includes('ไม่มีสิทธิ์'), 'readers only');
+  });
+  test('attendance review fixes: print states the imported data, person link keeps the range, date inputs wait for a full year, phone buttons 44 px', async () => {
+    const T = A._test, p = [{ code: '69001', name: 'ครูหนึ่ง', linked: true, counted: 20, came: 20, late: 0, none: 0, no_out: 0, leave: {}, tkhr: 0 }];
+    const past = T.printHtml(p, { d1: '2026-11-01', d2: '2026-11-30', key: 'prev' }, '2026-11-20');
+    assert.ok(past.includes('ข้อมูลถึงวันที่'), 'a past month imported only partly says where the data ends');
+    const pastFull = T.printHtml(p, { d1: '2026-11-01', d2: '2026-11-30', key: 'prev' }, '2026-12-05');
+    assert.ok(!pastFull.includes('ข้อมูลถึงวันที่'), 'a fully imported past month has no note');
+    const custom = T.printHtml(p, { d1: '2026-10-05', d2: '2026-11-10', key: 'custom' }, '2026-10-20');
+    assert.ok(custom.includes('ข้อมูลถึงวันที่'), 'custom ranges get the note too');
+    const a = T.printHtml(p, { d1: '2026-12-01', d2: '2026-12-15', key: 'month' }, '2026-12-10'), b = T.printHtml(p, { d1: '2026-12-01', d2: '2026-12-15', key: 'month' }, '2026-12-15');
+    assert.notEqual(a, b, 'the running month prints the last imported day, not the end of the range');
+    assert.ok(T.printHtml(p, { d1: '2026-11-01', d2: '2026-11-30', key: 'prev' }, null).includes('ยังไม่มีการนำเข้าข้อมูล'));
+    assert.equal(T.dateReady('0002-11-01'), false);
+    assert.equal(T.dateReady('2026-11-01'), true);
+    assert.equal(T.dateReady(''), false);
+    Object.assign(actx.Store, { leaveReader: () => true, job: () => true, me: null, scxSummary: async () => ({ last_day: '2026-11-30', people: p }) });
+    const prev = await A.tab({ tab: 'att-all', from: '2026-10-05', to: '2026-11-10' });
+    const link = (prev.html.match(/href="([^"]*who=69001[^"]*)"/) || [])[1] || '';
+    assert.ok(link.includes('m=2026-11') && link.includes('fy=2027'), 'person link carries the month and fiscal year of the range end: ' + link);
+    const css = fs.readFileSync(new URL('../css/hr.css', import.meta.url), 'utf8');
+    assert.ok(/@media \(max-width:640px\)\{[^}]*\.at-sm/.test(css), 'small buttons of มา-ลา-สาย are 44 px on phones');
+    const src = fs.readFileSync(new URL('../js/attend.js', import.meta.url), 'utf8');
+    assert.equal((src.match(/class="btn sm ghost at-sm"/g) || []).length, 3);
+  });
+  test('attendance my view: no code = notice; with a code = calendar, fiscal-year totals, leaves with SCX amounts', async () => {
+    Object.assign(actx.Store, { leaveReader: () => false, me: { id: 'p1', scx_code: null } });
+    assert.ok((await A.tab({ tab: 'att' })).html.includes('ยังไม่ได้เชื่อมรหัส School Connex'));
+    const days = [{ code: '69001', day: '2026-12-01', counted: true, st: 'late', late_min: 7, in_time: '08:07', out_time: '16:30', in_dev: 'ประตู <1>', out_dev: 'ประตู 1', lv_kind: null, lv_form: null, lv_amt: null, lv_unit: null, flags: [] }];
+    const got = [];
+    Object.assign(actx.Store, { me: { id: 'p1', scx_code: '69001' },
+      scxDays: async (d1, d2, code) => { got.push(['days', d1, d2, code]); return days; },
+      scxLeavesOf: async (code, d1, d2) => { got.push(['leaves', code, d1, d2]); return [{ id: 'l', form: 'รายชั่วโมง', d1: '2026-12-03', d2: '2026-12-03', amt: 2.5, unit: 'hour', kind: 'ลากิจ <s>', proof: false, filed: null, appr: null }]; },
+      scxSummary: async () => ({ last_day: '2026-12-31', people: [{ code: '69001', name: 'ครูหนึ่ง', counted: 20, came: 18, on_time: 17, late: 1, late_min: 7, no_out: 0, no_in: 0, none: 0, half: 0, online: 0, leave: {}, leave_hours: 2.5, tkhr: 0 }] }) });
+    const { html } = await A.tab({ tab: 'att', m: '2026-12', fy: '2027' });
+    assert.ok(got.some((g) => g[0] === 'days' && g[1] === '2026-12-01' && g[2] === '2026-12-31' && g[3] === '69001'));
+    assert.ok(html.includes('ic-grid') && html.includes('data-action="att-day"') && html.includes('ตามใบลา 2.5 ชม.') && !html.includes('<s>'));
+    assert.ok(html.includes('ข้อมูลล่าสุดถึง') && html.includes('ตรงเวลา'));
+  });
+  test('attendance link page (ruling 14): inactive marked in the linked list, offered for no new match, confirm lists code → name', async () => {
+    const ppl = [person('a', 'หนึ่ง'), person('g', 'หก', { active: false }), person('h', 'เจ็ด', { active: false, scx_code: '69007' }), person('e', '<i>สี่</i>')];
+    const cds = [{ code: '69001', name: 'นายหนึ่ง ทดสอบ', dept: '' }, { code: '69006', name: 'นายหก ทดสอบ', dept: '' }, { code: '69007', name: 'นายเจ็ด ทดสอบ', dept: '' }, { code: '69004', name: 'นาย<i>สี่</i> ทดสอบ', dept: '' }];
+    Object.assign(actx.Store, { peopleReader: () => true, scxCodes: async () => cds, loadPeople: async () => ppl, scxOffdays: async () => [] });
+    const { html } = await A.tab({ tab: 'scx-link' });
+    const rows = [...html.matchAll(/<tr data-code="(\d{5})">([\s\S]*?)<\/tr>/g)];
+    const r6 = rows.find((m) => m[1] === '69006')[2];
+    assert.ok(!/<option value="g"/.test(r6) && !/data-scx-tick checked/.test(r6), 'an inactive person is never suggested for a new code');
+    assert.ok(!A._test.view().free.some((p) => p.id === 'g'), 'nor listed to choose');
+    const linked = html.slice(html.indexOf('id="scx-linked"'));
+    assert.ok(/เจ็ด[\s\S]{0,200}ไม่ได้ปฏิบัติงาน/.test(linked), 'the linked inactive person is marked');
+    let asked = null;
+    actx.UI.confirm = async (text, o) => { asked = { text, o }; return false; };
+    const tr = (code, person) => ({ dataset: { code }, querySelector: (s) => (s.includes('tick') ? { checked: true } : { value: person }) });
+    const doc = actx.document;
+    actx.document = { querySelectorAll: () => [tr('69001', 'a'), tr('69004', 'e')], getElementById: () => null };
+    await A.ACTIONS['scx-link-confirm'](null);
+    actx.document = doc;
+    assert.ok(asked && asked.o.html === true, 'the confirmation is html');
+    assert.ok(asked.text.includes('69001') && asked.text.includes('นายหนึ่ง ทดสอบ') && asked.text.includes('69004') && asked.text.includes('&lt;i&gt;สี่'), asked.text);
+    assert.ok(!asked.text.includes('<i>สี่'), 'names are escaped');
+  });
+}
 // ---- งานส่งเสริม PA (js/pa.js, 1 Jan 2027)
 {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

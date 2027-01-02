@@ -53,10 +53,17 @@
     const tab = q.tab || 'mine';
     const waitList = (Store.leaves || []).filter((x) => x.user_id !== Store.profile.id && ((off && x.status === 'pending') || (appr && (x.status === 'pending' || x.status === 'checked'))));
     const tabs = `<div class="tabs no-print">${[['mine', 'ใบลาของฉัน'], ...(off || appr ? [['wait', `รอดำเนินการ${waitList.length ? ' (' + waitList.length + ')' : ''}`]] : []),
-      ...(reads ? [['calendar', 'ปฏิทินการลา'], ['all', 'สรุปการลาทั้งหมด']] : []), ...(off ? [['holidays', 'วันหยุดราชการ']] : [])]
+      ...(reads ? [['calendar', 'ปฏิทินการลา'], ['all', 'สรุปการลาทั้งหมด']] : []), ...(off ? [['holidays', 'วันหยุดราชการ']] : []),
+      ['att', 'มา-ลา-สาย ของฉัน'], ...(reads ? [['att-all', 'มา-ลา-สาย ทั้งหมด']] : []), ...(off ? [['scx-import', 'นำเข้า School Connex'], ['scx-link', 'จับคู่รหัส']] : [])]
       .map(([k, l]) => `<button data-href="#/leave?tab=${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
     const actions = `<button class="btn primary" data-action="leave-new">${icon('calendar-plus', 'i16')} ยื่นใบลา</button>`;
     const today = bkk(), fy = Number(q.fy) || fyOf(today);
+
+    // มา-ลา-สาย (js/attend.js); the database refuses anyway
+    if (tab === 'att' || (tab === 'att-all' && reads) || ((tab === 'scx-import' || tab === 'scx-link') && off)) {
+      const t = await Attend.tab(q);
+      return { title: 'งานการลา', html: tabs + t.html, after: t.after };
+    }
 
     if (tab === 'wait' && (off || appr)) {
       const acts = (x) => (off && x.status === 'pending' ? `<button class="btn sm blue" data-action="leave-act" data-act="check" data-id="${esc(x.id)}">ตรวจแล้ว</button>` : '')

@@ -46,7 +46,7 @@
     return out;
   }
 
-  const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name,checked_at,checked_by';
+  const PEOPLE_COLS = 'id,user_id,prefix,first_name,last_name,nick,staff_type,position,academic_rank,dept,duty,start_date,birth_date,education,phone,email,address,emergency_name,emergency_phone,note,active,updated_at,updated_by_name,scx_code,scan_exempt,checked_at,checked_by';
 
   const INTERN_COLS = 'id,user_id,prefix,first_name,last_name,nick,email,phone,university,major,year,term,start_date,end_date,mentor_id,supervisor,subjects,note,active,photo,updated_at,updated_by_name,join_pending,join_code_id,win';
   const CODE_COLS = 'id,code,label,year,term,start_date,end_date,expires_at,max_uses,used,active,by_name,created_at';   // registration codes (hr_intern_codes, intern job only by RLS)
@@ -64,6 +64,9 @@
   const DUTY_COLS = 'id,intern_id,day,start_time,end_time,place,photo,done_at,by_name';
 
   const REC_COLS = 'id,kind,user_id,person_id,title,d1,d2,num,status,data,files,decide_name,decide_at,decide_note,by_name,created_at,updated_at';
+
+  // a table / function that is not in the database yet (migration not applied)
+  const notInstalled = (error) => !!error && /PGRST202|PGRST205|42883|42P01/.test(error.code || '');
 
   const Store = {
     sb,
@@ -609,6 +612,54 @@
     },
     async leaveAction(id, action, note) { check(await sb.rpc('hr_leave_action', { p_id: id, p_action: action, p_note: note || null })); this.leaves = null; this.myLeaves = null; },
     async holidaySet(day, name) { check(await sb.rpc('hr_holiday_set', { p_day: day, p_name: name })); this.holidays = null; },
+
+    /* ---- มา-ลา-สาย from School Connex (migrations hr_scx / hr_scx_read): the database computes each day and the totals ----
+       Writes: the leave job only. Reads: leave readers see everyone, others their own code (decided in the database).
+       Before the SQL is installed the reads come back empty (scxMissing); writes throw so the page can show the error. */
+    scxMissing: false, scxCodeRows: null, scxOffdayRows: null,
+    async scxRead(query, empty) {
+      const r = await query;
+      this.scxMissing = notInstalled(r.error);
+      return this.scxMissing ? empty : check(r) || empty;
+    },
+    scxSummary(d1, d2) { return this.scxRead(sb.rpc('hr_scx_summary', { p_d1: d1, p_d2: d2 }), { last_day: null, people: [] }); },
+    scxDays(d1, d2, code) { return this.scxRead(sb.rpc('hr_scx_days', { p_d1: d1, p_d2: d2, p_code: code || null }), []); },
+    scxLeavesOf(code, d1, d2) { return this.scxRead(sb.rpc('hr_scx_leaves_of', { p_code: code, p_d1: d1, p_d2: d2 }), []); },
+    // every stored leave overlapping d1..d2 (the import page's guard before leaves are removed); read in pages of 1000
+    async scxLeavesInRange(d1, d2) {
+      const out = [];
+      for (let from = 0; ; from += 1000) {
+        const rows = await this.scxRead(sb.from('hr_scx_leaves').select('id,code,d1,d2,form,kind,amt,filed_on').lte('d1', d2).gte('d2', d1).order('id').range(from, from + 999), []);
+        out.push(...rows);
+        if (rows.length < 1000) return out;
+      }
+    },
+    async scxCodes(fresh) {
+      if (this.scxCodeRows && !fresh) return this.scxCodeRows;
+      const rows = await this.scxRead(sb.from('hr_scx_codes').select('code,name,dept,first_day,last_day').order('code').limit(2000), []);
+      this.scxCodeRows = this.scxMissing ? null : rows;
+      return rows;
+    },
+    scxImports() { return this.scxRead(sb.from('hr_scx_imports').select('id,at,by_name,kind,d1,d2,rows,people,removed,note').order('at', { ascending: false }).limit(20), []); },
+    async scxOffdays(fresh) {
+      if (this.scxOffdayRows && !fresh) return this.scxOffdayRows;
+      const rows = await this.scxRead(sb.from('hr_scx_offdays').select('id,d1,d2,kind,note,by_name,updated_at').order('d1', { ascending: false }).limit(500), []);
+      this.scxOffdayRows = this.scxMissing ? null : rows;
+      return rows;
+    },
+    // one call replaces the days d1..d2 (≤ 63 days, ≤ 3,000 rows): a longer file is split into day ranges by the caller, never by rows
+    async scxImportScans(d1, d2, rows, codes) { const r = check(await sb.rpc('hr_scx_import_scans', { p_d1: d1, p_d2: d2, p_rows: rows, p_codes: codes })); this.scxCodeRows = null; return r; },
+    async scxImportLeaves(d1, d2, rows) { return check(await sb.rpc('hr_scx_import_leaves', { p_d1: d1, p_d2: d2, p_rows: rows })); },
+    async scxLink(pairs) {
+      const n = check(await sb.rpc('hr_scx_link', { p: pairs }));
+      this.people = null;
+      // my own code changed: มา-ลา-สาย ของฉัน reads Store.me.scx_code
+      if (this.me && pairs.some((x) => x.person === this.me.id)) { try { await this.loadMe(); } catch (e) { /* the next sign-in reads it */ } }
+      return n;
+    },
+    async scxExempt(person, on) { check(await sb.rpc('hr_scx_exempt', { p_person: person, p_on: !!on })); this.people = null; },
+    async scxOffdaySave(p) { const id = check(await sb.rpc('hr_scx_offday_save', { p })); this.scxOffdayRows = null; return id; },
+    async scxOffdayDelete(id) { check(await sb.rpc('hr_scx_offday_delete', { p_id: id })); this.scxOffdayRows = null; },
 
     /* ---- งานบุคคลอื่น ๆ (hr_records): one table, rights per kind in the database ---- */
     records: {},
