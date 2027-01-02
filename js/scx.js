@@ -122,8 +122,8 @@
   }
 
   // manual daily paste (one line per person-day, date first):
-  // วันที่ - รหัส(5) - เวลามา - เครื่องเข้า - เวลากลับ - เครื่องออก - ประเภทการลา - [รายละเอียด(ไม่อ่าน)]
-  // separator tab (from a sheet) else | else - (with "-" the date must be dd/mm/yyyy); a header line on row 1 is skipped.
+  // วันที่-รหัส(5 หลัก)-เวลามา-เครื่องเข้า-เวลากลับ-เครื่องออก-ประเภทการลา-[รายละเอียด(ไม่อ่าน)]
+  // separator tab (from a sheet) else | else - (ISO yyyy-mm-dd at the start stays intact when splitting by -); a header line on row 1 is skipped.
   // late is computed here from เวลามา vs 08:00 (the paste has no late field). The detail column is never read.
   function patDate(s) {
     s = String(s ?? '').trim();
@@ -138,7 +138,12 @@
     const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
     return m ? Math.min(600, Math.max(0, +m[1] * 60 + +m[2] - 480)) : 0;
   };
-  const splitPat = (line) => (line.includes('\t') ? line.split('\t') : line.includes('|') ? line.split('|') : line.split('-'));
+  const splitPat = (line) => {
+    if (line.includes('\t')) return line.split('\t');
+    if (line.includes('|')) return line.split('|');
+    const m = /^(\d{4}-\d{2}-\d{2})\s*-(.*)$/.exec(line);
+    return m ? [m[1], ...m[2].split('-')] : line.split('-');
+  };
   function parsePattern(text) {
     const out = [], skipped = [], seen = new Set();
     const lines = String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);

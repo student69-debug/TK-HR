@@ -1729,6 +1729,12 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.deepEqual(pipe.rows, [{ c: '69001', d: '2026-12-02', i: '09:00', lm: 60, o: '16:30', di: 'ก', do: 'ข' }]);
     const dash = plain(S.parsePattern('15/1/2569-69001-08:30--16:00--'));
     assert.deepEqual(dash.rows, [{ c: '69001', d: '2026-01-15', i: '08:30', lm: 30, o: '16:00' }]);
+    const dashMore = plain(S.parsePattern('2026-12-02-69001-07:55-ประตู1-16:20-ประตู2\n10/11/2569-69003-----ลาป่วย-ไข้หวัด\n10/11/2569-69004-08:00-ประตู1'));
+    assert.deepEqual(dashMore.rows, [
+      { c: '69001', d: '2026-12-02', i: '07:55', lm: 0, o: '16:20', di: 'ประตู1', do: 'ประตู2' },
+      { c: '69003', d: '2026-11-10', lk: 'ลาป่วย' },
+      { c: '69004', d: '2026-11-10', i: '08:00', lm: 0, di: 'ประตู1' },
+    ]);
     const late = plain(S.parsePattern('2026-12-02\t69001\t23:00\t\t\t\t'));
     assert.equal(late.rows[0].lm, 600); // (23:00 − 08:00) = 900 min, capped at 600
   });

@@ -243,10 +243,16 @@
         <p class="muted small">ส่งออกจาก School Connex แบบทุกแผนก ${last ? `เริ่มจากวันที่นำเข้าล่าสุด (<b>${esc(dateTh(last))}</b> · ทับ 1 วัน)` : 'ช่วงต้นเดือน'} ถึงวันนี้ นำเข้าซ้ำได้ · วันที่ส่งออกระหว่างวันจะขึ้น "ข้อมูลวันนี้ยังไม่ครบ" จนกว่าจะนำเข้าครั้งถัดไป</p></div></div>
       <div id="scx-check"></div><div id="scx-result" role="status" aria-live="polite"></div>
       <div class="card"><div class="card-head"><h3>${icon('clipboard-paste', 'i16')} วางข้อความรายวัน (pattern)</h3></div><div class="card-body">
-        <p class="muted small">บรรทัดละ 1 คน เรียงคอลัมน์: <b>วันที่ · รหัส(5 หลัก) · เวลามา · เครื่องเข้า · เวลากลับ · เครื่องออก · ประเภทการลา · รายละเอียด(ไม่บันทึก)</b><br>
-          คั่นด้วย Tab (วางจาก Excel) หรือ | ได้ · วันที่ = 10/11/2569 หรือ 2026-11-10 · เวลาเว้นว่างหรือ "-" ได้ · มาสายคำนวณจาก 08:00 ให้อัตโนมัติ · ควรวางให้ครบทุกคนของวันนั้น (คนที่ไม่อยู่ในรายการจะถือว่าไม่พบการสแกน)</p>
-        <div class="field"><textarea class="textarea" id="scx-pat" rows="6" aria-label="วางข้อความรายวัน" placeholder="10/11/2569	69001	08:05	ประตู1	16:20	ประตู1
-10/11/2569	69002				ลาป่วย"></textarea></div>
+        <p class="muted small">บรรทัดละ 1 คน คั่นแต่ละช่องด้วย <b>-</b> เรียงตามลำดับ: <b>วันที่-รหัส(5 หลัก)-เวลามา-เครื่องเข้า-เวลากลับ-เครื่องออก-ประเภทการลา-รายละเอียด(ไม่บันทึก)</b><br>
+          ช่องไหนไม่มีให้เว้นว่างคั่นด้วย <code>-</code> ต่อกัน (หรือวางจาก Excel แบบ Tab / คั่นด้วย <code>|</code> ก็ได้) · วันที่ใช้ <code>10/11/2569</code> หรือ <code>2026-11-10</code> · มาสายคำนวณจาก 08:00 ให้อัตโนมัติ · ควรวางให้ครบทุกคนของวันนั้น (คนที่ไม่อยู่ในรายการจะถือว่าไม่พบการสแกน)</p>
+        <p class="muted small"><b>ตัวอย่าง:</b>
+          <code>10/11/2569-69001-07:55-ประตู1-16:20-ประตู1</code> (มาปกติ) ·
+          <code>10/11/2569-69002-08:15-ประตู1-16:30-ประตู1</code> (มาสาย) ·
+          <code>10/11/2569-69003-----ลาป่วย-ไข้หวัด</code> (ลา)</p>
+        <div class="field"><textarea class="textarea" id="scx-pat" rows="6" aria-label="วางข้อความรายวัน" placeholder="10/11/2569-69001-07:55-ประตู1-16:20-ประตู1
+10/11/2569-69002-08:15-ประตู1-16:30-ประตู1
+10/11/2569-69003-----ลาป่วย-ไข้หวัด
+10/11/2569-69004-08:00-ประตู1"></textarea></div>
         <p><button type="button" class="btn blue" data-action="scx-pat-check">${icon('list-checks', 'i16')} ตรวจข้อมูล</button></p></div></div>
       <div id="scx-pat-check"></div><div id="scx-pat-result" role="status" aria-live="polite"></div>
       <div class="card"><div class="card-head"><h3>${icon('history', 'i16')} การนำเข้าล่าสุด</h3></div><div id="scx-history">${historyTable(list)}</div></div>`;
@@ -796,7 +802,7 @@
     out += un.length ? `<div class="notice warn">${icon('link', 'i16')}<span>ยังไม่จับคู่กับทะเบียน <b>${fmt(un.length)}</b> รหัส (นำเข้าได้ก่อน) · <a href="#/leave?tab=scx-link">ไปหน้าจับคู่รหัส</a></span></div>${table(['รหัสที่ยังไม่จับคู่'], un.map((c) => [c]))}` : '';
     if (sk.length) out += `<h4>แถวที่ข้าม</h4>${table(['แถวที่', 'เหตุผล'], sk.map((s) => [s.row, s.why]))}`;
     if (few) out += `<div class="notice warn">${icon('triangle-alert', 'i16')}<span>วางมา ${fmt(codes.length)} คน แต่ระบบมี ${fmt(known)} รหัส · วางครบทุกคนของวันนั้นหรือยัง (คนที่ไม่อยู่ในรายการจะถือว่าไม่พบการสแกน)</span></div>`;
-    patReady.needTyped = few;
+    if (patReady) patReady.needTyped = few;
     if (few) out += `<div class="field"><label for="scx-pat-typed">ตรวจคำเตือนแล้วยังต้องการนำเข้า ให้พิมพ์ "${WORD}"</label><input class="input" id="scx-pat-typed" autocomplete="off"></div>`;
     return `<div class="card"><div class="card-head"><h3>${icon('list-checks', 'i16')} ตรวจก่อนนำเข้า</h3></div><div class="card-body">${out}
       <p><button type="button" class="btn green" data-action="scx-pat-confirm"${few ? ' disabled' : ''}>${icon('upload', 'i16')} ยืนยันนำเข้า</button></p></div></div>`;
