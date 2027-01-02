@@ -2257,6 +2257,34 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(main.includes('Coach.ACTIONS') && html.indexOf('js/coach.js') > 0 && html.indexOf('js/coach.js') < html.indexOf('js/main.js'));
   });
 }
+test('Buddhist-era date helpers (bedate.js, 2 Jan 2027)', () => {
+  const bctx = { console };
+  vm.createContext(bctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/bedate.js', import.meta.url), 'utf8'), bctx);
+  const B = bctx.BEDate;
+  assert.equal(B.be(2027), 2570); assert.equal(B.ce(2570), 2027);
+  { const p = B.fromISO('2027-01-05'); assert.deepEqual([p.y, p.m, p.d, p.by], [2027, 1, 5, 2570]); }
+  assert.equal(B.fromISO(''), null); assert.equal(B.fromISO('2027-13-01'), null); assert.equal(B.fromISO('2025-02-30'), null);
+  assert.equal(B.toISO(2025, 2, 30), ''); assert.equal(B.toISO(2027, 1, 5), '2027-01-05'); assert.equal(B.toISO(2027, 12, 31), '2027-12-31');
+  assert.equal(B.fmtThai('2027-01-05'), '05/01/2570'); assert.equal(B.fmtThai(''), ''); assert.equal(B.fmtThai('bad'), '');
+  assert.equal(B.parse('5/1/2570'), '2027-01-05');
+  assert.equal(B.parse('05/01/2570'), '2027-01-05');
+  assert.equal(B.parse('05-01-2570'), '2027-01-05');
+  assert.equal(B.parse('5.1.2570'), '2027-01-05');
+  assert.equal(B.parse('5 ม.ค. 2570'), '2027-01-05');
+  assert.equal(B.parse('5 ม.ค 2570'), '2027-01-05');
+  assert.equal(B.parse('2027-01-05'), '2027-01-05'); // pasted ISO (ค.ศ.)
+  assert.equal(B.parse('  5/1/2570  '), '2027-01-05'); // trimmed
+  assert.equal(B.parse('31/2/2570'), ''); // 30 Feb
+  assert.equal(B.parse('x'), ''); assert.equal(B.parse(''), '');
+  assert.equal(B.parse('5/1/1999'), ''); // a slashed year must be พ.ศ. (>= 2400)
+  assert.ok(B.inRange('2027-01-05', '2027-01-01', '2027-01-31'));
+  assert.ok(!B.inRange('2027-02-05', '2027-01-01', '2027-01-31'));
+  assert.ok(!B.inRange('2026-12-31', '2027-01-01', ''));
+  assert.ok(B.inRange('2027-06-01', '', '')); // no bounds = always in range
+  assert.equal(B.MONTHS.length, 13);
+});
+
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
