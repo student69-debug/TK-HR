@@ -275,7 +275,8 @@
     if (kind === 'license' && (q.exp === 'soon' || q.exp === 'gone')) { const L = latestLic(list); list = list.filter((x) => L.includes(x) && licState(x) === q.exp); }
 
     const actions = (canAdd(kind) ? `<button class="btn primary" data-action="rec-new" data-kind="${esc(kind)}">${icon('plus', 'i16')} ${esc(kind === 'license' ? 'บันทึกใบอนุญาต' : APPROVAL[kind] ? 'ยื่นคำร้อง' : 'เพิ่ม' + K.name.replace(/ \(ลับ\)$/, ''))}</button>` : '')
-      + (Store.readsAll() || onJob(kind) || readRule(kind) === 'all' ? `<button class="btn green" data-action="rec-export" data-kind="${esc(kind)}">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '');
+      + (Store.readsAll() || onJob(kind) || readRule(kind) === 'all' ? `<button class="btn green" data-action="rec-export" data-kind="${esc(kind)}">${icon('file-down', 'i16')} ส่งออก Excel</button>` : '')
+      + (kind === 'honor' && onJob('honor') ? `<button class="btn blue" data-action="honor-add-many">${icon('user-plus', 'i16')} เพิ่มหลายคน</button><button class="btn ghost" data-action="honor-drive">${icon('hard-drive', 'i16')} ที่เก็บรูป (Google Drive)</button>` : '');
     const cards = cardsFor(kind, rows, base);
     const stOpts = { ...Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, (K.st && K.st[k]) || v[0]])) };
     const usedSt = Object.fromEntries(Object.entries(stOpts).filter(([k]) => rows.some((x) => x.status === k)));
@@ -295,7 +296,7 @@
         ${gone.length ? gone.map((p) => `<tr><td>${esc(pname(p))}</td><td>${esc(p.position || '—')}</td><td>${esc(p.dept || p.dept_acad || '—')}</td></tr>`).join('') : `<tr><td colspan="3">${UI.empty('ครูทุกคนบันทึกใบอนุญาตแล้ว', 'badge-check')}</td></tr>`}</tbody></table></div></div>` };
     }
     const body = K.view === 'board' ? board(list) : K.view === 'cards' ? hallCards(list) : table(kind, list);
-    return { title, actions, html: tabBar + cards + note + `<div class="card">${filter}${body}</div>${extraBelow(kind, rows)}`, after: () => App.bindFilter('#/r') };
+    return { title, actions, html: tabBar + cards + note + `<div class="card">${filter}${body}</div>${extraBelow(kind, rows)}`, after: () => { App.bindFilter('#/r'); if (kind === 'honor' && window.Honor) Honor.afterPage(); } };
   }
 
   function table(kind, list) {
@@ -338,9 +339,15 @@
     if (d && d.form) UI.hydratePhotos(d.form);
   }
   function hallCards(list) {
+    const canPhoto = onJob('honor');
     return list.length ? `<div class="hr-hall">${list.map((x) => { const p = dirById.get(x.person_id) || dirByUser.get(x.user_id);
-      return `<div class="hr-fame">${UI.staffAvatar(p && p.user_id, who(x), 'lg')}<div class="grow"><b>${esc(who(x))}</b><div>${icon('trophy', 'i16')} ${esc(x.title)}</div>
-        <div class="muted small">${esc(opt('honor', 'level', x.data.level))} · ${esc(dateTh(x.d1))}${x.data.org ? ' · ' + esc(x.data.org) : ''}</div></div>${acts(x)}</div>`; }).join('')}</div>`
+      const photo = x.data && x.data.photo;
+      const face = photo
+        ? `<span class="hr-fame-pic"><img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.hr-fame-pic').classList.add('broken')"></span>`
+        : UI.staffAvatar(p && p.user_id, who(x), 'lg');
+      return `<div class="hr-fame${canPhoto ? ' hr-fame-drop' : ''}"${canPhoto ? ` data-rec="${esc(x.id)}" data-photo="${esc(photo || '')}" data-name="${esc(who(x))}"` : ''}>${face}<div class="grow"><b>${esc(who(x))}</b><div>${icon('trophy', 'i16')} ${esc(x.title)}</div>
+        <div class="muted small">${esc(opt('honor', 'level', x.data.level))} · ${esc(dateTh(x.d1))}${x.data.org ? ' · ' + esc(x.data.org) : ''}</div></div>
+        ${canPhoto ? `<div class="hr-fame-photo"><button class="icon-btn" data-action="honor-photo" data-id="${esc(x.id)}" title="${photo ? 'เปลี่ยนรูป' : 'วางรูป / เพิ่มรูป'}" aria-label="รูป ${esc(who(x))}">${icon(photo ? 'image' : 'image-up')}</button>${photo ? `<button class="icon-btn" data-action="honor-photo-clear" data-id="${esc(x.id)}" title="ลบรูป" aria-label="ลบรูป ${esc(who(x))}">${icon('x')}</button>` : ''}</div>` : ''}${acts(x)}</div>`; }).join('')}</div>`
       : UI.empty('ยังไม่มีรายการ', 'trophy');
   }
 

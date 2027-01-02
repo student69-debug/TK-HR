@@ -172,6 +172,12 @@ button.ic-day:hover{background:#fff;border-color:#f0c9c9}
 .hr-hall{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .hr-fame{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line,#E3E7EF);border-radius:12px;padding:12px;min-width:0}
 .hr-fame .grow{min-width:0;overflow-wrap:anywhere}
+.hr-fame-drop{cursor:default}
+.hr-fame-pic{width:84px;height:84px;border-radius:var(--radius-lg,14px);overflow:hidden;flex:none;background:var(--navy-100);display:grid;place-items:center}
+.hr-fame-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.hr-fame-pic.broken img{display:none}
+.hr-fame-pic.broken::after{content:'รูปเปิดไม่ได้';font-size:11px;color:var(--ink-400);text-align:center;padding:4px}
+.hr-fame-photo{display:flex;flex-direction:column;gap:4px;flex:none}
 b.pre{white-space:pre-line;overflow-wrap:anywhere}
 @media (max-width:640px){.hr-board,.hr-hall{grid-template-columns:1fr}}
 .hr-post .row-acts{flex-direction:row;flex-wrap:wrap}
@@ -450,7 +456,11 @@ html[data-theme=dark] .hr-gate-note p.muted{color:#A79FB2}
 /* drag a picture onto a card / the dialog (hr_admin, 1 Jan 2027) */
 .tm-drop{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;text-align:center;padding:16px;margin-bottom:14px;border:2px dashed rgba(166,0,0,.35);border-radius:16px;background:rgba(166,0,0,.04)}
 .tm-drop>.muted{flex-basis:100%}
-.tm-drop.tm-over,.tm-card.tm-over{outline:3px dashed #A60000;outline-offset:-3px;background:rgba(166,0,0,.08)}
+.tm-drop.tm-over,.tm-card.tm-over,.hr-fame.tm-over{outline:3px dashed #A60000;outline-offset:-3px;background:rgba(166,0,0,.08)}
+.hn-pick{max-height:300px;overflow:auto;border:1px solid var(--line,#E3E7EF);border-radius:10px;padding:4px;display:grid;gap:2px}
+.hn-pick-row{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;min-height:40px}
+.hn-pick-row:hover{background:rgba(166,0,0,.06)}
+.hn-pick-row input{width:20px;height:20px;flex:none}
 .tm-steps{padding-left:20px;display:grid;gap:8px;margin:10px 0 14px}
 .tm-steps .btn{vertical-align:middle}
 html[data-theme=dark] .tm-drop{border-color:rgba(255,120,120,.35);background:rgba(255,255,255,.04)}

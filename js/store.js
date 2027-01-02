@@ -221,6 +221,11 @@
     async teamDriveGet() { return check(await sb.rpc('hr_team_drive_get')); },
     async teamDriveSet(url, secret) { check(await sb.rpc('hr_team_drive_set', { p_url: url || null, p_secret: secret || null })); },
     async setTeamPhoto(person, url) { check(await sb.rpc('hr_team_photo', { p_person: person, p_url: url || null })); this.teamPhotos = null; },
+    // per-job Google Drive photo store (ยกย่องเชิดชูเกียรติ ใช้คนละโฟลเดอร์กับแนะนำบุคลากร), add-many + card photo
+    async jobDriveGet(job) { return check(await sb.rpc('hr_job_drive_get', { p_job: job })); },
+    async jobDriveSet(job, url, secret) { check(await sb.rpc('hr_job_drive_set', { p_job: job, p_url: url || null, p_secret: secret || null })); },
+    async honorAddMany(award, ids) { const n = check(await sb.rpc('hr_honor_add_many', { p_award: award, p_people: ids })); this.records = {}; return n; },
+    async honorPhoto(id, url) { check(await sb.rpc('hr_honor_photo', { p_id: id, p_url: url || null })); this.records = {}; },
     async loadDirectory(fresh) {
       if (this.directory && !fresh) return this.directory;
       this.directory = await this.withAcadDept(check(await sb.rpc('hr_directory')));

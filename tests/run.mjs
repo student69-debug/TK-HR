@@ -2300,6 +2300,33 @@ test('ตั้งค่าเมนู (menu visibility, 2 Jan 2027): admin-onl
   assert.ok(/not in \('teacher', 'job', 'admin'\)/.test(mig) && /hr_has\('hr_admin'\)/.test(mig) && /search_path = ''/.test(mig), 'migration: tiers, admin-only, search_path');
 });
 
+test('ยกย่องเชิดชูเกียรติ (honor, 2 Jan 2027): add-many, card photo via the job\'s Drive, per-job Drive setup (honor job only)', () => {
+  const honor = fs.readFileSync(new URL('../js/honor.js', import.meta.url), 'utf8');
+  const records = fs.readFileSync(new URL('../js/records.js', import.meta.url), 'utf8');
+  const mig = fs.readFileSync(new URL('../db/migrations/20270102130000_hr_honor.sql', import.meta.url), 'utf8');
+  const fix = fs.readFileSync(new URL('../db/migrations/20270102131000_hr_honor_date_fix.sql', import.meta.url), 'utf8');
+  const regexFix = fs.readFileSync(new URL('../db/migrations/20270102132000_hr_honor_photo_regex_fix.sql', import.meta.url), 'utf8');
+  const gas = fs.readFileSync(new URL('../docs/gas/honor-photos.gs', import.meta.url), 'utf8');
+  // honor.js: the four actions, afterPage, the honor job gate, its own Drive store + the honor GAS file
+  assert.ok(/'honor-add-many'/.test(honor) && /'honor-drive'/.test(honor) && /'honor-photo'/.test(honor) && /'honor-photo-clear'/.test(honor), 'honor.js: four actions');
+  assert.ok(/afterPage/.test(honor) && /Store\.job\(JOB\)/.test(honor) && /JOB = 'honor'/.test(honor) && /Store\.honorAddMany/.test(honor) && /Store\.honorPhoto/.test(honor) && /Store\.jobDriveGet\(JOB\)/.test(honor), 'honor.js: job gate + store methods');
+  assert.ok(/docs\/gas\/honor-photos\.gs/.test(honor) && /lh3\.googleusercontent\.com\/d\//.test(honor), 'honor.js: honor GAS + lh3 link');
+  // records.js: the fame card shows data.photo + is a drop target, and the honor page offers add-many + Drive for the honor job
+  assert.ok(/x\.data && x\.data\.photo/.test(records) && /data-rec="/.test(records) && /data-action="honor-photo"/.test(records), 'records hallCards: photo + drop + photo button');
+  assert.ok(/kind === 'honor' && onJob\('honor'\)/.test(records) && /data-action="honor-add-many"/.test(records) && /data-action="honor-drive"/.test(records), 'records: add-many + Drive button (honor job)');
+  assert.ok(/kind === 'honor' && window\.Honor\) Honor\.afterPage\(\)/.test(records), 'records after(): binds honor drop');
+  // store + wiring
+  assert.ok(/honorAddMany\(award, ids\)/.test(store) && /honorPhoto\(id, url\)/.test(store) && /jobDriveGet\(job\)/.test(store) && /jobDriveSet\(job, url, secret\)/.test(store), 'store: honor methods');
+  assert.ok(/js\/honor\.js\?v=/.test(html), 'index loads honor.js');
+  assert.ok(/window\.Honor \? Honor\.ACTIONS : \{\}/.test(main), 'main merges Honor.ACTIONS');
+  // database: RPCs exist, rights in the honor job, search_path, no anon; photo url uses a length check (not {4,600})
+  assert.ok(/function public\.hr_honor_add_many/.test(mig) && /function public\.hr_honor_photo/.test(mig) && /function public\.hr_job_drive_get/.test(mig) && /function public\.hr_job_drive_set/.test(mig), 'migration: four functions');
+  assert.ok(/private\.hr_job\('honor'\)/.test(mig) && /search_path = ''/.test(mig) && /from public, anon/.test(mig), 'migration: honor job, search_path, no anon');
+  assert.ok(/v_d1::date/.test(fix), 'date fix casts to date');
+  assert.ok(/length\(v_url\) > 600/.test(regexFix) && /\]\+\$'/.test(regexFix), 'photo url: length check + unbounded regex (no over-255 repetition count)');
+  assert.ok(/TK HR ยกย่องเชิดชูเกียรติ/.test(gas) && /ANYONE_WITH_LINK/.test(gas), 'honor GAS: own folder, shared link');
+});
+
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

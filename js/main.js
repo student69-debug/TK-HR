@@ -627,7 +627,7 @@
       Team.bindPersonJobs(d.form);
     },
   };
-  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS, Develop.ACTIONS, Attend.ACTIONS, window.PA ? PA.ACTIONS : {}, window.Coach ? Coach.ACTIONS : {}, window.DevReport ? DevReport.ACTIONS : {});
+  Object.assign(ACTIONS, Intern.ACTIONS, Leave.ACTIONS, Records.ACTIONS, Team.ACTIONS, Develop.ACTIONS, Attend.ACTIONS, window.Honor ? Honor.ACTIONS : {}, window.PA ? PA.ACTIONS : {}, window.Coach ? Coach.ACTIONS : {}, window.DevReport ? DevReport.ACTIONS : {});
   ACTIONS.theme = () => setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   ACTIONS['hr-bell'] = () => staffBell();
 
