@@ -343,9 +343,9 @@
     return list.length ? `<div class="hr-hall">${list.map((x) => { const p = dirById.get(x.person_id) || dirByUser.get(x.user_id);
       const photo = x.data && x.data.photo;
       const face = photo
-        ? `<span class="hr-fame-pic"><img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.hr-fame-pic').classList.add('broken')"></span>`
+        ? `<button type="button" class="hr-fame-pic" data-action="honor-photo-view" data-photo="${esc(photo)}" data-name="${esc(who(x))}" title="ดูภาพเต็ม" aria-label="ดูภาพ ${esc(who(x))}"><img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.hr-fame-pic').classList.add('broken')"></button>`
         : UI.staffAvatar(p && p.user_id, who(x), 'lg');
-      return `<div class="hr-fame${canPhoto ? ' hr-fame-drop' : ''}"${canPhoto ? ` data-rec="${esc(x.id)}" data-photo="${esc(photo || '')}" data-name="${esc(who(x))}"` : ''}>${face}<div class="grow"><b>${esc(who(x))}</b><div>${icon('trophy', 'i16')} ${esc(x.title)}</div>
+      return `<div class="hr-fame${canPhoto ? ' hr-fame-drop' : ''}"${canPhoto ? ` data-rec="${esc(x.id)}" data-photo="${esc(photo || '')}"` : ''}>${face}<div class="grow"><b>${esc(who(x))}</b><div>${icon('trophy', 'i16')} ${esc(x.title)}</div>
         <div class="muted small">${esc(opt('honor', 'level', x.data.level))} · ${esc(dateTh(x.d1))}${x.data.org ? ' · ' + esc(x.data.org) : ''}</div></div>
         ${canPhoto ? `<div class="hr-fame-photo"><button class="icon-btn" data-action="honor-photo" data-id="${esc(x.id)}" title="${photo ? 'เปลี่ยนรูป' : 'วางรูป / เพิ่มรูป'}" aria-label="รูป ${esc(who(x))}">${icon(photo ? 'image' : 'image-up')}</button>${photo ? `<button class="icon-btn" data-action="honor-photo-clear" data-id="${esc(x.id)}" title="ลบรูป" aria-label="ลบรูป ${esc(who(x))}">${icon('x')}</button>` : ''}</div>` : ''}${acts(x)}</div>`; }).join('')}</div>`
       : UI.empty('ยังไม่มีรายการ', 'trophy');
@@ -579,7 +579,7 @@
     const kv = K.fields.map((F) => [F.l, val(F)]).filter(([, v]) => v != null);
     UI.dialog({
       title: K.name, size: 'lg', cancelLabel: 'ปิด',
-      body: `<div class="kv-grid hr-kv-dialog">${kv.map(([l, v]) => `<div class="kv"><span class="muted">${esc(l)}</span><b class="pre">${esc(v)}</b></div>`).join('')}
+      body: `${x.kind === 'honor' && x.data && x.data.photo ? `<img class="photo-full hr-banner-full" src="${esc(x.data.photo)}" alt="${esc(who(x))}" referrerpolicy="no-referrer">` : ''}<div class="kv-grid hr-kv-dialog">${kv.map(([l, v]) => `<div class="kv"><span class="muted">${esc(l)}</span><b class="pre">${esc(v)}</b></div>`).join('')}
           <div class="kv"><span class="muted">สถานะ</span><b>${badge(x)}</b></div>
           ${x.decide_name ? `<div class="kv"><span class="muted">ผู้พิจารณา</span><b>${esc(x.decide_name)} · ${esc(fmtDate(x.decide_at, true))}${x.decide_note ? '<br>' + esc(x.decide_note) : ''}</b></div>` : ''}
           <div class="kv"><span class="muted">บันทึกโดย</span><b>${esc(x.by_name || '—')} · ${esc(fmtDate(x.created_at, true))}</b></div></div>

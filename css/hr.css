@@ -173,11 +173,12 @@ button.ic-day:hover{background:#fff;border-color:#f0c9c9}
 .hr-fame{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line,#E3E7EF);border-radius:12px;padding:12px;min-width:0}
 .hr-fame .grow{min-width:0;overflow-wrap:anywhere}
 .hr-fame-drop{cursor:default}
-.hr-fame-pic{width:84px;height:84px;border-radius:var(--radius-lg,14px);overflow:hidden;flex:none;background:var(--navy-100);display:grid;place-items:center}
+.hr-fame-pic{width:84px;height:84px;border:0;padding:0;border-radius:var(--radius-lg,14px);overflow:hidden;flex:none;background:var(--navy-100);display:grid;place-items:center;cursor:zoom-in}
 .hr-fame-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .hr-fame-pic.broken img{display:none}
 .hr-fame-pic.broken::after{content:'รูปเปิดไม่ได้';font-size:11px;color:var(--ink-400);text-align:center;padding:4px}
 .hr-fame-photo{display:flex;flex-direction:column;gap:4px;flex:none}
+.hr-banner-full{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;border-radius:12px;margin-bottom:12px;background:var(--navy-100)}
 b.pre{white-space:pre-line;overflow-wrap:anywhere}
 @media (max-width:640px){.hr-board,.hr-hall{grid-template-columns:1fr}}
 .hr-post .row-acts{flex-direction:row;flex-wrap:wrap}

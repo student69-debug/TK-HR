@@ -2,10 +2,10 @@
    "เพิ่มแบบหลายคนได้ด้วย · ทำแบบวางภาพ drag ได้ · GAS มีปุ่มตั้งค่าใหม่สำหรับครูกลุ่มงานนี้ โชว์แค่ครูกลุ่มงาน").
    The honor card itself is rendered by js/records.js (hallCards); this module adds, for the honor job only:
    (1) add one award to many honorees at once (hr_honor_add_many);
-   (2) a photo per card — drag a picture onto the card, or the image button → crop → the job's own Apps Script web app
-       saves it in Drive (folder "TK HR ยกย่องเชิดชูเกียรติ") and shares it; the card shows it through lh3 (hr_honor_photo);
+   (2) a banner per card — drag a picture onto the card, or the image button → resized (aspect kept) → the job's own Apps Script
+       web app saves it in Drive (folder "TK HR ยกย่องเชิดชูเกียรติ") and shares it; the card shows it, click = full (hr_honor_photo);
    (3) a per-job Google Drive setup button (hr_job_drive, job 'honor'), separate from แนะนำบุคลากร's store.
-   Every value goes through esc(). Reuses UI.squareImage / UI.dialog. */
+   Every value goes through esc(). Reuses UI.shrinkImage / UI.dialog. */
 (function () {
   const { esc, icon, toast } = UI;
   const JOB = 'honor';
@@ -53,95 +53,47 @@
     });
   }
 
-  /* ---------------------------------------------------------------- crop + upload (same as แนะนำบุคลากร) */
-  function cropRect(w, h, V, z, x, y) {
-    const s = (V / Math.min(w, h)) * z;
-    const cx = Math.min(0, Math.max(V - w * s, x)), cy = Math.min(0, Math.max(V - h * s, y));
-    return { s, x: cx, y: cy, sx: cx ? -cx / s : 0, sy: cy ? -cy / s : 0, size: V / s };
-  }
-  function cropDialog(recId, curUrl, file, name) {
-    const src = URL.createObjectURL(file);
-    const img = new Image();
-    let V = 0, z = 1, x = 0, y = 0, drag = null;
-    const d = UI.dialog({
-      title: 'ครอบรูป' + (name ? ' · ' + name : ''), submitLabel: 'อัปโหลด',
-      body: `<div class="tm-crop" id="hn-crop"><img alt="" draggable="false"><span class="tm-crop-ring" aria-hidden="true"></span></div>
-        <div class="tm-crop-zoom"><span aria-hidden="true">${icon('zoom-out', 'i16')}</span><input type="range" id="hn-zoom" min="1" max="4" step="0.01" value="1" aria-label="ซูม"><span aria-hidden="true">${icon('zoom-in', 'i16')}</span></div>
-        <p class="muted small">ลากรูปเพื่อเลื่อน · เลื่อนแถบหรือหมุนล้อเมาส์เพื่อซูม · รูปจะถูกตัดเป็นสี่เหลี่ยมตามกรอบ</p>`,
-      onSubmit: async () => {
-        if (!img.naturalWidth) throw new Error('รูปยังโหลดไม่เสร็จ');
-        const r = cropRect(img.naturalWidth, img.naturalHeight, V, z, x, y);
-        const c = document.createElement('canvas'); c.width = c.height = 800;
-        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 800, 800);
-        g.drawImage(img, r.sx, r.sy, r.size, r.size, 0, 0, 800, 800);
-        const blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('แปลงรูปไม่ได้'))), 'image/jpeg', 0.85));
-        await upload(recId, curUrl, blob);
-        URL.revokeObjectURL(src);
-        App.render();
-      },
-    });
-    const box = d.form.querySelector('#hn-crop'), pic = box.querySelector('img'), zoom = d.form.querySelector('#hn-zoom');
-    const draw = () => {
-      const r = cropRect(img.naturalWidth, img.naturalHeight, V, z, x, y);
-      x = r.x; y = r.y;
-      pic.style.width = img.naturalWidth * r.s + 'px'; pic.style.height = img.naturalHeight * r.s + 'px';
-      pic.style.transform = `translate(${x}px, ${y}px)`;
-    };
-    const setZoom = (nz, fx = V / 2, fy = V / 2) => {
-      nz = Math.min(4, Math.max(1, nz));
-      const k = nz / z; x = fx - (fx - x) * k; y = fy - (fy - y) * k; z = nz; zoom.value = String(nz); draw();
-    };
-    img.onload = () => {
-      V = box.clientWidth || 300;
-      const s = V / Math.min(img.naturalWidth, img.naturalHeight);
-      x = (V - img.naturalWidth * s) / 2; y = (V - img.naturalHeight * s) / 2;
-      pic.src = src; draw();
-    };
-    img.onerror = () => toast('อ่านไฟล์รูปไม่ได้');
-    img.src = src;
-    box.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x, y }; box.setPointerCapture(e.pointerId); });
-    box.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; draw(); });
-    ['pointerup', 'pointercancel'].forEach((ev) => box.addEventListener(ev, () => { drag = null; }));
-    box.addEventListener('wheel', (e) => { e.preventDefault(); const b = box.getBoundingClientRect(); setZoom(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
-    zoom.addEventListener('input', () => setZoom(Number(zoom.value)));
-  }
-  async function upload(recId, curUrl, file) {
-    if (!file || !/^image\//.test(file.type)) throw new Error('ลากไฟล์รูปภาพ (JPG / PNG)');
-    if (file.size > 20 * 1024 * 1024) throw new Error('รูปใหญ่เกิน 20 MB');
-    const blob = file.type === 'image/jpeg' && file.size < 3 * 1024 * 1024 && !file.name ? file : await UI.squareImage(file, 800, 0.85);
+  /* ---------------------------------------------------------------- upload (keep aspect — the banner is landscape) */
+  async function upload(recId, curUrl, blob) {
     const body = JSON.stringify({ secret: drive.secret, name: 'honor-' + String(recId).slice(0, 8), data: await toB64(blob), old: driveId(curUrl) });
     let j;
     try { j = await (await fetch(drive.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body })).json(); }
     catch { throw new Error('ติดต่อสคริปต์ Google ไม่ได้ · ตรวจ URL และการ Deploy (ผู้มีสิทธิ์เข้าถึง = ทุกคน)'); }
     if (!j || !j.ok || !/^[\w-]{10,}$/.test(j.id || '')) throw new Error((j && j.error) || 'อัปโหลดไม่สำเร็จ');
-    const url = `https://lh3.googleusercontent.com/d/${j.id}=w800`;
+    const url = `https://lh3.googleusercontent.com/d/${j.id}=w1600`;   // banner-sized; the card thumbnail downscales it
     await Store.honorPhoto(recId, url);
     return url;
   }
-  async function take(recId, curUrl, name, file) {
+  async function take(recId, curUrl, file) {
     if (!Store.job(JOB)) return;
-    await loadDrive();
-    if (!drive) return driveSetup(() => take(recId, curUrl, name, file));
     if (!file || !/^image\//.test(file.type)) { toast('ลากไฟล์รูปภาพ (JPG / PNG)'); return; }
     if (file.size > 20 * 1024 * 1024) { toast('รูปใหญ่เกิน 20 MB'); return; }
-    cropDialog(recId, curUrl, file, name);
+    await loadDrive();
+    if (!drive) return driveSetup(() => take(recId, curUrl, file));
+    try { await upload(recId, curUrl, await UI.shrinkImage(file, 1600, 0.85)); toast('อัปโหลดรูปแล้ว'); App.render(); }
+    catch (e) { toast('ไม่สำเร็จ: ' + ((e && e.message) || e)); }
+  }
+  // show the attached banner full size (everyone, not only the honor job)
+  function viewPhoto(url, name) {
+    if (!url) return;
+    UI.dialog({ title: name || 'ภาพยกย่องเชิดชูเกียรติ', size: 'lg', cancelLabel: 'ปิด', body: `<img class="photo-full hr-banner-full" src="${esc(url)}" alt="${esc(name || '')}">` });
   }
   function bindDrop(el) {
     ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); el.classList.add('tm-over'); }));
     ['dragleave', 'drop'].forEach((ev) => el.addEventListener(ev, () => el.classList.remove('tm-over')));
-    el.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (!f) return; e.preventDefault(); take(el.dataset.rec, el.dataset.photo || '', el.dataset.name || '', f); });
+    el.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (!f) return; e.preventDefault(); take(el.dataset.rec, el.dataset.photo || '', f); });
   }
   // called from records.js after() for the honor page
   function afterPage() {
     if (!Store.job(JOB)) return;
     document.querySelectorAll('.hr-fame[data-rec]').forEach((el) => bindDrop(el));
   }
-  // image button on a card: pick a file, then the same crop → upload
+  // image button on a card: pick a file, then upload
   function pickPhoto(b) {
     const card = b.closest('.hr-fame'); if (!card) return;
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
-    inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) take(card.dataset.rec, card.dataset.photo || '', card.dataset.name || '', f); });
+    inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) take(card.dataset.rec, card.dataset.photo || '', f); });
     inp.click();
   }
   async function clearPhoto(b) {
@@ -202,6 +154,7 @@
     'honor-drive': async () => { await loadDrive(); driveSetup(); },
     'honor-photo': (b) => pickPhoto(b),
     'honor-photo-clear': (b) => clearPhoto(b),
+    'honor-photo-view': (b) => viewPhoto(b.dataset.photo, b.dataset.name),
   };
-  window.Honor = { ACTIONS, afterPage, _test: { cropRect, driveId, GAS_OK, LEVELS } };
+  window.Honor = { ACTIONS, afterPage, _test: { driveId, GAS_OK, LEVELS } };
 })();

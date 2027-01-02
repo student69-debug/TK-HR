@@ -2308,11 +2308,15 @@ test('ยกย่องเชิดชูเกียรติ (honor, 2 Jan 20
   const regexFix = fs.readFileSync(new URL('../db/migrations/20270102132000_hr_honor_photo_regex_fix.sql', import.meta.url), 'utf8');
   const gas = fs.readFileSync(new URL('../docs/gas/honor-photos.gs', import.meta.url), 'utf8');
   // honor.js: the four actions, afterPage, the honor job gate, its own Drive store + the honor GAS file
-  assert.ok(/'honor-add-many'/.test(honor) && /'honor-drive'/.test(honor) && /'honor-photo'/.test(honor) && /'honor-photo-clear'/.test(honor), 'honor.js: four actions');
+  assert.ok(/'honor-add-many'/.test(honor) && /'honor-drive'/.test(honor) && /'honor-photo'/.test(honor) && /'honor-photo-clear'/.test(honor) && /'honor-photo-view'/.test(honor), 'honor.js: five actions');
   assert.ok(/afterPage/.test(honor) && /Store\.job\(JOB\)/.test(honor) && /JOB = 'honor'/.test(honor) && /Store\.honorAddMany/.test(honor) && /Store\.honorPhoto/.test(honor) && /Store\.jobDriveGet\(JOB\)/.test(honor), 'honor.js: job gate + store methods');
   assert.ok(/docs\/gas\/honor-photos\.gs/.test(honor) && /lh3\.googleusercontent\.com\/d\//.test(honor), 'honor.js: honor GAS + lh3 link');
-  // records.js: the fame card shows data.photo + is a drop target, and the honor page offers add-many + Drive for the honor job
-  assert.ok(/x\.data && x\.data\.photo/.test(records) && /data-rec="/.test(records) && /data-action="honor-photo"/.test(records), 'records hallCards: photo + drop + photo button');
+  // banner keeps its aspect (no square crop) and is shown full on click
+  assert.ok(/UI\.shrinkImage\(file, 1600/.test(honor) && !/cropRect|cropDialog|squareImage/.test(honor), 'honor.js: keep-aspect resize, no square crop');
+  assert.ok(/function viewPhoto/.test(honor) && /photo-full hr-banner-full/.test(honor), 'honor.js: full banner viewer');
+  // records.js: the fame card shows data.photo (clickable to view) + is a drop target, honor page offers add-many + Drive; detail view shows the banner
+  assert.ok(/x\.data && x\.data\.photo/.test(records) && /data-rec="/.test(records) && /data-action="honor-photo"/.test(records) && /data-action="honor-photo-view"/.test(records), 'records hallCards: photo view + drop + photo button');
+  assert.ok(/x\.kind === 'honor' && x\.data && x\.data\.photo/.test(records) && /hr-banner-full/.test(records), 'records viewDialog: honor banner shown');
   assert.ok(/kind === 'honor' && onJob\('honor'\)/.test(records) && /data-action="honor-add-many"/.test(records) && /data-action="honor-drive"/.test(records), 'records: add-many + Drive button (honor job)');
   assert.ok(/kind === 'honor' && window\.Honor\) Honor\.afterPage\(\)/.test(records), 'records after(): binds honor drop');
   // store + wiring
