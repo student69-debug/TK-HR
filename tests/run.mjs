@@ -2288,6 +2288,17 @@ test('Buddhist-era date helpers (bedate.js, 2 Jan 2027)', () => {
   { const s = B.dtSplit('2027-01-05'); assert.deepEqual([s.iso, s.time], ['', '']); } // date only = not a datetime-local value
   assert.equal(B.MONTHS.length, 13);
 });
+test('ตั้งค่าเมนู (menu visibility, 2 Jan 2027): admin-only screen, tier filter on the sidebar, display-only', () => {
+  assert.ok(/menuTier\s*\(\)/.test(store) && /menuAllowed\s*\(key\)/.test(store) && /saveMenuPrefs/.test(store), 'store: tier helpers');
+  assert.ok(/hr_menu_prefs/.test(store), 'store loads hr_menu_prefs');
+  // the sidebar hides an item when the viewer tier is not allowed, on top of the natural visibility
+  assert.ok(/HRMods\.visible\(it\)\s*&&\s*Store\.menuAllowed\(it\.k\)/.test(main), 'sidebar filters by tier');
+  assert.ok(/navLink\('#\/menus'/.test(main), 'ตั้งค่าเมนู nav link (admin)');
+  assert.ok(/async menus\(q\)/.test(main) && /'menu-save'/.test(main), 'menus route + save action');
+  // never a tier that is not one of the three
+  const mig = fs.readFileSync(new URL('../db/migrations/20270102120000_hr_menu_prefs.sql', import.meta.url), 'utf8');
+  assert.ok(/not in \('teacher', 'job', 'admin'\)/.test(mig) && /hr_has\('hr_admin'\)/.test(mig) && /search_path = ''/.test(mig), 'migration: tiers, admin-only, search_path');
+});
 
 await chain;
 console.log(`${pass} pass, ${fail} fail`);

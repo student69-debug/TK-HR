@@ -88,10 +88,10 @@
       nav.innerHTML = `<a href="../TK-Life/" class="nav-hub" title="กลับไปหน้าเลือกฝ่าย (TK Life)">${icon('arrow-left', 'i16')}<span>กลับไปหน้าเลือกฝ่าย</span></a>` + navLink('#/', 'house', 'หน้าแรก', cur === '') +
         `<div class="nav-search" role="search"><span aria-hidden="true">${icon('search', 'i16')}</span><input type="search" id="nav-q" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" autocomplete="off" value="${esc(navQ)}"></div>` +
         HRMods.MODULES.map((m) => {
-          const items = m.items.filter(HRMods.visible);
+          const items = m.items.filter((it) => HRMods.visible(it) && Store.menuAllowed(it.k));
           return items.length ? `<div class="nav-grp"><div class="nav-label">${esc(m.title)}</div>` + items.map((it) => navLink(itemHref(it), it.icon, HRMods.label(it), key === it.k, !it.route)).join('') + '</div>' : '';
         }).join('') + '<div class="nav-none" hidden>ไม่พบเมนูที่ค้นหา</div>' +
-        (Store.isAdmin() ? `<div class="nav-label">ตั้งค่า</div>` + navLink('#/admin', 'shield-check', 'ตั้งสิทธิ์ TK HR', cur === 'admin') : '');
+        (Store.isAdmin() ? `<div class="nav-label">ตั้งค่า</div>` + navLink('#/admin', 'shield-check', 'ตั้งสิทธิ์ TK HR', cur === 'admin') + navLink('#/menus', 'list-checks', 'ตั้งค่าเมนู', cur === 'menus') : '');
     }
     const nq = nav.querySelector('#nav-q');
     if (nq) {
@@ -381,6 +381,23 @@
         after: () => bindFilter('#/admin'),
       };
     },
+
+    // ---- ตั้งค่าเมนู (2 Jan 2027): admin chooses which tier sees each menu item. Display only — the route / RLS still decide access.
+    async menus(q) {
+      if (!Store.isAdmin()) return { title: 'ตั้งค่าเมนู', html: `<div class="notice danger">${icon('lock', 'i16')}<span>หน้านี้สำหรับผู้ดูแลเว็บ TK HR เท่านั้น</span></div>` };
+      const TIERS = [['teacher', 'ครูทั่วไป'], ['job', 'ครูกลุ่มงาน'], ['admin', 'แอดมิน']];
+      const prefs = Store.menuPrefs || {};
+      const row = (it) => { const cur = prefs[it.k]; const on = (t) => !cur || (Array.isArray(cur) && cur.includes(t));
+        return `<tr><td><span class="hr-who">${icon(it.icon, 'i16')}<span>${esc(HRMods.label(it))}</span></span></td>${TIERS.map(([t, l]) => `<td class="num"><label class="hr-mcheck"><input type="checkbox" name="m_${esc(it.k)}_${t}"${on(t) ? ' checked' : ''}><span class="sr-only">${esc(HRMods.label(it))} · ${esc(l)}</span></label></td>`).join('')}</tr>`; };
+      return {
+        title: 'ตั้งค่าเมนู',
+        actions: `<button class="btn primary" data-action="menu-save">${icon('save', 'i16')} บันทึกการตั้งค่า</button>`,
+        html: `<div class="notice">${icon('info', 'i16')}<span>เลือกว่าแต่ละเมนูจะแสดงให้กลุ่มใดเห็น · <b>เป็นการซ่อน / แสดงเมนูเท่านั้น</b> ไม่ใช่การให้สิทธิ์ — เมนูที่กลุ่มนั้นเปิดไม่ได้อยู่แล้ว จะไม่แสดงแม้ติ๊กไว้ (ฐานข้อมูลคุมสิทธิ์จริง)<br><b>ครูกลุ่มงาน</b> = ครูที่ถูกจัดให้ดูแลงานในหน้า <a href="#/team">แนะนำบุคลากรกลุ่มงาน</a> · ไม่ติ๊ก = ซ่อนจากกลุ่มนั้น</span></div>
+          <form id="menu-form"><div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>เมนู</th>${TIERS.map(([, l]) => `<th class="num">${esc(l)}</th>`).join('')}</tr></thead><tbody>
+          ${HRMods.MODULES.map((m) => `<tr class="hr-mgrp"><td colspan="4">${esc(m.title)}</td></tr>` + m.items.map(row).join('')).join('')}
+          </tbody></table></div></div></form>`,
+      };
+    },
   };
 
   // filters: typing / choosing updates the address (keeps the tab), the page redraws from it
@@ -577,6 +594,16 @@
     'people-seed': () => UI.confirm('สร้างรายชื่อในทะเบียนจากบัญชีครู / บุคลากรที่อนุมัติแล้วใน Student Life ทุกบัญชีที่ยังไม่มีในทะเบียน\n(แยกคำนำหน้า ชื่อ นามสกุล จากชื่อบัญชี · ข้อมูลอื่นกรอกหรือนำเข้าภายหลัง)', {
       title: 'สร้างจากบัญชีผู้ใช้', ok: 'สร้างรายชื่อ',
       run: async () => { const n = await Store.seedFromAccounts(); toast(n ? `เพิ่ม ${n} คนเข้าทะเบียนแล้ว` : 'ทุกบัญชีมีในทะเบียนแล้ว', n ? 'ok' : 'info'); render(); } }),
+    'menu-save': async () => {
+      const f = content.querySelector('#menu-form'); if (!f) return;
+      const prefs = {};
+      HRMods.MODULES.forEach((m) => m.items.forEach((it) => {
+        const tiers = ['teacher', 'job', 'admin'].filter((t) => { const el = f.elements['m_' + it.k + '_' + t]; return el && el.checked; });
+        if (tiers.length < 3) prefs[it.k] = tiers;   // all three = the default (shown to everyone who can open it) → not stored
+      }));
+      try { await Store.saveMenuPrefs(prefs); toast('บันทึกการตั้งค่าเมนูแล้ว'); render(); }
+      catch (e) { toast(e.message || 'บันทึกไม่สำเร็จ', 'error'); }
+    },
     'roles-edit': async (b) => {
       const a = (Store._accounts || []).find((x) => x.id === b.dataset.id);
       if (!a) return;

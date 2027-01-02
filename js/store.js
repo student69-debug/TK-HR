@@ -166,14 +166,25 @@
     // Mirrors private.hr_jobs / hr_reads / hr_people_reader / hr_leave_reader / hr_intern_reader (the database decides; this only hides buttons).
     jobs: new Set(),
     job(j) { return this.isAdmin() || this.jobs.has(j); },
+    // ตั้งค่าเมนู (2 Jan 2027): admin picks which tier sees each menu item. prefs = { menuKey: ['teacher','job','admin'] }; a key absent = shown to everyone who can open it.
+    // Tier: แอดมิน > ครูกลุ่มงาน (has a job / approver) > ครูทั่วไป. Display only — never grants data access (the route / RLS still decide).
+    menuPrefs: {},
+    menuTier() { return this.isAdmin() ? 'admin' : (this.jobs.size || this.has('hr_approver')) ? 'job' : 'teacher'; },
+    menuAllowed(key) { const p = this.menuPrefs[key]; return !p || (Array.isArray(p) && p.includes(this.menuTier())); },
+    async saveMenuPrefs(prefs) { check(await sb.rpc('hr_menu_prefs_set', { p_prefs: prefs })); this.menuPrefs = prefs; },
     readsAll() { return this.isAdmin() || this.has('hr_approver') || this.jobs.has('office'); },
     peopleReader() { return this.readsAll() || ['people', 'manpower', 'evaluate', 'decoration'].some((j) => this.jobs.has(j)); },
     leaveReader() { return this.readsAll() || ['leave', 'evaluate'].some((j) => this.jobs.has(j)); },
     internReader() { return this.jobs.has('intern'); },   // 19 Dec 2026: only the intern job (hr_admin has every job) reads every student teacher; mentors read their own (database: private.hr_intern_reader)
     async loadRoles() {
-      const [rows, jobs] = await Promise.all([sb.from('hr_roles').select('role').eq('user_id', this.profile.id), sb.rpc('hr_my_jobs')]);
+      const [rows, jobs, prefs] = await Promise.all([
+        sb.from('hr_roles').select('role').eq('user_id', this.profile.id),
+        sb.rpc('hr_my_jobs'),
+        sb.from('hr_menu_prefs').select('prefs').maybeSingle(),   // missing table (before the migration) → {}
+      ]);
       this.roles = check(rows).map((r) => r.role);
       this.jobs = new Set(jobs.error ? [] : jobs.data || []);
+      this.menuPrefs = prefs.error || !prefs.data ? {} : (prefs.data.prefs || {});
     },
 
     /* ---- registry ---- */

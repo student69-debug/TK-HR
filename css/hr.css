@@ -1319,6 +1319,11 @@ label.cc-it:has(input:checked){background:rgba(22,163,74,.07)}
 @media (max-width:640px){label.chip-radio{min-height:44px}.cc-lv label.chip-radio{min-width:52px;justify-content:center}}
 @media screen{html[data-theme=dark] .cc-live{background:#1E1A24;border-color:rgba(255,255,255,.1)}}
 
+/* ตั้งค่าเมนู (menus page, 2 Jan 2027) */
+.hr-mgrp td{background:var(--navy-50,rgba(166,0,0,.06));font-weight:600;color:var(--navy-700)}
+.hr-mcheck{display:inline-flex;align-items:center;justify-content:center;min-height:28px}
+.hr-mcheck input{width:20px;height:20px;cursor:pointer}
+
 /* ช่องเลือกวันที่แบบ พ.ศ. (bedate.js, 2 Jan 2027) — themes via the tokens above, so dark mode follows automatically */
 .be-native{display:none!important}
 .bedate{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
