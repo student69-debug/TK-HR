@@ -232,6 +232,17 @@
       this.pa = check(rows); this.paRounds = check(rounds);
       return this.pa;
     },
+    // โปรแกรมคิดคะแนนพัฒนาอย่างเข้ม (2 Jan 2027): hr_coach_evals = recruit job (all) or the assistant teacher (own), by RLS; the database computes result
+    coach: null, coachMissing: false,
+    async loadCoach(fresh) {
+      if (this.coach && !fresh) return this.coach;
+      const { data, error } = await sb.from('hr_coach_evals').select('id,record_id,round,member,crit,member_name,member_pos,eval_date,items,reasons,notes,result,by_name,updated_at').limit(4000);
+      if (error) { if (error.code === 'PGRST205' || error.code === '42P01') { this.coachMissing = true; this.coach = []; return this.coach; } throw error; }
+      this.coachMissing = false; this.coach = data || [];
+      return this.coach;
+    },
+    async coachSave(p) { check(await sb.rpc('hr_coach_eval_save', { p })); this.coach = null; },
+    async coachDelete(id) { check(await sb.rpc('hr_coach_eval_delete', { p_id: id })); this.coach = null; },
     async paSave(p) { check(await sb.rpc('hr_pa_save', { p })); this.pa = null; },
     async paRoundSave(p) { check(await sb.rpc('hr_pa_round_save', { p })); this.pa = null; },
     async paRoundDelete(id) { check(await sb.rpc('hr_pa_round_delete', { p_id: id })); this.pa = null; },

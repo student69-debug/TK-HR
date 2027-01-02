@@ -1641,6 +1641,57 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(main.includes('PA.page(q)') && main.includes('PA.ACTIONS') && html.indexOf('js/pa.js') > 0 && html.indexOf('js/pa.js') < html.indexOf('js/main.js'));
   });
 }
+// ---- โปรแกรมคิดคะแนนพัฒนาอย่างเข้ม (js/coach.js, 2 Jan 2027)
+{
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const bad = '<img src=x onerror=alert(1)>';
+  const cctx = { console, Intl, window: {}, document: {}, App: { render() {}, go() {} },
+    UI: { esc, icon: () => '', toast() {}, empty: (t) => t },
+    Records: { names: { who: () => bad, load: async () => {} } },
+    Store: { records: {}, loadCoach: async () => [] } };
+  vm.createContext(cctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/coach.js', import.meta.url), 'utf8'), cctx);
+  const C = cctx.window.Coach._test;
+  const mig = fs.readFileSync(new URL('../db/migrations/20270102090000_hr_coach_eval.sql', import.meta.url), 'utf8');
+  const def = JSON.parse(mig.match(/as \$\$ select '(\{.*?\})'::jsonb \$\$;/)[1]);
+  test('พัฒนาอย่างเข้ม (2 Jan 2027): page criteria = database criteria; new / old scoring, round result, summary sheet escaped', () => {
+    const keysOf = (r) => Array.from(C.newItems(r), ([k]) => k);
+    assert.deepEqual(keysOf(1).sort(), [...def.new.p, ...def.new.k].sort(), 'rounds 1–2 = p + k');
+    assert.deepEqual(keysOf(3).sort(), [...def.new.p, ...def.new.c, ...def.new.k, ...def.new.d].sort(), 'rounds 3–4 = all');
+    const domOf = new Map(C.newItems(3));
+    assert.ok(def.new.p.every((k) => domOf.get(k) === 'pro') && def.new.c.every((k) => domOf.get(k) === 'soc') && [...def.new.k, ...def.new.d].every((k) => domOf.get(k) === 'per'));
+    const oldDef = ['a', 'b'].flatMap((s) => Object.entries(def.old[s]).map(([k, [n, full]]) => `${s}:${k}:${n}:${full}`));
+    const oldPage = ["a", "b"].flatMap((s) => Array.from(C.OLD[s], (t) => `${s}:${t.k}:${t.items.length}:${t.full}`));
+    assert.deepEqual(oldPage.sort(), oldDef.sort(), 'old topics, item counts and full points agree');
+    assert.equal(C.oldKeys().length, 55);
+    const r1 = ['p1a', 'p1b', 'p1c', 'p2a', 'p2b', 'p2c', 'p3a', 'p3b', 'p4', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
+    assert.ok(C.calcNew(1, r1).pass && C.calcNew(1, r1).pro.n === 9);
+    assert.ok(!C.calcNew(1, r1.filter((k) => k !== 'p4')).pass);
+    assert.equal(C.calcNew(1, [...r1, 'c1']).soc, undefined, 'no social domain in round 1');
+    const all3 = keysOf(3);
+    assert.ok(C.calcNew(3, all3).pass && !C.calcNew(3, all3.filter((k) => k !== 'c3')).pass, 'round 3 needs social 3 of 3');
+    const lv = (v) => Object.fromEntries(C.oldKeys().map((k) => [k, v]));
+    const o3 = C.calcOld(3, lv(3)), o4 = C.calcOld(1, lv(4));
+    assert.ok(o3.a === 30 && o3.b === 45 && o3.pass && o3.complete);
+    assert.ok(o4.a === 40 && o4.b === 60 && o4.total === 100);
+    assert.ok(!C.calcOld(3, lv(2)).pass && C.calcOld(1, lv(5)).done === 0, 'level 2 = 20 + 30 fails round 3; level 5 is not counted');
+    const ok = { pass: true, pro: { pass: true }, per: { pass: true } };
+    assert.equal(C.roundOf('new', 1, [{ result: ok }, { result: ok }]).pass, null);
+    assert.equal(C.roundOf('new', 1, [{ result: ok }, { result: ok }, { result: { ...ok, pass: false, per: { pass: false } } }]).pass, false);
+    assert.equal(C.roundOf('new', 1, [{ result: ok }, { result: ok }, { result: ok }]).pass, true);
+    const avg = C.roundOf('old', 1, [{ result: { a: 24, b: 36 } }, { result: { a: 30, b: 40 } }, { result: { a: 18, b: 35 } }]);
+    assert.ok(avg.a === 24 && avg.b === 37 && avg.pass === true, 'members are averaged per side');
+    C.setEvals([1, 2, 3].map((m) => ({ id: 'e' + m, record_id: 'x1', round: 1, member: m, member_name: bad, member_pos: bad, eval_date: '2026-12-01', notes: { suggest: bad }, result: ok })));
+    const h = C.sheet({ id: 'x1', data: { crit: 'new' } }, 1);
+    assert.ok(!h.includes(bad) && h.includes('☑ ผ่าน'));
+    const rec = fs.readFileSync(new URL('../js/records.js', import.meta.url), 'utf8');
+    assert.ok(rec.includes("f('mentor_id', 'ครูพี่เลี้ยง', 'staff', { legacy: 'mentor' })") && rec.includes("keep: ['mentor', 'q1', 'q2', 'q3', 'q4']") && rec.includes('Coach.has(x.id)'));
+    assert.ok(mig.includes('hr_coach_crit_lock'));
+    const st = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
+    assert.ok(["sb.rpc('hr_coach_eval_save'", "sb.rpc('hr_coach_eval_delete'"].every((x) => st.includes(x)));
+    assert.ok(main.includes('Coach.ACTIONS') && html.indexOf('js/coach.js') > 0 && html.indexOf('js/coach.js') < html.indexOf('js/main.js'));
+  });
+}
 await chain;
 console.log(`${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -45,6 +45,8 @@
   const DEC = ['ต.ม.', 'ต.ช.', 'ท.ม.', 'ท.ช.', 'ป.ม.', 'ป.ช.', 'ม.ว.ม.', 'ม.ป.ช.', 'จ.ม.', 'จ.ช.', 'บ.ม.', 'บ.ช.'];
   const RANKS = { 'ครูชำนาญการ': 'ครูชำนาญการ', 'ครูชำนาญการพิเศษ': 'ครูชำนาญการพิเศษ', 'ครูเชี่ยวชาญ': 'ครูเชี่ยวชาญ', 'ครูเชี่ยวชาญพิเศษ': 'ครูเชี่ยวชาญพิเศษ' };
   const QP = { '': '—', pass: 'ผ่าน', fail: 'ไม่ผ่าน' };
+  const CRIT = { new: 'เกณฑ์ใหม่ (ว 19/2568) · ผ่าน / ไม่ผ่าน', old: 'เกณฑ์เดิม (ว 19/2561 และ ว 26/2561) · กรอกคะแนน' };
+  const CRIT_SHORT = { new: 'ว 19/2568', old: 'ว 19/2561 · ว 26/2561' };
 
   const KINDS = {
     // แนะนำบุคลากรกลุ่มงาน: page of its own (js/team.js); here only so the kind list matches the database
@@ -75,9 +77,14 @@
       f('d1', 'วันที่สมัคร', 'date'), f('num', 'คะแนน', 'num', { min: 0 }), f('note', 'หมายเหตุ', 'textarea')],
       cols: [['ชื่อ', (x) => esc(x.title)], ['ตำแหน่ง', (x) => esc(x.data.position || '')], ['ขั้นตอน', (x) => `<span class="badge b-info">${esc(opt('recruit', 'stage', x.data.stage))}</span>`], ['คะแนน', (x) => esc(x.num == null ? '—' : String(Number(x.num)))]] },
     coaching: { name: 'พัฒนาอย่างเข้ม', icon: 'sprout', person: 1, st: { open: 'อยู่ระหว่างพัฒนา', done: 'ครบ 2 ปี / ผ่าน', cancelled: 'ยกเลิก' }, fields: [
-      f('person', 'ครูผู้ช่วย', 'person', { req: 1 }), f('title', 'รุ่น / ปีที่บรรจุ', 'text', { req: 1, def: 'พัฒนาอย่างเข้ม' }), f('d1', 'วันบรรจุ', 'date'), f('mentor', 'ครูพี่เลี้ยง'),
-      f('q1', 'ครั้งที่ 1', 'select', { o: QP }), f('q2', 'ครั้งที่ 2', 'select', { o: QP }), f('q3', 'ครั้งที่ 3', 'select', { o: QP }), f('q4', 'ครั้งที่ 4', 'select', { o: QP }), f('note', 'หมายเหตุ', 'textarea')],
-      cols: [['ครูผู้ช่วย', (x) => esc(who(x))], ['บรรจุ', (x) => esc(dateTh(x.d1))], ['ผลประเมิน', (x) => esc(['q1', 'q2', 'q3', 'q4'].filter((q) => x.data[q] === 'pass').length + ' / 4 ผ่าน')]] },
+      f('person', 'ครูผู้ช่วย', 'person', { req: 1 }), f('title', 'รุ่น / ปีที่บรรจุ', 'text', { req: 1, def: 'พัฒนาอย่างเข้ม' }), f('d1', 'วันบรรจุ', 'date'),
+      f('mentor_id', 'ครูพี่เลี้ยง', 'staff', { legacy: 'mentor' }),
+      f('crit', 'เกณฑ์การประเมิน', 'select', { req: 1, o: CRIT, lock: (x) => !!(x.id && window.Coach && Coach.has(x.id)), lockNote: 'มีผลประเมินแล้ว เปลี่ยนเกณฑ์ไม่ได้' }),
+      f('note', 'หมายเหตุ', 'textarea')],
+      // the old ครั้งที่ 1–4 ผ่าน / ไม่ผ่าน ticks and the free-text mentor stay in the row (shown when a round has no typed result)
+      keep: ['mentor', 'q1', 'q2', 'q3', 'q4'],
+      cols: [['ครูผู้ช่วย', (x) => esc(who(x)), 'nowrap'], ['บรรจุ', (x) => esc(dateTh(x.d1))], ['เกณฑ์', (x) => esc(CRIT_SHORT[x.data.crit] || 'ยังไม่เลือก')],
+        ['ผลประเมิน', (x) => esc((window.Coach ? Coach.passCount(x) : ['q1', 'q2', 'q3', 'q4'].filter((q) => x.data[q] === 'pass').length) + ' / 4 ครั้งผ่าน')]] },
     develop: { name: 'ชั่วโมงอบรม / พัฒนาตนเอง', icon: 'graduation-cap', person: 1, fields: [
       f('person', 'ชื่อครู', 'person', { req: 1 }), f('title', 'ชื่อหลักสูตร / การอบรม', 'text', { req: 1 }),
       f('type', 'ประเภท', 'select', { req: 1, o: { training: 'อบรม / สัมมนา', plc: 'PLC', online: 'อบรมออนไลน์', visit: 'ศึกษาดูงาน' } }), f('organizer', 'หน่วยงานที่จัด'),
@@ -169,7 +176,7 @@
     employees: [['employee', 'ทะเบียนลูกจ้าง']],
     license: [['license', 'ใบอนุญาตประกอบวิชาชีพ']],
     manpower: [['@manpower', 'ภาพรวมอัตรากำลัง'], ['frame', 'กรอบอัตรากำลัง'], ['transfer', 'คำร้องขอย้าย']],
-    recruit: [['recruit', 'ผู้สมัคร / การคัดเลือก'], ['coaching', 'ครูผู้ช่วย (พัฒนาอย่างเข้ม)']],
+    recruit: [['recruit', 'ผู้สมัคร / การคัดเลือก'], ['coaching', 'ครูผู้ช่วย (พัฒนาอย่างเข้ม)'], ['@coach', 'โปรแกรมคิดคะแนน']],
     evaluate: [['evaluate', 'ผลการประเมิน (PA)'], ['@leavestat', 'สถิติการลา']],
     develop: [['develop', 'ชั่วโมงอบรม / เกียรติบัตร'], ['trip', 'ขออนุมัติไปราชการ']],
     rank: [['rank', 'การขอมี / เลื่อนวิทยฐานะ']],
@@ -184,7 +191,7 @@
     meeting: [['meeting', 'การประชุม']],
     guest: [['guest', 'ต้อนรับคณะ / แขก']],
   };
-  const DASH_JOB = { '@manpower': 'manpower', '@leavestat': 'evaluate', '@screen': 'decoration', '@office': 'office' };
+  const DASH_JOB = { '@manpower': 'manpower', '@leavestat': 'evaluate', '@screen': 'decoration', '@office': 'office', '@coach': 'recruit' };
   const tabOk = ([k]) => (k[0] === '@' ? Store.readsAll() || Store.job(DASH_JOB[k]) : canRead(k));
   const visible = (job) => !!JOBS[job] && JOBS[job].some(tabOk);
   const jobOf = (kind) => Object.keys(JOBS).find((j) => JOBS[j].some(([k]) => k === kind));
@@ -258,6 +265,7 @@
     }
     const kind = tab, K = KINDS[kind];
     const rows = await Store.loadRecords([kind]);
+    if (kind === 'coaching' && window.Coach) await Coach.load().catch(() => null);
     const term = (q.q || '').trim().toLowerCase();
     const status = q.status === 'wait' ? 'pending' : q.status;
     const sText = (x) => (K.search ? K.search(x) : [x.title, who(x), ...Object.values(x.data || {})].join(' ')).toLowerCase();
@@ -402,6 +410,8 @@
 
   /* ---------------------------------------------------------------- summary tabs */
   const DASH = {
+    // โปรแกรมคิดคะแนนพัฒนาอย่างเข้ม (2 Jan 2027): js/coach.js
+    '@coach': (q) => (window.Coach ? Coach.page(q) : { html: '' }),
     async '@manpower'() {
       const [ppl, frames] = await Promise.all([Store.loadPeople(), Store.loadRecords(['frame', 'transfer'])]);
       const act = ppl.filter((x) => x.active);
@@ -486,7 +496,15 @@
     const full = F.t === 'textarea' || F.t === 'check' ? ' full' : '';
     const only = F.only ? ` data-only="${esc(F.n)}"` : '';
     let input;
-    if (F.t === 'person') {
+    if (F.lock && F.lock(x)) {
+      const shown = F.t === 'select' && F.o ? F.o[val] || val || '—' : val;
+      return `<div class="field${full}"><label>${esc(F.l)}</label><input class="input" value="${esc(shown)}" disabled><input type="hidden" name="${esc(F.n)}" value="${esc(val)}"><span class="help">${esc(F.lockNote || '')}</span></div>`;
+    }
+    if (F.t === 'staff') {
+      const list = [...dirById.values()].sort((a, b) => (a.first_name || '').localeCompare(b.first_name || '', 'th'));
+      const old = !val && F.legacy ? (x.data || {})[F.legacy] : '';
+      input = `<select class="select" name="${esc(F.n)}"${req}><option value="">— เลือกชื่อ —</option>${list.map((p) => `<option value="${esc(p.id)}"${p.id === val ? ' selected' : ''}>${esc(pname(p))}</option>`).join('')}</select>${old ? `<span class="help">บันทึกเดิม: ${esc(old)}</span>` : ''}`;
+    } else if (F.t === 'person') {
       if (!onJob(kind) && writeRule(kind) === 'self') return `<div class="field full"><label>${esc(F.l)}</label><input class="input" value="${esc(Store.me ? pname(Store.me) : Store.profile.name || '')}" disabled><span class="help">ยื่นในชื่อของคุณเอง</span></div>`;
       const list = [...dirById.values()].sort((a, b) => (a.first_name || '').localeCompare(b.first_name || '', 'th'));
       input = `<select class="select" name="person"${req}><option value="">— เลือกชื่อ —</option>${list.map((p) => `<option value="${esc(p.id)}"${p.id === val ? ' selected' : ''}>${esc(pname(p))}</option>`).join('')}</select>`;
@@ -518,6 +536,7 @@
         if ((x.files || []).length + files.length > 10) throw new Error('แนบได้ไม่เกิน 10 ไฟล์ต่อรายการ');
         if (K.fileReq && !(x.files || []).length && !files.length) throw new Error('แนบไฟล์' + K.name + 'ก่อนบันทึก');
         const p = { id: x.id || null, kind, seen: x.updated_at || null, data: {} };
+        (K.keep || []).forEach((k) => { if (x.data && x.data[k] != null && x.data[k] !== '') p.data[k] = x.data[k]; });
         K.fields.forEach((F) => {
           if (F.only && !F.only(v)) return;
           const val = F.t === 'check' ? !!form.elements[F.n].checked : (v[F.n] ?? '').toString().trim();
@@ -541,9 +560,10 @@
     const K = KINDS[x.kind];
     const val = (F) => {
       if (F.n === 'person') return who(x);
-      const v = ['title', 'd1', 'd2', 'num'].includes(F.n) ? x[F.n] : x.data[F.n];
+      const v = ['title', 'd1', 'd2', 'num'].includes(F.n) ? x[F.n] : x.data[F.n] ?? (F.legacy ? x.data[F.legacy] : null);
       if (v == null || v === '') return null;
       if (F.t === 'date') return dateTh(v);
+      if (F.t === 'staff') return pname(dirById.get(v)) || v;
       if (F.t === 'select') return (F.o && F.o[v]) || v;
       if (F.t === 'check') return v ? 'ครบ' : null;
       if (F.t === 'num') return Number(v).toLocaleString('th-TH');
@@ -575,7 +595,7 @@
     const K = KINDS[kind], X = await UI.loadXlsx();
     const rows = (Store.records[kind] || []).map((x) => {
       const o = {};
-      K.fields.forEach((F) => { const v = F.n === 'person' ? who(x) : ['title', 'd1', 'd2', 'num'].includes(F.n) ? x[F.n] : x.data[F.n]; o[F.l] = F.t === 'select' && F.o ? F.o[v] || v || '' : F.t === 'check' ? (v ? 'ครบ' : '') : v ?? ''; });
+      K.fields.forEach((F) => { const v = F.n === 'person' ? who(x) : ['title', 'd1', 'd2', 'num'].includes(F.n) ? x[F.n] : x.data[F.n]; o[F.l] = F.t === 'select' && F.o ? F.o[v] || v || '' : F.t === 'check' ? (v ? 'ครบ' : '') : F.t === 'staff' ? pname(dirById.get(v)) || (F.legacy ? x.data[F.legacy] : '') || '' : v ?? ''; });
       o['สถานะ'] = (K.st && K.st[x.status]) || STATUS[x.status][0]; o['บันทึกโดย'] = x.by_name || ''; o['ไฟล์แนบ'] = (x.files || []).length;
       return o;
     });
@@ -602,5 +622,6 @@
     },
   };
 
-  window.Records = { page, ACTIONS, visible, KINDS, JOBS, coverOf, newsSort, canRead, _test: { KIND_JOB, APPROVAL, latestLic, licState, missingLic, decWord, cardsFor: (k, r, b) => cardsFor(k, r, b), setDir: (d) => { dirById = new Map(d.map((p) => [p.id, p])); dirByUser = new Map(d.filter((p) => p.user_id).map((p) => [p.user_id, p])); }, readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
+  const names = { load: loadNames, pname, byId: (id) => dirById.get(id), all: () => [...dirById.values()], who: (x) => who(x) };
+  window.Records = { page, ACTIONS, visible, KINDS, JOBS, coverOf, newsSort, canRead, names, CRIT, _test: { KIND_JOB, APPROVAL, latestLic, licState, missingLic, decWord, cardsFor: (k, r, b) => cardsFor(k, r, b), setDir: (d) => { dirById = new Map(d.map((p) => [p.id, p])); dirByUser = new Map(d.filter((p) => p.user_id).map((p) => [p.user_id, p])); }, readRule, writeRule, nearest, daysTo, expiryCell, budgetBar, table: (k, l) => table(k, l), jobOf, fyOf } };
 })();
