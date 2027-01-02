@@ -24,6 +24,8 @@
     return { y, m, d, by: be(y) };
   }
   const fmtThai = (iso) => { const p = fromISO(iso); return p ? `${pad(p.d)}/${pad(p.m)}/${p.by}` : ''; };
+  // datetime-local value (YYYY-MM-DDTHH:mm[:ss]) → { iso, time }
+  const dtSplit = (v) => { const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(v == null ? '' : v)); return m ? { iso: m[1], time: m[2] } : { iso: '', time: '' }; };
 
   // accept: yyyy-mm-dd (ค.ศ., e.g. a paste) · d/m/byyyy, d-m-byyyy, d.m.byyyy (byyyy = พ.ศ. ≥ 2400) · "d <เดือน> byyyy"
   function parse(text) {
@@ -42,7 +44,7 @@
   }
   const inRange = (iso, min, max) => !!iso && !(min && iso < min) && !(max && iso > max);
 
-  const BEDate = { be, ce, toISO, fromISO, fmtThai, parse, inRange, valid, pad, MONTHS, MFULL, WD };
+  const BEDate = { be, ce, toISO, fromISO, fmtThai, dtSplit, parse, inRange, valid, pad, MONTHS, MFULL, WD };
   root.BEDate = BEDate;
 
   /* ---- DOM enhancer (browser only) ---- */
@@ -77,10 +79,10 @@
     el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.visibility = '';
   }
 
-  function openCalendar(anchor, native, onPick) {
+  function openCalendar(anchor, opts, onPick) {
     closeCal();
-    const min = native.getAttribute('min') || '', max = native.getAttribute('max') || '';
-    const selISO = fromISO(native.value) ? native.value : '';
+    const min = opts.min || '', max = opts.max || '';
+    const selISO = fromISO(opts.value) ? opts.value : '';
     const start = selISO || (inRange(todayISO(), min, max) ? todayISO() : (min || max || todayISO()));
     const sp = fromISO(start) || fromISO(todayISO());
     let vy = sp.y, vmo = sp.m;
@@ -161,15 +163,66 @@
     txt.addEventListener('input', () => showHint(''));
     btn.addEventListener('click', () => {
       if (cal && cal.anchor === wrap) { closeCal(); return; }
-      openCalendar(wrap, native, (iso) => { showHint(''); setISO(iso); txt.value = fmtThai(iso); txt.focus(); });
+      openCalendar(wrap, { value: native.value, min: native.getAttribute('min') || '', max: native.getAttribute('max') || '' }, (iso) => { showHint(''); setISO(iso); txt.value = fmtThai(iso); txt.focus(); });
     });
     wrap._beSync = () => { if (document.activeElement !== txt) txt.value = fmtThai(native.value); };
   }
 
+  // <input type="datetime-local"> → a พ.ศ. date text + calendar + a native time picker; native stays the ISO carrier (YYYY-MM-DDTHH:mm)
+  function upgradeDT(native) {
+    if (native.dataset.be) return;
+    native.dataset.be = '1';
+    const lblEl = native.id ? document.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(native.id) : native.id) + '"]') : null;
+    const aria = native.getAttribute('aria-label') || (lblEl ? lblEl.textContent.replace(/\*/g, '').trim() : '') || 'วันที่และเวลา';
+    native.classList.add('be-native'); native.setAttribute('tabindex', '-1'); native.setAttribute('aria-hidden', 'true');
+    const cur = dtSplit(native.value);
+    let dateISO = cur.iso;
+
+    const wrap = document.createElement('span'); wrap.className = 'bedate bedate-dt';
+    const txt = document.createElement('input');
+    txt.type = 'text'; txt.className = 'input be-text'; txt.setAttribute('inputmode', 'numeric'); txt.setAttribute('autocomplete', 'off');
+    txt.placeholder = 'วว/ดด/ปปปป'; txt.setAttribute('aria-label', aria + ' (วันที่)');
+    if (native.required) txt.setAttribute('aria-required', 'true');
+    if (native.disabled) txt.disabled = true;
+    txt.value = fmtThai(dateISO);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'be-btn'; btn.setAttribute('aria-label', 'เปิดปฏิทิน'); btn.innerHTML = CAL_SVG; if (native.disabled) btn.disabled = true;
+    const time = document.createElement('input');
+    time.type = 'time'; time.className = 'input be-time'; time.setAttribute('aria-label', aria + ' (เวลา)');
+    time.value = cur.time; if (native.disabled) time.disabled = true;
+    const hint = document.createElement('span'); hint.className = 'be-hint'; hint.hidden = true;
+    wrap.appendChild(txt); wrap.appendChild(btn); wrap.appendChild(time); wrap.appendChild(hint);
+    native.parentNode.insertBefore(wrap, native.nextSibling);
+
+    const showHint = (m) => { if (m) { hint.textContent = m; hint.hidden = false; txt.classList.add('be-bad'); } else { hint.hidden = true; txt.classList.remove('be-bad'); } };
+    const setNative = () => { const val = dateISO && time.value ? dateISO + 'T' + time.value : ''; if (native.value === val) return; native.value = val; native.dispatchEvent(new Event('input', { bubbles: true })); native.dispatchEvent(new Event('change', { bubbles: true })); };
+    const needTime = () => dateISO && !time.value ? 'กรุณาใส่เวลา' : '';
+    const commit = () => {
+      const raw = txt.value.trim();
+      const min = (native.getAttribute('min') || '').slice(0, 10), max = (native.getAttribute('max') || '').slice(0, 10);
+      if (!raw) { dateISO = ''; showHint(native.required ? 'กรุณาเลือกวันที่' : ''); setNative(); return; }
+      const iso = parse(raw);
+      if (!iso) { showHint('รูปแบบวันที่: วว/ดด/ปปปป (พ.ศ.)'); return; }
+      if (!inRange(iso, min, max)) { showHint(rangeMsg(min, max)); return; }
+      dateISO = iso; txt.value = fmtThai(iso); showHint(needTime()); setNative();
+    };
+    txt.addEventListener('blur', commit);
+    txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    txt.addEventListener('input', () => showHint(''));
+    time.addEventListener('input', () => { showHint(needTime()); setNative(); });
+    time.addEventListener('change', setNative);
+    btn.addEventListener('click', () => {
+      if (cal && cal.anchor === wrap) { closeCal(); return; }
+      openCalendar(wrap, { value: dateISO, min: (native.getAttribute('min') || '').slice(0, 10), max: (native.getAttribute('max') || '').slice(0, 10) }, (iso) => { dateISO = iso; txt.value = fmtThai(iso); showHint(needTime()); setNative(); (iso && !time.value ? time : txt).focus(); });
+    });
+    wrap._beSync = () => { const c = dtSplit(native.value); if (document.activeElement !== txt) { dateISO = c.iso; txt.value = fmtThai(c.iso); } if (document.activeElement !== time) time.value = c.time; };
+  }
+
+  const up = (el) => (el.type === 'datetime-local' ? upgradeDT : upgrade)(el);
   function enhance(r) {
     const root = r || document;
-    if (root.nodeType === 1 && root.matches && root.matches('input[type="date"]:not([data-be])')) upgrade(root);
-    if (root.querySelectorAll) root.querySelectorAll('input[type="date"]:not([data-be])').forEach(upgrade);
+    const sel = 'input[type="date"]:not([data-be]), input[type="datetime-local"]:not([data-be])';
+    if (root.nodeType === 1 && root.matches && root.matches(sel)) up(root);
+    if (root.querySelectorAll) root.querySelectorAll(sel).forEach(up);
   }
   function syncAll() { document.querySelectorAll('.bedate').forEach((w) => { if (w._beSync) w._beSync(); }); }
 

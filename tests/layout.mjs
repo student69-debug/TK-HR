@@ -75,6 +75,7 @@ function beProbe(win, where, out) {
   const wrap = dlg.querySelector('.bedate'); if (!wrap) return;
   const nat = wrap.previousElementSibling;
   if (!nat || !nat.classList.contains('be-native')) { out.push(where + ': bedate has no native input'); return; }
+  if (nat.type !== 'date') return; // datetime-local widgets are verified by dtProbe
   if (nat.getBoundingClientRect().width > 4) out.push(where + ': be-native not hidden');
   const txt = wrap.querySelector('.be-text');
   if (nat.value && txt.value !== B.fmtThai(nat.value)) out.push(where + ': be-text "' + txt.value + '" not synced to ' + nat.value);
@@ -92,6 +93,31 @@ function beProbe(win, where, out) {
     else { const day = cal.querySelector('.be-day[data-iso]:not(.be-off)'); if (day) { const iso = day.dataset.iso; day.click(); if (nat.value !== iso) out.push(where + ': picked ' + iso + ' → native "' + nat.value + '"'); } if (d.querySelector('.be-cal') && B.closeCal) B.closeCal(); }
   }
 }
+// bedate.js: <input type=datetime-local> becomes a พ.ศ. date + a time field; the hidden native carries ISO YYYY-MM-DDTHH:mm. Runs once, injects its own input.
+function dtProbe(win, out) {
+  const d = win.document, B = win.BEDate; if (!B || !B.enhance) { out.push('datetime-local: BEDate.enhance missing'); return; }
+  const nat = d.createElement('input'); nat.type = 'datetime-local'; nat.value = '2027-01-05T09:30'; d.body.appendChild(nat);
+  B.enhance(d); // idempotent upgrade
+  const done = () => { const w = nat.nextElementSibling; if (w && w.classList && w.classList.contains('bedate')) w.remove(); nat.remove(); };
+  if (!nat.classList.contains('be-native')) { out.push('datetime-local: native not upgraded'); done(); return; }
+  if (nat.getBoundingClientRect().width > 4) out.push('datetime-local: be-native not hidden');
+  const wrap = nat.nextElementSibling, txt = wrap && wrap.querySelector('.be-text'), time = wrap && wrap.querySelector('.be-time');
+  if (!txt || !time) { out.push('datetime-local: missing date/time field'); done(); return; }
+  if (txt.value !== '05/01/2570') out.push('datetime-local: date text "' + txt.value + '" (want 05/01/2570)');
+  if (time.value !== '09:30') out.push('datetime-local: time "' + time.value + '" (want 09:30)');
+  let fired = false; const onCh = () => { fired = true; }; nat.addEventListener('change', onCh);
+  txt.value = '20/02/2570'; txt.dispatchEvent(new win.Event('blur')); // typing a date keeps the time
+  if (nat.value !== '2027-02-20T09:30') out.push('datetime-local: typed date → native "' + nat.value + '" (want 2027-02-20T09:30)');
+  if (!fired) out.push('datetime-local: no change event after typing');
+  nat.removeEventListener('change', onCh);
+  time.value = '14:45'; time.dispatchEvent(new win.Event('input')); // changing the time keeps the date
+  if (nat.value !== '2027-02-20T14:45') out.push('datetime-local: changed time → native "' + nat.value + '"');
+  wrap.querySelector('.be-btn').click(); // picking from the calendar keeps the time
+  const cal = d.querySelector('.be-cal');
+  if (!cal) out.push('datetime-local: calendar did not open');
+  else { const day = cal.querySelector('.be-day[data-iso]:not(.be-off)'); if (day) { const iso = day.dataset.iso; day.click(); if (nat.value !== iso + 'T14:45') out.push('datetime-local: picked ' + iso + ' → native "' + nat.value + '"'); } if (d.querySelector('.be-cal') && B.closeCal) B.closeCal(); }
+  done();
+}
 (async () => {
   await new Promise((r) => f.addEventListener('load', r, { once: true }));
   const win = f.contentWindow;
@@ -99,6 +125,7 @@ function beProbe(win, where, out) {
   const out = [], seen = [];
   // a shot may open a dialog: '#/route!data-action'
   if (shot) { for (const act of shot.split('!').slice(1).filter(Boolean)) { const b = win.document.querySelector('[data-action="' + act.replace(/^[@+]/, '') + '"]'); if (b && act[0] === '@') b.scrollIntoView({ block: 'center' }); else if (b) { if (act[0] === '+') b.disabled = false; b.click(); } await sleep(1500); } await sleep(1200); return fetch('/result', { method: 'POST', body: JSON.stringify({ key, out, seen }) }); }
+  dtProbe(win, out); // <input type=datetime-local> is upgraded to พ.ศ. (the only one is งานสารบรรณ's "รับวันที่", a shared file we do not edit)
   const routes = as === 'admin' || as === 'officer' ? ['#/', '#/sb', '#/sb/new', '#/sb/mine', '#/sb/queue', '#/sb/in', '#/sb/reg', '#/sb?id=sbe3', '#/team', '#/team?q=การลา', '#/dev', '#/dev?tab=home&d=' + new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()), '#/dev?tab=train', '#/dev?tab=train&st=closed', '#/dev?tab=docs', '#/dev?tab=feedback', '#/dev?tab=admin', '#/dev?tab=admin&a=news', '#/dev?tab=admin&a=docs', '#/dev?tab=admin&a=feedback', '#/dev?tab=report', '#/dev?tab=report&rv=all', '#/dev?tab=report&rv=all&who=u4', '#/dev?tab=report&use=none', '#/dev?tab=admin&a=trash', '#/me', '#/people', '#/people?all=1', '#/people?type=teacher_gov', '#/people?active=no', '#/people?tab=history', '#/people?tab=trash', '#/admin', '#/admin?only=all', '#/intern', '#/intern?tab=list', '#/intern?tab=report', '#/intern?tab=help', '#/intern?tab=news', '#/intern?tab=report&rt=all', '#/intern?tab=report&rt=uni', '#/intern?tab=report&rt=cert', '#/intern?tab=report&rt=cert&rc=*', '#/intern?tab=work', '#/intern?tab=sign', '#/intern?tab=fb', '#/intern?tab=req', '#/intern?tab=docs', '#/intern?tab=codes', '#/intern?join=1', '#/intern?id=i5', '#/intern?watch=1', '#/intern?m=2026-11', '#/intern?leave=1', '#/intern?id=i4', '#/leave', '#/leave?tab=wait', '#/leave?tab=calendar', '#/leave?tab=all', '#/leave?tab=holidays', '#/leave?tab=att', '#/leave?tab=att-all', '#/leave?tab=att-all&who=69001', '#/leave?tab=scx-import', '#/leave?tab=scx-link', '#/r?k=employees', '#/r?k=license', '#/r?k=license&miss=1', '#/r?k=license&exp=soon', '#/pa', '#/pa?tab=list', '#/pa?tab=list&f=due', '#/pa?tab=rounds', '#/r?k=manpower', '#/r?k=develop', '#/r?k=rank', '#/r?k=decoration', '#/r?k=honor', '#/r?k=discipline', '#/r?k=evaluate', '#/r?k=evaluate&tab=@leavestat', '#/r?k=recruit', '#/r?k=recruit&tab=coaching', '#/r?k=recruit&tab=@coach', '#/r?k=recruit&tab=@coach&id=r14-0', '#/r?k=recruit&tab=@coach&id=r14-1&r=1', '#/r?k=recruit&tab=@coach&id=r14-2', '#/r?k=docs', '#/r?k=project', '#/r?k=supplies', '#/r?k=news', '#/r?k=welfare', '#/r?k=meeting', '#/r?k=guest', '#/r?k=manpower&tab=frame', '#/r?k=manpower&tab=transfer', '#/r?k=develop&tab=trip', '#/r?k=decoration&tab=@screen', '#/r?k=discipline&tab=discipline', '#/r?k=supplies&tab=supplies', '#/r?k=trip&tab=wait']
     : as === 'teacher' ? ['#/', '#/pa', '#/sb', '#/sb/new', '#/sb/mine', '#/sb?id=sbe1', '#/team', '#/dev', '#/dev?tab=home&d=' + new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date()), '#/dev?tab=train', '#/dev?tab=train&st=closed', '#/dev?tab=docs', '#/dev?tab=feedback', '#/dev?tab=feedback&f=topic', '#/dev?tab=report', '#/?f=honor', '#/me', '#/people', '#/people?q=สม', '#/intern', '#/intern?id=i0', '#/intern?tab=req', '#/intern?tab=docs', '#/intern?tab=help', '#/intern?tab=sign', '#/intern?tab=work', '#/leave', '#/leave?tab=att', '#/r?k=welfare', '#/r?k=develop', '#/r?k=news', '#/r?k=honor'] : as === 'intern' ? ['#/intern', '#/intern?v=checkin', '#/intern?v=checkin&k=out', '#/intern?v=cal', '#/intern?v=eval', '#/intern?v=work', '#/intern?v=bogus'] : [''];
   const off = as === 'admin' || as === 'officer';

@@ -2282,6 +2282,10 @@ test('Buddhist-era date helpers (bedate.js, 2 Jan 2027)', () => {
   assert.ok(!B.inRange('2027-02-05', '2027-01-01', '2027-01-31'));
   assert.ok(!B.inRange('2026-12-31', '2027-01-01', ''));
   assert.ok(B.inRange('2027-06-01', '', '')); // no bounds = always in range
+  { const s = B.dtSplit('2027-01-05T09:30'); assert.deepEqual([s.iso, s.time], ['2027-01-05', '09:30']); } // datetime-local → date + time
+  { const s = B.dtSplit('2027-01-05T09:30:00'); assert.deepEqual([s.iso, s.time], ['2027-01-05', '09:30']); } // seconds ignored
+  { const s = B.dtSplit(''); assert.deepEqual([s.iso, s.time], ['', '']); }
+  { const s = B.dtSplit('2027-01-05'); assert.deepEqual([s.iso, s.time], ['', '']); } // date only = not a datetime-local value
   assert.equal(B.MONTHS.length, 13);
 });
 
