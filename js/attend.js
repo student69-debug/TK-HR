@@ -579,11 +579,14 @@
   // the calendar + fiscal-year totals + leaves of one code (own, or a reader's person detail)
   let att = { code: null, days: new Map(), list: null, range: null, last: null };
   async function personView(code, q, back) {
-    const today = bkk(), m = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.m || '') ? q.m : today.slice(0, 7);
+    const today = bkk(), hasM = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.m || '');
     const cur = fyOf(today), fy = Math.max(cur - 4, Math.min(Number(q.fy) || cur, cur));
     const [a, b] = fyRange(fy, today);
-    const [days, sum, leaves] = await Promise.all([Store.scxDays(m + '-01', monthEnd(m), code), Store.scxSummary(a, b), Store.scxLeavesOf(code, a, b)]);
+    const [sum, leaves] = await Promise.all([Store.scxSummary(a, b), Store.scxLeavesOf(code, a, b)]);
     const p = (sum.people || []).find((x) => x.code === code) || null;
+    // first view (no month chosen): open the calendar on the latest month that has data, not an empty current month
+    const m = hasM ? q.m : (sum.last_day && sum.last_day.slice(0, 7) < today.slice(0, 7) ? sum.last_day.slice(0, 7) : today.slice(0, 7));
+    const days = await Store.scxDays(m + '-01', monthEnd(m), code);
     att = { ...att, code, days: new Map(days.map((r) => [r.day, r])) };
     const keep = back ? rangeQuery(q, { who: code }) : { tab: 'att' };
     const base = '#/leave?' + new URLSearchParams({ ...keep, fy: String(fy) }).toString() + '&';

@@ -9,7 +9,7 @@ vm.runInContext(fs.readFileSync(new URL('../js/hrlib.js', import.meta.url), 'utf
 const HR = ctx.HR;
 const main = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
 const store = fs.readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
-const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // normalise CRLF so \n-anchored assertions match on Windows checkouts
 
 let pass = 0, fail = 0;
 let chain = Promise.resolve();  // async tests run one after another (they may share stubs)
