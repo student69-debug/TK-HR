@@ -542,7 +542,7 @@
   // the day dialog; leaves = that day's SCX leaves (null = not read yet: the row's own leave is shown)
   function dayHtml(r, leaves, today = bkk()) {
     const open = (r.flags || []).includes('partial'), now = r.day === today || open;
-    const t = (time, dev, miss) => (time ? `${esc(time)} น.${dev ? ` <span class="muted small">${esc(dev)}</span>` : ''}` : esc(miss));
+    const t = (time, dev, miss) => (time ? `<span class="nowrap">${esc(time)} น.</span>${dev ? ` <span class="muted small">· ${esc(dev)}</span>` : ''}` : esc(miss));
     let lv = '';
     if (leaves && leaves.length) lv = `<ul class="at-lvlist">${leaves.map((l) => `<li>${leaveLine(l)}</li>`).join('')}</ul>`;
     else if (r.lv_form) lv = `<ul class="at-lvlist"><li><b>${esc(lvName(r.lv_kind))}</b> · ${esc(r.lv_form)} · ตามใบลา ${esc(lvAmount(r.lv_amt, r.lv_unit, r.lv_form))}</li></ul>`;

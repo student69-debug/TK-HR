@@ -29,6 +29,9 @@
 .kv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;padding:4px 20px 16px}
 .kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--ink-100)}
 .kv b{font-weight:500;overflow-wrap:anywhere}
+.dialog:not(.lg) .kv-grid{grid-template-columns:minmax(0,1fr)}
+.dialog:not(.lg) .hr-kv-dialog>.kv:last-child{border-bottom:0}
+@media (min-width:641px){.dialog.sm .kv{grid-template-columns:110px minmax(0,1fr)}}
 .hr-edu{margin:0;padding:14px 20px 16px 40px;display:grid;gap:6px}
 .hr-edu-row{display:grid;grid-template-columns:140px repeat(3,minmax(0,1fr)) 110px 36px;gap:8px;margin-bottom:8px;align-items:center}
 
