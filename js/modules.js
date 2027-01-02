@@ -27,9 +27,9 @@
     { id: 'self', icon: 'user-round', title: 'บริการตนเอง', items: [
       { k: 'me', route: 'me', icon: 'id-card', label: 'ข้อมูลของฉัน' },
       { k: 'leave', route: 'leave', icon: 'calendar-x', label: 'งานการลา', plan: [
-        'ยื่นใบลาออนไลน์: ลาป่วย ลากิจ ลาคลอด ลาอุปสมบท ฯลฯ พร้อมแนบไฟล์',
-        'อนุมัติตามลำดับขั้น · ปฏิทินคนลาประจำวัน · คำนวณยอดวันลาสะสม',
-        'ส่งสถิติการลาให้งานประเมินผล / เลื่อนขั้นเงินเดือนอัตโนมัติ'] },
+        'มา-ลา-สาย จาก School Connex: ของฉัน และภาพรวมทั้งหมด พร้อมยอดรายเดือน / ปีงบประมาณ',
+        'ปฏิทินการลา (จำนวนคนลาแต่ละวัน) · สรุปการลา · วันหยุดราชการ',
+        'นำเข้าจาก School Connex (ไฟล์ หรือวางข้อความรายวัน) · จับคู่รหัส'] },
       // user, 15 Dec 2026: the old THK HUMAN site moved here (js/develop.js, #/dev); the older hours / trip registers stay at #/r?k=develop (not in the menu)
       { k: 'develop', route: 'dev', icon: 'graduation-cap', label: 'งานพัฒนาข้าราชการครูและบุคลากรทางการศึกษา' },
     ] },

@@ -100,9 +100,9 @@
     if (parsed.leave) parsed.leave.rows.forEach((r) => { if (!all.has(r.c)) all.set(r.c, [r.c, '', '']); });
     return [...all.values()].filter(([c]) => !linked.has(c));
   }
-  function checkHtml(parsed, existing) {
+  function checkHtml(parsed, existing, today = bkk()) {
     const { time, leave } = parsed;
-    const g = guard(parsed, existing);
+    const g = guard(parsed, existing, today);
     const sk = skippedOf(parsed), un = unlinked(parsed, existing);
     let out = '';
     if (time) {
@@ -242,6 +242,13 @@
         <div class="field"><label for="scx-file">ไฟล์เวลาเข้า-ออก และ / หรือไฟล์ใบลา (.xlsx เลือกพร้อมกันได้ 2 ไฟล์)</label><input class="input" type="file" id="scx-file" accept=".xlsx" multiple></div>
         <p class="muted small">ส่งออกจาก School Connex แบบทุกแผนก ${last ? `เริ่มจากวันที่นำเข้าล่าสุด (<b>${esc(dateTh(last))}</b> · ทับ 1 วัน)` : 'ช่วงต้นเดือน'} ถึงวันนี้ นำเข้าซ้ำได้ · วันที่ส่งออกระหว่างวันจะขึ้น "ข้อมูลวันนี้ยังไม่ครบ" จนกว่าจะนำเข้าครั้งถัดไป</p></div></div>
       <div id="scx-check"></div><div id="scx-result" role="status" aria-live="polite"></div>
+      <div class="card"><div class="card-head"><h3>${icon('clipboard-paste', 'i16')} วางข้อความรายวัน (pattern)</h3></div><div class="card-body">
+        <p class="muted small">บรรทัดละ 1 คน เรียงคอลัมน์: <b>วันที่ · รหัส(5 หลัก) · เวลามา · เครื่องเข้า · เวลากลับ · เครื่องออก · ประเภทการลา · รายละเอียด(ไม่บันทึก)</b><br>
+          คั่นด้วย Tab (วางจาก Excel) หรือ | ได้ · วันที่ = 10/11/2569 หรือ 2026-11-10 · เวลาเว้นว่างหรือ "-" ได้ · มาสายคำนวณจาก 08:00 ให้อัตโนมัติ · ควรวางให้ครบทุกคนของวันนั้น (คนที่ไม่อยู่ในรายการจะถือว่าไม่พบการสแกน)</p>
+        <div class="field"><textarea class="textarea" id="scx-pat" rows="6" aria-label="วางข้อความรายวัน" placeholder="10/11/2569	69001	08:05	ประตู1	16:20	ประตู1
+10/11/2569	69002				ลาป่วย"></textarea></div>
+        <p><button type="button" class="btn blue" data-action="scx-pat-check">${icon('list-checks', 'i16')} ตรวจข้อมูล</button></p></div></div>
+      <div id="scx-pat-check"></div><div id="scx-pat-result" role="status" aria-live="polite"></div>
       <div class="card"><div class="card-head"><h3>${icon('history', 'i16')} การนำเข้าล่าสุด</h3></div><div id="scx-history">${historyTable(list)}</div></div>`;
     const after = () => {
       const file = el('scx-file');
@@ -249,6 +256,10 @@
       el('scx-check').addEventListener('input', (e) => {
         const btn = el('scx-check').querySelector('[data-action="scx-confirm"]');
         if (e.target.id === 'scx-typed' && btn) btn.disabled = e.target.value.trim() !== WORD;
+      });
+      el('scx-pat-check').addEventListener('input', (e) => {
+        const btn = el('scx-pat-check').querySelector('[data-action="scx-pat-confirm"]');
+        if (e.target.id === 'scx-pat-typed' && btn) btn.disabled = e.target.value.trim() !== WORD;
       });
     };
     return { html, after };
@@ -770,10 +781,151 @@
     d.form.querySelector('[data-att-print]').addEventListener('click', () => printSheet(html));
   }
 
-  // {html, after} for the tabs att, att-all, scx-import, scx-link (js/leave.js decides who sees which; the database returns only what the person may read)
+  /* ---- นำเข้าแบบ pattern (วางข้อความรายวัน): ต่อบรรทัด = วัน+รหัส → สแกน + ใบลา 1 วัน (ถ้ามีประเภทลา) ---- */
+  let patReady = null, patPicked = 0;
+  function patCheckHtml(parsed, linkedSet, known) {
+    const rows = parsed.rows, days = [...new Set(rows.map((r) => r.d))].sort();
+    const scans = rows.filter((r) => r.i || r.o).length, lv = rows.filter((r) => r.lk);
+    const byKind = new Map();
+    lv.forEach((r) => byKind.set(r.lk, (byKind.get(r.lk) || 0) + 1));
+    const codes = [...new Set(rows.map((r) => r.c))], un = codes.filter((c) => !linkedSet.has(c)), sk = parsed.skipped;
+    const few = known > 0 && codes.length < known * 0.9;
+    let out = `<div class="kv-grid hr-kv-dialog">${kv('วัน', `${days.length} วัน (${dateTh(days[0])}${days.length > 1 ? ' – ' + dateTh(days.at(-1)) : ''})`)}
+      ${kv('บุคลากร', fmt(codes.length) + ' คน')}${kv('สแกน', fmt(scans) + ' แถว')}${kv('ใบลา', fmt(lv.length) + ' ใบ')}</div>`;
+    if (byKind.size) out += table(['ประเภทการลา', 'จำนวน'], [...byKind].sort().map(([k, n]) => [k, fmt(n)]));
+    out += un.length ? `<div class="notice warn">${icon('link', 'i16')}<span>ยังไม่จับคู่กับทะเบียน <b>${fmt(un.length)}</b> รหัส (นำเข้าได้ก่อน) · <a href="#/leave?tab=scx-link">ไปหน้าจับคู่รหัส</a></span></div>${table(['รหัสที่ยังไม่จับคู่'], un.map((c) => [c]))}` : '';
+    if (sk.length) out += `<h4>แถวที่ข้าม</h4>${table(['แถวที่', 'เหตุผล'], sk.map((s) => [s.row, s.why]))}`;
+    if (few) out += `<div class="notice warn">${icon('triangle-alert', 'i16')}<span>วางมา ${fmt(codes.length)} คน แต่ระบบมี ${fmt(known)} รหัส · วางครบทุกคนของวันนั้นหรือยัง (คนที่ไม่อยู่ในรายการจะถือว่าไม่พบการสแกน)</span></div>`;
+    patReady.needTyped = few;
+    if (few) out += `<div class="field"><label for="scx-pat-typed">ตรวจคำเตือนแล้วยังต้องการนำเข้า ให้พิมพ์ "${WORD}"</label><input class="input" id="scx-pat-typed" autocomplete="off"></div>`;
+    return `<div class="card"><div class="card-head"><h3>${icon('list-checks', 'i16')} ตรวจก่อนนำเข้า</h3></div><div class="card-body">${out}
+      <p><button type="button" class="btn green" data-action="scx-pat-confirm"${few ? ' disabled' : ''}>${icon('upload', 'i16')} ยืนยันนำเข้า</button></p></div></div>`;
+  }
+  async function patCheck() {
+    const ta = el('scx-pat'), text = ta ? ta.value : '', mine = ++patPicked;
+    patReady = null;
+    show('scx-pat-result', '');
+    if (!text.trim()) { show('scx-pat-check', ''); return; }
+    show('scx-pat-check', notice('', 'loader', 'กำลังตรวจ…'));
+    try {
+      const parsed = SCX.parsePattern(text);
+      if (!parsed.rows.length) { show('scx-pat-check', notice('danger', 'circle-alert', `ไม่มีแถวที่อ่านได้${parsed.skipped.length ? table(['แถวที่', 'เหตุผล'], parsed.skipped.map((s) => [s.row, s.why])) : ''}`)); return; }
+      const [codes, sum] = await Promise.all([Store.scxCodes(), Store.scxSummary(bkk(), bkk())]);
+      if (mine !== patPicked) return;
+      patReady = { rows: parsed.rows, needTyped: false };
+      show('scx-pat-check', patCheckHtml(parsed, new Set((sum.people || []).filter((p) => p.linked).map((p) => p.code)), (codes || []).length));
+    } catch (e) { if (mine === patPicked) show('scx-pat-check', notice('danger', 'circle-alert', esc(errText(e)))); }
+  }
+  async function patConfirm() {
+    const job = patReady;
+    if (!job) return;
+    const typed = el('scx-pat-typed');
+    if (job.needTyped && (!typed || typed.value.trim() !== WORD)) { toast(`ยังไม่ได้พิมพ์คำว่า "${WORD}"`); return; }
+    patReady = null;
+    show('scx-pat-check', '');
+    show('scx-pat-result', notice('', 'loader', 'กำลังบันทึก…'));
+    try {
+      const out = await Store.scxImportPattern(job.rows);
+      show('scx-pat-result', notice('success', 'circle-check', `บันทึกแล้ว · ${fmt(out.days)} วัน · ${fmt(out.scans)} สแกน · ${fmt(out.leaves)} ใบลา · ${fmt(out.people)} คน`));
+      toast('นำเข้าแล้ว');
+      const ta = el('scx-pat'); if (ta) ta.value = '';
+    } catch (e) { show('scx-pat-result', notice('danger', 'circle-alert', esc(errText(e)))); toast('นำเข้าไม่สำเร็จ: ' + errText(e)); }
+    try { show('scx-history', historyTable(await Store.scxImports())); } catch (e) { /* the list stays */ }
+  }
+
+  /* ---- ปฏิทินการลา (readers): a month grid with the count of people on SCX leave per day; tap a day = the names ---- */
+  let lcal = { m: null, leaves: [], nameOf: new Map() };
+  function leaveCalHtml(m, byDay, today) {
+    const first = new Date(m + '-01T00:00:00Z'), n = Number(monthEnd(m).slice(8)), base = '#/leave?tab=leave-cal&';
+    const cells = '<span class="ic-day blank" aria-hidden="true"></span>'.repeat(first.getUTCDay()) + Array.from({ length: n }, (_, i) => {
+      const k = m + '-' + String(i + 1).padStart(2, '0'), cnt = (byDay.get(k) || new Set()).size, wd = new Date(k + 'T00:00:00Z').getUTCDay();
+      const cls = `ic-day${cnt ? ' has leave' : ''}${k === today ? ' today' : ''}${wd === 0 || wd === 6 ? ' we' : ''}`;
+      if (!cnt) return `<span class="${cls}"><b>${i + 1}</b></span>`;
+      return `<button type="button" class="${cls}" data-action="leave-cal-day" data-day="${esc(k)}" aria-label="${esc(dateTh(k))} · ลา ${cnt} คน"><b>${i + 1}</b><i class="ic-cdot" aria-hidden="true"></i><small>${cnt} คน</small></button>`;
+    }).join('');
+    return `<div class="ic-head"><h3>ปฏิทินการลา</h3><div class="ic-nav"><a class="icon-btn" href="${esc(base + 'm=' + shiftM(m, -1))}" aria-label="เดือนก่อน">${icon('chevron-left')}</a>
+        <b>${esc(thMonth(m))}</b><a class="icon-btn" href="${esc(base + 'm=' + shiftM(m, 1))}" aria-label="เดือนถัดไป">${icon('chevron-right')}</a></div></div>
+      <div class="ic-grid">${WD.map((w, i) => `<span class="ic-wd${i === 0 || i === 6 ? ' we' : ''}">${w}</span>`).join('')}${cells}</div>
+      <div class="ic-foot"><span class="muted small">ตัวเลข = จำนวนคนที่มีใบลา (จาก School Connex) ครอบคลุมวันนั้น · กดวันเพื่อดูรายชื่อ</span></div>`;
+  }
+  async function leaveCalTab(q) {
+    const today = bkk(), m = /^\d{4}-\d{2}$/.test(q.m || '') ? q.m : today.slice(0, 7);
+    const [codes, leaves] = await Promise.all([Store.scxCodes(), Store.scxLeavesInRange(m + '-01', monthEnd(m))]);
+    const byDay = new Map();
+    for (const l of leaves) for (let d = l.d1 > m + '-01' ? l.d1 : m + '-01', end = l.d2 < monthEnd(m) ? l.d2 : monthEnd(m); d <= end; d = addDays(d, 1)) {
+      if (!byDay.has(d)) byDay.set(d, new Set());
+      byDay.get(d).add(l.code);
+    }
+    lcal = { m, leaves, nameOf: new Map((codes || []).map((x) => [x.code, x.name])) };
+    const total = new Set(leaves.filter((l) => l.d1 <= today && l.d2 >= today).map((l) => l.code)).size;
+    return { html: `${Store.scxMissing ? notice('warn', 'database', 'ฐานข้อมูลยังไม่ได้ติดตั้งระบบมา-ลา-สาย') : ''}
+      <div class="grid g4">${stat('calendar-x', 'ลาวันนี้', total, 'คน', 'amber', dateTh(today))}</div>
+      <div class="card ic-cal">${leaveCalHtml(m, byDay, today)}</div>` };
+  }
+  function leaveCalDay(btn) {
+    const day = btn.dataset.day, list = (lcal.leaves || []).filter((l) => l.d1 <= day && l.d2 >= day)
+      .sort((a, b) => (lcal.nameOf.get(a.code) || a.code).localeCompare(lcal.nameOf.get(b.code) || b.code, 'th'));
+    const body = list.length ? `<ul class="at-lvlist">${list.map((l) => `<li><b>${esc(lcal.nameOf.get(l.code) || l.code)}</b> · ${esc(lvName(l.kind))}${l.form ? ' · ' + esc(l.form) : ''} · <span class="nowrap">${esc(l.d1 === l.d2 ? dateTh(l.d1) : rangeTh(l))}</span></li>`).join('')}</ul>`
+      : UI.empty('ไม่มีคนลาในวันนี้', 'calendar-check');
+    UI.dialog({ title: 'คนลา · ' + dateTh(day), size: 'sm', cancelLabel: 'ปิด', body: `<p class="muted small">${esc(fmt(new Set(list.map((l) => l.code)).size))} คน</p>${body}` });
+  }
+
+  /* ---- สรุปการลา (readers): leave days per kind per person, from the imported SCX leaves (Store.scxSummary) ---- */
+  let lsum = { list: [], range: null, kinds: [] };
+  const leaveDaysScx = (p) => Object.values(p.leave || {}).reduce((s, v) => s + Number(v || 0), 0);
+  const sumHref = (q, over = {}) => {
+    const v = { tab: 'leave-sum' };
+    for (const k of ['r', 'q', 'dept']) if (q[k]) v[k] = q[k];
+    for (const [k, x] of Object.entries(over)) { if (x) v[k] = x; else delete v[k]; }
+    return '#/leave?' + new URLSearchParams(v).toString();
+  };
+  async function leaveSumTab(q) {
+    const today = bkk(), R = rangeOf(q, today), sum = await Store.scxSummary(R.d1, R.d2);
+    const people = (sum.people || []).filter((p) => leaveDaysScx(p) > 0 || Number(p.leave_hours) > 0);
+    const term = findKey(q.q);
+    const list = people.filter((p) => (!q.dept || p.dept === q.dept) && (!term || findKey(`${p.name} ${p.code}`).includes(term)));
+    const kinds = [...new Set(people.flatMap((p) => Object.keys(p.leave || {})))].sort((a, b) => a.localeCompare(b, 'th'));
+    const tot = {}; let totHours = 0, totDays = 0;
+    list.forEach((p) => { Object.entries(p.leave || {}).forEach(([k, v]) => { tot[k] = (tot[k] || 0) + Number(v); totDays += Number(v); }); totHours += Number(p.leave_hours || 0); });
+    const depts = [...new Set((sum.people || []).map((p) => p.dept).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+    lsum = { list, range: R, kinds };
+    const chip = (k, label) => `<a class="chip${R.key === k ? ' on' : ''}" href="${esc(sumHref(q, { r: k === 'month' ? '' : k }))}">${esc(label)}</a>`;
+    const totCards = `<div class="kv-grid hr-kv-dialog">${kv('ลารวม', num(totDays) + ' วันทำการ')}${Object.entries(tot).sort((a, b) => a[0].localeCompare(b[0], 'th')).map(([k, v]) => kv(lvName(k), num(v) + ' วัน')).join('')}${totHours ? kv('ลาเป็นชั่วโมง', num(totHours) + ' ชม.') : ''}</div>`;
+    const rows = list.map((p) => `<tr><td><b>${esc(p.name || '—')}</b><div class="muted small">${esc(p.code)}${p.linked === false ? ' · ยังไม่จับคู่' : ''}</div></td>
+      <td><div class="hr-cellw">${esc(p.dept || '—')}</div></td><td class="num">${esc(num(leaveDaysScx(p)))}</td><td class="num">${esc(num(p.leave_hours || 0))}</td>
+      <td><div class="hr-cellw">${esc(leaveText(p) || '—')}</div></td></tr>`).join('');
+    return { html: `${Store.scxMissing ? notice('warn', 'database', 'ฐานข้อมูลยังไม่ได้ติดตั้งระบบมา-ลา-สาย') : ''}
+      <div class="chips no-print">${chip('month', 'เดือนนี้')}${chip('prev', 'เดือนก่อน')}${chip('fy', 'ปีงบประมาณนี้')}</div>
+      <p class="muted small">${esc(dateTh(R.d1))} – ${esc(dateTh(R.d2))} · นับเฉพาะวันทำการ · ข้อมูลล่าสุดถึง ${esc(sum.last_day ? dateTh(sum.last_day) : 'ยังไม่มีการนำเข้า')}</p>
+      <div class="card"><div class="card-head"><h3>${icon('chart-bar', 'i16')} สรุปการลา (จาก School Connex)</h3></div><div class="card-body">${totCards}</div></div>
+      <div class="card"><form class="toolbar no-print" data-filter><input type="hidden" name="tab" value="leave-sum">${q.r ? `<input type="hidden" name="r" value="${esc(q.r)}">` : ''}
+          <select class="select" name="dept" aria-label="แผนก"><option value="">ทุกแผนก / กลุ่มสาระ</option>${depts.map((d) => `<option value="${esc(d)}"${d === q.dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select>
+          <input class="input" name="q" placeholder="ค้นหาชื่อหรือรหัส" value="${esc(q.q || '')}" aria-label="ค้นหา"><span class="muted small">พบ ${esc(fmt(list.length))} คน</span></form>
+        <div class="at-bar no-print"><button type="button" class="btn green" data-action="leave-sum-xlsx">${icon('file-down', 'i16')} ส่งออก Excel</button></div>
+        ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ-สกุล</th><th>แผนก / กลุ่มสาระ</th><th>ลารวม (วันทำการ)</th><th>ลาเป็นชั่วโมง (ชม.)</th><th>รายละเอียด</th></tr></thead><tbody>${rows}</tbody></table></div>` : UI.empty('ไม่มีการลาในช่วงนี้', 'calendar-check')}</div>`,
+      after: () => { if (window.App) App.bindFilter('#/leave'); } };
+  }
+  async function leaveSumXlsx(btn) {
+    const { list, range: R, kinds } = lsum;
+    if (!list || !R) return;
+    if (btn) btn.disabled = true;
+    try {
+      const X = await UI.loadXlsx();
+      const head = ['รหัส', 'ชื่อ-สกุล', 'แผนก / กลุ่มสาระ', ...kinds.map((k) => lvName(k) + ' (วัน)'), 'ลาเป็นชั่วโมง (ชม.)', 'ลารวม (วันทำการ)'];
+      const aoa = [head, ...list.map((p) => [p.code, p.name || '', p.dept || '', ...kinds.map((k) => Number((p.leave || {})[k] || 0)), Number(p.leave_hours || 0), leaveDaysScx(p)])];
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(aoa), 'สรุปการลา');
+      X.writeFile(wb, `สรุปการลา ${R.d1} ถึง ${R.d2}.xlsx`);
+    } catch (e) { toast('ส่งออกไม่สำเร็จ: ' + errText(e)); }
+    if (btn) btn.disabled = false;
+  }
+
+  // {html, after} for the tabs att, att-all, leave-cal, leave-sum, scx-import, scx-link (js/leave.js decides who sees which; the database returns only what the person may read)
   async function tab(q) {
     if (q.tab === 'scx-import') return importTab();
     if (q.tab === 'scx-link') return linkTab();
+    if (q.tab === 'leave-cal') return Store.leaveReader() ? leaveCalTab(q) : { html: `<div class="card">${notice('warn', 'lock', 'เฉพาะงานการลาและผู้ได้รับสิทธิ์')}</div>` };
+    if (q.tab === 'leave-sum') return Store.leaveReader() ? leaveSumTab(q) : { html: `<div class="card">${notice('warn', 'lock', 'เฉพาะงานการลาและผู้ได้รับสิทธิ์')}</div>` };
     if (q.tab === 'att-all') {
       if (!Store.leaveReader()) return { html: `<div class="card">${notice('warn', 'lock', 'ไม่มีสิทธิ์ดูภาพรวมมา-ลา-สาย (เฉพาะงานการลาและผู้ได้รับสิทธิ์)')}</div>` };
       return /^\d{5}$/.test(q.who || '') ? personView(q.who, q, true) : overview(q);
@@ -784,8 +936,10 @@
   }
 
   const ACTIONS = { 'scx-confirm': () => confirmImport(), 'scx-link-confirm': confirmLinks, 'scx-unlink': unlink, 'scx-off-add': offAdd, 'scx-off-del': offDelete,
-    'att-day': openDay, 'att-xlsx': exportXlsx, 'att-print': printDialog };
+    'att-day': openDay, 'att-xlsx': exportXlsx, 'att-print': printDialog,
+    'scx-pat-check': () => patCheck(), 'scx-pat-confirm': () => patConfirm(), 'leave-cal-day': leaveCalDay, 'leave-sum-xlsx': leaveSumXlsx };
 
   window.Attend = { tab, ACTIONS, _test: { guard, removals, chunks, validate, checkHtml, send, choose, pairsOf, linkError, dupHtml, linkConfirmHtml, view: () => view,
-    STATUS, HEADS, personRow, fyRange, fyOf, rangeOf, dayLabel, cellSub, cellCls, dayHtml, lvAmount, calHtml, totalsHtml, printHtml, dateReady, summaryAoa, dayRow, FILT } };
+    STATUS, HEADS, personRow, fyRange, fyOf, rangeOf, dayLabel, cellSub, cellCls, dayHtml, lvAmount, calHtml, totalsHtml, printHtml, dateReady, summaryAoa, dayRow, FILT,
+    patCheckHtml, leaveCalHtml, leaveSumTab, leaveDaysScx, patReady: () => patReady } };
 })();

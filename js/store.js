@@ -666,6 +666,8 @@
     // one call replaces the days d1..d2 (≤ 63 days, ≤ 3,000 rows): a longer file is split into day ranges by the caller, never by rows
     async scxImportScans(d1, d2, rows, codes) { const r = check(await sb.rpc('hr_scx_import_scans', { p_d1: d1, p_d2: d2, p_rows: rows, p_codes: codes })); this.scxCodeRows = null; return r; },
     async scxImportLeaves(d1, d2, rows) { return check(await sb.rpc('hr_scx_import_leaves', { p_d1: d1, p_d2: d2, p_rows: rows })); },
+    // paste-pattern daily entry: one line per person-day (scan + optional full-day leave); the database replaces the pasted days
+    async scxImportPattern(rows) { const r = check(await sb.rpc('hr_scx_import_pattern', { p_rows: rows })); this.scxCodeRows = null; return r; },
     async scxLink(pairs) {
       const n = check(await sb.rpc('hr_scx_link', { p: pairs }));
       this.people = null;

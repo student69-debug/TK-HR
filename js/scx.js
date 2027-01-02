@@ -121,6 +121,52 @@
     return { d1, d2, rows: out, skipped };
   }
 
+  // manual daily paste (one line per person-day, date first):
+  // วันที่ - รหัส(5) - เวลามา - เครื่องเข้า - เวลากลับ - เครื่องออก - ประเภทการลา - [รายละเอียด(ไม่อ่าน)]
+  // separator tab (from a sheet) else | else - (with "-" the date must be dd/mm/yyyy); a header line on row 1 is skipped.
+  // late is computed here from เวลามา vs 08:00 (the paste has no late field). The detail column is never read.
+  function patDate(s) {
+    s = String(s ?? '').trim();
+    let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (m) return iso(+m[1], +m[2], +m[3]);
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+    if (!m) return '';
+    const y = +m[3];
+    return iso(y >= 2400 ? y - 543 : y, +m[2], +m[1]);
+  }
+  const lateFrom = (hhmm) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+    return m ? Math.min(600, Math.max(0, +m[1] * 60 + +m[2] - 480)) : 0;
+  };
+  const splitPat = (line) => (line.includes('\t') ? line.split('\t') : line.includes('|') ? line.split('|') : line.split('-'));
+  function parsePattern(text) {
+    const out = [], skipped = [], seen = new Set();
+    const lines = String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    lines.forEach((line, k) => {
+      const skip = (why) => skipped.push({ row: k + 1, why });
+      const p = splitPat(line).map((s) => s.trim());
+      const d = patDate(p[0]);
+      if (!d) { if (k > 0) skip('วันที่ไม่ถูกต้อง'); return; }  // a header line on the first row is skipped silently
+      const c = p[1];
+      if (!/^\d{5}$/.test(c)) return skip('รหัสไม่ถูกต้อง (ต้อง 5 หลัก)');
+      const i = clock(p[2] ?? ''), o = clock(p[4] ?? '');
+      if (i === undefined || o === undefined) return skip('เวลาไม่ถูกต้อง (ใช้ HH:MM)');
+      const lk = String(p[6] ?? '').slice(0, 60).trim();
+      if (!i && !o && !lk) return skip('ไม่มีทั้งเวลาและการลา');
+      if (seen.has(c + d)) return skip('รหัสและวันที่ซ้ำกัน');
+      seen.add(c + d);
+      const row = { c, d };
+      if (i) { row.i = i; row.lm = lateFrom(i); }
+      if (o) row.o = o;
+      const di = device(p[3] ?? ''), dout = device(p[5] ?? '');
+      if (di) row.di = di;
+      if (dout) row.do = dout;
+      if (lk) row.lk = lk;
+      out.push(row);
+    });
+    return { rows: out, skipped, codes: [...new Set(out.map((r) => r.c))].map((c) => ({ c, n: '', dp: '' })) };
+  }
+
   const PREFIX = /^(ว่าที่\s*(ร้อยตรี|ร\.\s*ต\.)\s*(\(หญิง\)|หญิง)?|นางสาว|นาง|นาย|น\.ส\.|ดร\.|(mrs|mr|miss|ms)(?![a-z])\.?)\s*/i;
   function norm(name, strip = true) {
     return String(name ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
@@ -173,5 +219,5 @@
     return codes.map(({ c }) => res.get(c) || { c, id: null, how: 'none', ids: [] });
   }
 
-  window.SCX = { detect, thaiDate, dmy, parseTime, parseLeave, norm, suggest };
+  window.SCX = { detect, thaiDate, dmy, parseTime, parseLeave, parsePattern, norm, suggest };
 })();

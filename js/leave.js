@@ -48,70 +48,15 @@
     ${list.length ? list.map((x) => row(x, who, actsFn ? actsFn(x) : '')).join('') : `<tr><td colspan="${who ? 7 : 6}">${UI.empty('ไม่มีใบลา', 'calendar-x')}</td></tr>`}</tbody></table></div>`;
 
   async function page(q) {
-    const reads = Store.leaveReader(), off = Store.job('leave'), appr = isApprover();
-    await Promise.all([Store.loadLeaves(), Store.loadHolidays()]);
-    const tab = q.tab || 'mine';
-    const waitList = (Store.leaves || []).filter((x) => x.user_id !== Store.profile.id && ((off && x.status === 'pending') || (appr && (x.status === 'pending' || x.status === 'checked'))));
-    const tabs = `<div class="tabs no-print">${[['mine', 'ใบลาของฉัน'], ...(off || appr ? [['wait', `รอดำเนินการ${waitList.length ? ' (' + waitList.length + ')' : ''}`]] : []),
-      ...(reads ? [['calendar', 'ปฏิทินการลา'], ['all', 'สรุปการลาทั้งหมด']] : []), ...(off ? [['holidays', 'วันหยุดราชการ']] : []),
-      ['att', 'มา-ลา-สาย ของฉัน'], ...(reads ? [['att-all', 'มา-ลา-สาย ทั้งหมด']] : []), ...(off ? [['scx-import', 'นำเข้า School Connex'], ['scx-link', 'จับคู่รหัส']] : [])]
+    const reads = Store.leaveReader(), off = Store.job('leave');
+    await Store.loadHolidays();
+    const today = bkk(), tab = q.tab || 'att';
+    // ยื่นใบลาออนไลน์ (hr_leaves) ถูกซ่อนแล้ว (user 3 ม.ค. 2027): ดูแค่ มา / ลา จาก School Connex. ตารางและ RPC เดิมยังอยู่
+    const tabs = `<div class="tabs no-print">${[['att', 'มา-ลา-สาย ของฉัน'],
+      ...(reads ? [['att-all', 'มา-ลา-สาย ทั้งหมด'], ['leave-cal', 'ปฏิทินการลา'], ['leave-sum', 'สรุปการลา']] : []),
+      ...(off ? [['holidays', 'วันหยุดราชการ'], ['scx-import', 'นำเข้า School Connex'], ['scx-link', 'จับคู่รหัส']] : [])]
       .map(([k, l]) => `<button data-href="#/leave?tab=${k}" class="${k === tab ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
-    const actions = `<button class="btn primary" data-action="leave-new">${icon('calendar-plus', 'i16')} ยื่นใบลา</button>`;
-    const today = bkk(), fy = Number(q.fy) || fyOf(today);
 
-    // มา-ลา-สาย (js/attend.js); the database refuses anyway
-    if (tab === 'att' || (tab === 'att-all' && reads) || ((tab === 'scx-import' || tab === 'scx-link') && off)) {
-      const t = await Attend.tab(q);
-      return { title: 'งานการลา', html: tabs + t.html, after: t.after };
-    }
-
-    if (tab === 'wait' && (off || appr)) {
-      const acts = (x) => (off && x.status === 'pending' ? `<button class="btn sm blue" data-action="leave-act" data-act="check" data-id="${esc(x.id)}">ตรวจแล้ว</button>` : '')
-        + (appr ? `<button class="btn sm green" data-action="leave-act" data-act="approve" data-id="${esc(x.id)}">อนุมัติ</button><button class="btn sm accent" data-action="leave-act" data-act="reject" data-id="${esc(x.id)}">ไม่อนุมัติ</button>` : '');
-      return { title: 'งานการลา', actions, html: tabs + `<div class="card">${table(waitList.sort((a, b) => a.start_date.localeCompare(b.start_date)), true, acts)}</div>
-        <p class="muted small">ลำดับ: ครูยื่น → เจ้าหน้าที่บุคคลตรวจ → ผอ. / รองฯ อนุมัติ · ผู้อนุมัติอนุมัติได้ทันทีโดยไม่ต้องรอตรวจ · ตรวจ / อนุมัติใบลาของตัวเองไม่ได้</p>` };
-    }
-    if (tab === 'calendar' && reads) {
-      const month = /^\d{4}-\d{2}$/.test(q.m || '') ? q.m : today.slice(0, 7);
-      const [y, mo] = month.split('-').map(Number);
-      const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-      const hol = new Map((Store.holidays || []).map((h) => [h.day, h.name]));
-      const prev = new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7), next = new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7);
-      const days = [];
-      for (let d = 1; d <= last; d++) {
-        const k = `${month}-${String(d).padStart(2, '0')}`, w = new Date(k + 'T00:00:00Z').getUTCDay();
-        if (w === 0 || w === 6) continue;
-        const on = (Store.leaves || []).filter((x) => active(x) && x.start_date <= k && x.end_date >= k);
-        days.push(`<div class="hr-day${k === today ? ' today' : ''}${hol.has(k) ? ' hol' : ''}"><b>${esc(dateTh(k))}</b>${hol.has(k) ? `<span class="muted small">${esc(hol.get(k))}</span>` : ''}
-          ${on.length ? `<ul>${on.map((x) => `<li>${esc(x.by_name || '')} · ${esc(KINDS[x.kind])}${x.half ? ' (' + esc(HALF[x.half]) + ')' : ''}${x.status !== 'approved' ? ' <span class="muted">(รออนุมัติ)</span>' : ''}</li>`).join('')}</ul>` : hol.has(k) ? '' : '<span class="muted small">ไม่มีคนลา</span>'}</div>`);
-      }
-      const nToday = (Store.leaves || []).filter((x) => active(x) && x.start_date <= today && x.end_date >= today).length;
-      return { title: 'งานการลา', actions, html: tabs + `<div class="grid g4">${stat('calendar-x', 'ลาวันนี้', nToday, 'คน', 'amber', dateTh(today))}</div>
-        <div class="card"><div class="toolbar"><a class="btn sm ghost" href="#/leave?tab=calendar&m=${prev}">${icon('chevron-left', 'i16')} เดือนก่อน</a>
-          <b>${esc(new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric' }).format(new Date(month + '-01T00:00:00')))}</b>
-          <a class="btn sm ghost" href="#/leave?tab=calendar&m=${next}">เดือนถัดไป ${icon('chevron-right', 'i16')}</a></div>
-        <div class="hr-days">${days.join('')}</div></div>` };
-    }
-    if (tab === 'all' && reads) {
-      const all = Store.leaves || [];
-      const term = (q.q || '').trim();
-      const list = all.filter((x) => x.fy === fy && (!q.kind || x.kind === q.kind) && (!q.status || x.status === q.status) && (!term || (x.by_name || '').includes(term)));
-      const people = new Map();
-      all.filter((x) => x.fy === fy && x.status === 'approved').forEach((x) => { const p = people.get(x.user_id) || { name: x.by_name, k: {}, n: 0, t: 0 }; p.k[x.kind] = (p.k[x.kind] || 0) + Number(x.days); p.t += Number(x.days); p.n++; people.set(x.user_id, p); });
-      const fys = [...new Set(all.map((x) => x.fy).concat([fyOf(today)]))].sort().reverse();
-      return { title: 'งานการลา', actions: actions + `<button class="btn blue" data-action="leave-export" data-fy="${fy}">${icon('file-down', 'i16')} ส่งออก Excel</button>`, html: tabs + `
-        <div class="card"><form class="toolbar" data-filter><input type="hidden" name="tab" value="all">
-          <select class="select" name="fy" aria-label="ปีงบประมาณ">${opts(fys.map((y) => [y, 'ปีงบประมาณ ' + be(y)]), fy)}</select>
-          <select class="select" name="kind" aria-label="ประเภทการลา">${opts(Object.entries(KINDS), q.kind, 'ทุกประเภท')}</select>
-          <select class="select" name="status" aria-label="สถานะ">${opts(Object.entries(STATUS).map(([k, v]) => [k, v[0]]), q.status, 'ทุกสถานะ')}</select>
-          <input class="input" name="q" placeholder="ค้นหาชื่อผู้ลา" value="${esc(term)}" aria-label="ค้นหาชื่อ"><span class="muted small">พบ ${list.length} ใบ</span></form>
-          ${table(list, true)}</div>
-        <div class="card"><div class="card-head"><h3>${icon('chart-bar', 'i16')} สรุปวันลาที่อนุมัติ รายบุคคล · ปีงบประมาณ ${be(fy)}</h3></div>
-          <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>ครั้ง</th>${['sick', 'personal', 'maternity', 'other'].map((k) => `<th>${esc(KINDS[k])}</th>`).join('')}<th>รวม (วัน)</th></tr></thead><tbody>
-          ${people.size ? [...people.values()].sort((a, b) => b.t - a.t).map((p) => `<tr><td>${esc(p.name || '—')}</td><td class="num">${p.n}</td>${['sick', 'personal', 'maternity'].map((k) => `<td class="num">${p.k[k] || 0}</td>`).join('')}
-            <td class="num">${Object.entries(p.k).filter(([k]) => !['sick', 'personal', 'maternity'].includes(k)).reduce((s, [, v]) => s + v, 0)}</td><td class="num"><b>${p.t}</b></td></tr>`).join('')
-            : `<tr><td colspan="7">${UI.empty('ยังไม่มีวันลาที่อนุมัติในปีนี้', 'chart-bar')}</td></tr>`}</tbody></table></div></div>` };
-    }
     if (tab === 'holidays' && off) {
       const hs = (Store.holidays || []).filter((h) => fyOf(h.day) >= fyOf(today) - 1);
       return { title: 'งานการลา', actions: `<button class="btn primary" data-action="holiday-new">${icon('plus', 'i16')} เพิ่มวันหยุด</button>`, html: tabs + `<div class="card">
@@ -120,17 +65,9 @@
           : `<tr><td colspan="3">${UI.empty('ยังไม่ได้บันทึกวันหยุดราชการ', 'calendar')}</td></tr>`}</tbody></table></div></div>
         <p class="muted small">วันหยุดที่บันทึกไว้จะไม่นับเป็นวันลา (นับเฉพาะวันจันทร์–ศุกร์ที่ไม่ใช่วันหยุด) · ใบลาที่ยื่นไปแล้วไม่คำนวณใหม่</p>` };
     }
-    // own leaves
-    const my = mine();
-    const used = sumByKind(my, fy);
-    const waitingMine = my.filter((x) => x.status === 'pending' || x.status === 'checked').length;
-    const cards = `<div class="grid g4">
-      ${stat('thermometer', 'ลาป่วย', used.sick || 0, 'วัน', 'red', 'ปีงบประมาณ ' + be(fy) + ' (อนุมัติแล้ว)')}
-      ${stat('briefcase', 'ลากิจส่วนตัว', used.personal || 0, 'วัน', 'amber', 'ปีงบประมาณ ' + be(fy))}
-      ${stat('calendar-x', 'ลาทุกประเภท', Object.values(used).reduce((a, b) => a + b, 0), 'วัน', '', 'ปีงบประมาณ ' + be(fy))}
-      ${stat('hourglass', 'รออนุมัติ', waitingMine, 'ใบ', 'blue', '')}</div>`;
-    const acts = (x) => (x.status === 'pending' || x.status === 'checked' ? `<button class="btn sm ghost" data-action="leave-act" data-act="cancel" data-id="${esc(x.id)}">ยกเลิก</button>` : '');
-    return { title: 'งานการลา', actions, html: tabs + cards + `<div class="card"><div class="card-head"><h3>${icon('calendar-x', 'i16')} ใบลาของฉัน</h3></div>${table(my, false, acts)}</div>` };
+    // มา-ลา-สาย ของฉัน / ทั้งหมด · ปฏิทิน / สรุป (SCX) · นำเข้า · จับคู่รหัส — js/attend.js (the database refuses anyway)
+    const t = await Attend.tab(q);
+    return { title: 'งานการลา', html: tabs + t.html, after: t.after };
   }
 
   function leaveDialog() {

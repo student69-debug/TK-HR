@@ -1020,6 +1020,15 @@ test('staff menu starts with กลับไปหน้าเลือกฝ่
     assert.equal(raw, null, 'unescaped: ' + raw);
     assert.ok(main.includes('Leave.page(q)') && html.indexOf('js/leave.js') < html.indexOf('js/main.js'));
   });
+  test('leave: online-leave UI is hidden; tabs = view-only (att / att-all / leave-cal / leave-sum)', () => {
+    const src = fs.readFileSync(new URL('../js/leave.js', import.meta.url), 'utf8');
+    assert.ok(src.includes("q.tab || 'att'"), 'default tab = att');
+    assert.ok(!src.includes("q.tab || 'mine'"), 'old default mine removed');
+    for (const k of ["'att', 'มา-ลา-สาย ของฉัน'", "'att-all', 'มา-ลา-สาย ทั้งหมด'", "'leave-cal', 'ปฏิทินการลา'", "'leave-sum', 'สรุปการลา'"]) assert.ok(src.includes(k), k);
+    // the tab bar (page-head) no longer offers a ยื่นใบลา button or a รอดำเนินการ tab
+    const tabs = src.slice(src.indexOf('const tabs ='), src.indexOf('const tabs =') + 400);
+    assert.ok(!tabs.includes('ยื่นใบลา') && !tabs.includes('รอดำเนินการ'), 'no online-leave tab/button');
+  });
 }
 // ---- งานบุคคลอื่น ๆ (js/records.js)
 {
@@ -1694,6 +1703,35 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.deepEqual(l.rows.map((x) => [x.c, x.d1]), [['69001', '2026-11-02']]);
     assert.equal(l.skipped.length, 4);
   });
+  test('SCX parsePattern: date first, late from 08:00, header skipped, bad rows reported', () => {
+    const lines = [
+      'วันที่\tเลข\tเวลามา\tเครื่อง\tเวลากลับ\tเครื่อง\tการลา\tรายละเอียด', // header, row 1, skipped silently
+      '2/12/2569\t69001\t08:15\tเครื่อง1\t16:00\tเครื่อง2\t\t', // พ.ศ. date, late 15
+      '2026-12-03\t69002\t07:30\t-\t15:30\t-\tลาป่วย\tหมายเหตุ', // ค.ศ. date, not late, dashes = no device
+      '2026-12-04\t69003\t\t\t\t\tลากิจ', // leave only, no times
+      'bad\t69004\t08:00\t\t\t\t', // bad date
+      '2026-12-05\t6900\t08:00\t\t\t\t', // bad id
+      '2026-12-06\t69005\t25:99\t\t\t\t', // bad time
+      '2026-12-07\t69006\t\t\t\t\t', // neither time nor leave
+      '2/12/2569\t69001\t09:00\t\t\t\t', // duplicate code+date
+    ].join('\n');
+    const r = plain(S.parsePattern(lines));
+    assert.deepEqual(r.rows, [
+      { c: '69001', d: '2026-12-02', i: '08:15', lm: 15, o: '16:00', di: 'เครื่อง1', do: 'เครื่อง2' },
+      { c: '69002', d: '2026-12-03', i: '07:30', lm: 0, o: '15:30', lk: 'ลาป่วย' },
+      { c: '69003', d: '2026-12-04', lk: 'ลากิจ' },
+    ]);
+    assert.deepEqual(r.skipped.map((x) => x.row), [5, 6, 7, 8, 9]);
+    assert.deepEqual(r.codes.map((x) => x.c), ['69001', '69002', '69003']);
+  });
+  test('SCX parsePattern: | and - separators, late capped at 600', () => {
+    const pipe = plain(S.parsePattern('2026-12-02|69001|09:00|ก|16:30|ข|'));
+    assert.deepEqual(pipe.rows, [{ c: '69001', d: '2026-12-02', i: '09:00', lm: 60, o: '16:30', di: 'ก', do: 'ข' }]);
+    const dash = plain(S.parsePattern('15/1/2569-69001-08:30--16:00--'));
+    assert.deepEqual(dash.rows, [{ c: '69001', d: '2026-01-15', i: '08:30', lm: 30, o: '16:00' }]);
+    const late = plain(S.parsePattern('2026-12-02\t69001\t23:00\t\t\t\t'));
+    assert.equal(late.rows[0].lm, 600); // (23:00 − 08:00) = 900 min, capped at 600
+  });
   test('SCX parser: a date-like row in another shape is reported, not dropped', () => {
     const t = plain(S.parseTime(timeFile([
       row({ 0: '69001', 1: 'นายสมมติ ทดสอบ' }),
@@ -1736,7 +1774,7 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
   const sql = fs.readdirSync(dir).filter((f) => /hr_scx.*\.sql$/.test(f)).map((f) => fs.readFileSync(new URL(f, dir), 'utf8')).join('\n');
   test('attendance store: every rpc name exists in the migration files', () => {
     const calls = [...store.matchAll(/rpc\('(hr_scx_\w+)'(?:,\s*\{([^}]*)\})?/g)];
-    assert.deepEqual([...new Set(calls.map((m) => m[1]))].sort(), ['hr_scx_days', 'hr_scx_exempt', 'hr_scx_import_leaves', 'hr_scx_import_scans', 'hr_scx_leaves_of', 'hr_scx_link', 'hr_scx_offday_delete', 'hr_scx_offday_save', 'hr_scx_summary']);
+    assert.deepEqual([...new Set(calls.map((m) => m[1]))].sort(), ['hr_scx_days', 'hr_scx_exempt', 'hr_scx_import_leaves', 'hr_scx_import_pattern', 'hr_scx_import_scans', 'hr_scx_leaves_of', 'hr_scx_link', 'hr_scx_offday_delete', 'hr_scx_offday_save', 'hr_scx_summary']);
     for (const [, name, args] of calls) {
       const def = sql.match(new RegExp('function public\\.' + name + '\\(([^)]*(?:\\([^)]*\\))?[^)]*)\\)'));
       assert.ok(def, name + ' is not in any hr_scx migration');
@@ -2008,7 +2046,7 @@ test('home: retirement day = 30 Sep of the fiscal year; time left in years / mon
     assert.ok(gap.info.some((x) => x.includes('ทับ 1 วัน')), 'a file starting after the last imported day is told to overlap it');
     const ok = T.guard({ time: { ...t('2026-12-30', '2027-01-01'), rows: [{ c: '69001', d: '2027-01-01', i: '07:30', lm: null, o: null }] } }, ex, today);
     assert.deepEqual(ok.info.length, 0, 'overlapping the last day and ending before today: no advice');
-    const html = T.checkHtml({ time: { ...t('2026-12-30', today), rows: [{ c: '69001', d: today, i: '07:30', lm: null, o: null }] } }, ex);
+    const html = T.checkHtml({ time: { ...t('2026-12-30', today), rows: [{ c: '69001', d: today, i: '07:30', lm: null, o: null }] } }, ex, today);
     assert.ok(html.includes('ยังไม่ครบ'), 'the check card shows the advice');
     const base = { code: '69001', day: '2026-12-30', counted: true, late_min: null, in_time: null, out_time: null, in_dev: null, out_dev: null, lv_kind: null, lv_form: null, lv_amt: null, lv_unit: null };
     const open = [{ ...base, st: 'wait', flags: ['partial'] }, { ...base, st: 'came', in_time: '07:30', flags: ['out_wait', 'partial'] }];
